@@ -1,0 +1,127 @@
+package handlers
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const discordAPI = "https://discord.com/api/v10"
+
+// Discord is the part of Discord's API the login flow needs.
+type Discord interface {
+	AuthURL(state string) string
+	Exchange(code string) (string, error)
+	User(token string) (id, username string, err error)
+	JoinedAt(token string) (*time.Time, error)
+}
+
+type DiscordClient struct {
+	clientID, secret, guildID, redirectURL string
+	http                                   *http.Client
+}
+
+func NewDiscordClient(clientID, secret, guildID, redirectURL string) *DiscordClient {
+	return &DiscordClient{clientID, secret, guildID, redirectURL, &http.Client{Timeout: 15 * time.Second}}
+}
+
+func (d *DiscordClient) AuthURL(state string) string {
+	q := url.Values{
+		"client_id":     {d.clientID},
+		"redirect_uri":  {d.redirectURL},
+		"response_type": {"code"},
+		"scope":         {"identify guilds.members.read"},
+		"state":         {state},
+	}
+	return "https://discord.com/oauth2/authorize?" + q.Encode()
+}
+
+func (d *DiscordClient) Exchange(code string) (string, error) {
+	res, err := d.http.PostForm(discordAPI+"/oauth2/token", url.Values{
+		"client_id":     {d.clientID},
+		"client_secret": {d.secret},
+		"grant_type":    {"authorization_code"},
+		"code":          {code},
+		"redirect_uri":  {d.redirectURL},
+	})
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	var out struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err := decode(res, &out); err != nil {
+		return "", err
+	}
+	if out.AccessToken == "" {
+		return "", fmt.Errorf("discord returned no token")
+	}
+	return out.AccessToken, nil
+}
+
+func (d *DiscordClient) get(token, path string) (*http.Response, error) {
+	req, err := http.NewRequest(http.MethodGet, discordAPI+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	return d.http.Do(req)
+}
+
+func (d *DiscordClient) User(token string) (string, string, error) {
+	res, err := d.get(token, "/users/@me")
+	if err != nil {
+		return "", "", err
+	}
+	defer res.Body.Close()
+	var out struct {
+		ID         string `json:"id"`
+		Username   string `json:"username"`
+		GlobalName string `json:"global_name"`
+	}
+	if err := decode(res, &out); err != nil {
+		return "", "", err
+	}
+	if out.ID == "" {
+		return "", "", fmt.Errorf("discord returned no user")
+	}
+	return out.ID, out.Username, nil
+}
+
+// JoinedAt returns nil when the user isn't in the server.
+func (d *DiscordClient) JoinedAt(token string) (*time.Time, error) {
+	res, err := d.get(token, "/users/@me/guilds/"+d.guildID+"/member")
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusNotFound {
+		return nil, nil
+	}
+	var out struct {
+		JoinedAt *time.Time `json:"joined_at"`
+	}
+	if err := decode(res, &out); err != nil {
+		return nil, err
+	}
+	if out.JoinedAt == nil {
+		return nil, fmt.Errorf("discord returned no join date")
+	}
+	return out.JoinedAt, nil
+}
+
+func decode(res *http.Response, out any) error {
+	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("discord returned %d: %s", res.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return json.Unmarshal(body, out)
+}
