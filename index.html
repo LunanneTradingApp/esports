@@ -37,7 +37,6 @@
   .btn:active { transform: scale(.97); transition-duration: .1s; }
   .btn:focus-visible { outline-offset: -6px; } /* clip-path cuts anything drawn outside */
   .btn-small { padding: 13px 22px; font-size: .8rem; }
-  .btn[aria-disabled] { background: var(--line); color: var(--text); cursor: not-allowed; transform: none; filter: none; }
 
   /* Nav */
   nav { position: fixed; inset: 0 0 auto; z-index: 10; padding: 18px 0; transition: background .3s; }
@@ -257,7 +256,7 @@
     <div class="wrap faq">
       <h2>Түгээмэл <em>асуулт</em></h2>
       <div>
-      <details><summary>Хэн оролцож болох вэ?</summary><p>LUNANNE Discord серверт 2 сараас дээш хугацаанд гишүүн байсан хүн оролцоно. Монголоос болон гадаадаас оролцож болно.</p></details>
+      <details><summary>Хэн оролцож болох вэ?</summary><p>LUNANNE Discord серверт 2026.09.15-ны дотор элссэн хүн оролцоно. Монголоос болон гадаадаас оролцож болно.</p></details>
       <details><summary>Хураамж хэд вэ?</summary><p>Нэг хүн 50,000 ₮.</p></details>
       <details><summary>Хэрхэн бүртгүүлэх вэ?</summary><p>Discord-оор нэвтэрч, гишүүнчлэлээ шалгуулна. Шалгуур хангасан бол хураамжаа төлж, Steam profile URL болон байршлаа бөглөнө.</p></details>
       <details><summary>Баг хэрхэн бүрдэх вэ?</summary><p>Хүн бүр дангаараа бүртгүүлнэ. Багууд 11.16-ны 19:00-д Discord өрөөнд болох draft-аар бүрдэнэ.</p></details>
@@ -273,9 +272,8 @@
   <section id="register" class="cta">
     <div class="wrap">
       <h2>Өрсөлдөхөд <em>бэлэн үү?</em></h2>
-      <p class="lede">LUNANNE Discord серверт 2 сараас дээш хугацаанд гишүүн байсан хүн оролцоно. Хураамж нэг хүн 50,000 ₮. Бүртгэл 11.15-ны өдрийг дуустал нээлттэй.</p>
-      <!-- TODO: on launch, add the Discord login href, remove aria-disabled and relabel "Бүртгүүлэх" -->
-      <a class="btn" role="link" aria-disabled="true">Бүртгэл 11.04-нд нээгдэнэ</a>
+      <p class="lede">LUNANNE Discord серверт 2026.09.15-ны дотор элссэн хүн оролцоно. Хураамж нэг хүн 50,000 ₮. Бүртгэл 11.15-ны өдрийг дуустал нээлттэй.</p>
+      <a href="/register" class="btn">Бүртгүүлэх</a>
     </div>
   </section>
 </main>

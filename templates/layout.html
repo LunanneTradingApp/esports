@@ -28,7 +28,8 @@
   .panel dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; }
   dt { color: var(--muted); }
   dd { font-weight: 600; overflow-wrap: anywhere; }
-  .code { font-size: 1.5rem; font-weight: 800; letter-spacing: .08em; color: #ff4d6a; }
+  .code { font-size: 1.5rem; font-weight: 800; letter-spacing: .08em; color: #ff4d6a; white-space: nowrap; }
+  @media (max-width: 480px) { .panel dl { grid-template-columns: 1fr; gap: 2px 0; } .panel dd { margin-bottom: 12px; } }
   .hint { font-size: .9rem; }
   label { display: block; font-weight: 600; margin: 24px 0 8px; }
   input[type=text], input[type=url], input[type=search], select, textarea { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 12px; font: inherit; }
