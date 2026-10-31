@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="mn">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lunanne E-Sports Tournament 2026</title>
-<meta name="description" content="Lunanne 2026 E-Sports Tournament — Counter-Strike 2 (15 Nov), Dota 2 (22 Nov), Mobile Legends (29 Nov).">
+<title>Lunanne Э-Спортын Тэмцээн 2026</title>
+<meta name="description" content="LUNANNE-ийн онлайн Counter-Strike 2 тэмцээн — 2026.11.20–22. Бүртгэл 11.04-нд нээгдэж, 11.15-нд хаагдана. Хураамж 50,000 ₮.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,600;0,800;1,800;1,900&display=swap" rel="stylesheet">
@@ -16,12 +16,15 @@
     --text: #f2f2f2;
     --muted: #8a8a8a;
     --red: #e3123a;
+    --space-section: clamp(80px, 11vw, 140px);
+    --space-tight: clamp(72px, 8vw, 96px);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; scroll-padding-top: 32px; }
   body { background: var(--bg); color: var(--text); font-family: Montserrat, system-ui, sans-serif; line-height: 1.5; overflow-x: hidden; }
   a { color: inherit; text-decoration: none; }
   .wrap { width: min(1120px, 100% - 32px); margin-inline: auto; }
+  .lede { color: var(--muted); max-width: 65ch; margin: -24px 0 40px; }
   .label { font-size: .75rem; letter-spacing: .35em; text-transform: uppercase; color: var(--muted); }
   .btn { display: inline-block; background: var(--red); color: #fff; font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: .05em; padding: 16px 36px; clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); transition: transform .2s, filter .2s; }
   .btn:hover { transform: translateY(-2px); filter: brightness(1.15); }
@@ -43,64 +46,92 @@
   .hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom, rgba(7,7,7,.55) 0%, transparent 18%, transparent 40%, rgba(7,7,7,.85) 62%, var(--bg) 78%); }
   .grain { position: absolute; inset: 0; z-index: -1; opacity: .08; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
   @keyframes flicker { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.12); } 52% { filter: brightness(.95); } 54% { filter: brightness(1.1); } }
-  .hero-content { text-align: center; padding: 0 0 72px; }
+  .hero-content { text-align: center; padding: 96px 0 72px; } /* top: clears the fixed nav on short screens */
   h1 { font-weight: 900; font-style: italic; text-transform: uppercase; line-height: .9; letter-spacing: -.02em; }
-  h1 .l1 { display: block; font-size: clamp(3.2rem, 13vw, 9.5rem); }
-  h1 .l2 { display: block; font-size: clamp(2.4rem, 10vw, 7.4rem); color: var(--red); }
+  h1 .l1 { display: block; font-size: clamp(3.2rem, min(13vw, 18svh), 9.5rem); }
+  h1 .l2 { display: block; font-size: clamp(2.4rem, min(10vw, 14svh), 7.4rem); color: var(--red); }
   h1 span { animation: slam .9s cubic-bezier(.2,.9,.2,1) both; }
   h1 .l2 { animation-delay: .15s; }
   @keyframes slam { from { opacity: 0; transform: scale(1.4) skewX(-8deg); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
-  .countdown { display: flex; justify-content: center; gap: clamp(16px, 4vw, 48px); margin: 36px 0; }
+  .hero-date { font-weight: 800; font-style: italic; text-transform: uppercase; font-size: clamp(1rem, 2.4vw, 1.5rem); margin-top: 20px; text-wrap: balance; }
+  .draft-label { margin-top: 32px; }
+  .countdown { display: flex; justify-content: center; gap: clamp(16px, 4vw, 48px); margin: 12px 0 32px; }
   .countdown div { min-width: 64px; }
   .countdown b { display: block; font-size: clamp(2rem, 6vw, 3.2rem); font-weight: 800; font-variant-numeric: tabular-nums; }
 
-  section { padding: 110px 0; }
-  h2 { font-weight: 900; font-style: italic; text-transform: uppercase; font-size: clamp(2rem, 6vw, 3.6rem); line-height: 1; margin: 12px 0 48px; }
+  section { padding: var(--space-section) 0 0; }
+  #games { padding-top: var(--space-tight); }
+  h2 { font-weight: 900; font-style: italic; text-transform: uppercase; font-size: clamp(2rem, 6vw, 3.6rem); line-height: 1; margin: 0 0 40px; }
   h2 em { color: var(--red); }
 
   /* Games */
-  .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+  .games { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
   .card { position: relative; background: var(--panel); border: 1px solid var(--line); padding: 32px; overflow: hidden; transition: border-color .3s, transform .3s; }
   .card::before { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: var(--red); transform: scaleX(0); transform-origin: left; transition: transform .4s; }
-  .card:hover { border-color: #444; transform: translateY(-4px); }
-  .card:hover::before { transform: scaleX(1); }
-  .date { display: flex; align-items: baseline; gap: 10px; }
-  .date b { font-size: 4rem; font-weight: 800; line-height: 1; }
+  .lead:hover { border-color: #444; transform: translateY(-4px); }
+  .lead:hover::before { transform: scaleX(1); }
+  .date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+  .date b { font-size: 4rem; font-weight: 800; line-height: 1; white-space: nowrap; }
   .card h3 { font-size: 1.5rem; font-weight: 800; font-style: italic; text-transform: uppercase; margin: 24px 0 12px; }
   .card dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: .9rem; color: var(--muted); margin-bottom: 28px; }
   .card dd { color: var(--text); font-weight: 600; }
+  .lead { grid-row: span 2; display: flex; flex-wrap: wrap; align-items: end; gap: 24px 56px; }
+  .lead .date { flex-direction: column; gap: 8px; }
+  .lead .date b { font-size: clamp(4rem, 8vw, 6rem); }
+  .lead-body { flex: 1 1 240px; }
+  .lead h3 { font-size: clamp(1.5rem, 2.2vw, 2rem); margin-top: 0; white-space: nowrap; }
+  .soon { padding: 24px; }
+  .soon h3 { font-size: 1.25rem; margin: 8px 0 0; }
   .card a { font-weight: 800; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; color: #ff4d6a; } /* lighter red: small text needs 4.5:1 on panel */
 
   /* Timeline */
   .timeline { list-style: none; border-left: 2px solid var(--line); margin-left: 8px; }
-  .timeline li { position: relative; padding: 0 0 40px 32px; }
-  .timeline li::before { content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px; background: var(--bg); border: 2px solid var(--red); transform: rotate(45deg); }
-  .timeline h3 { font-size: 1.15rem; font-weight: 800; }
-  .timeline p { color: var(--muted); }
+  .timeline li { position: relative; display: grid; grid-template-columns: 12rem 1fr; gap: 4px 32px; padding: 0 0 40px 32px; }
+  .timeline li:last-child { padding-bottom: 0; }
+  .timeline li::before { content: ""; position: absolute; left: -7px; top: 12px; width: 12px; height: 12px; background: var(--bg); border: 2px solid var(--red); transform: rotate(45deg); }
+  .timeline time { font-size: 1.5rem; font-weight: 800; font-style: italic; white-space: nowrap; }
+  .timeline h3 { font-size: 1.15rem; font-weight: 800; line-height: 2.25rem; }
+  .timeline p { color: var(--muted); max-width: 65ch; }
 
   /* Prize */
-  .prize { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
-  .prize div { background: var(--bg); padding: 40px 28px; }
+  .prize { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.25fr; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  .prize div { background: var(--bg); padding: 32px 28px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
   .prize b { display: block; font-size: clamp(2rem, 5vw, 3rem); font-weight: 900; font-style: italic; }
-  .prize div:first-child b { color: var(--red); }
+  .prize div:first-child b { color: var(--red); font-size: clamp(3rem, 7vw, 5rem); line-height: 1; }
+  .prize div:last-child { background: var(--panel); } /* paid outside the pool */
+  .prize div:last-child b { font-size: clamp(1.5rem, 3vw, 2.2rem); } /* wider than the percentages */
 
   /* FAQ */
+  .faq { display: grid; grid-template-columns: auto 1fr; gap: 0 64px; }
+  .faq h2 { position: sticky; top: 110px; align-self: start; }
+  .faq h2 em { display: block; }
+  details:first-child { padding-top: 0; }
   details { border-bottom: 1px solid var(--line); padding: 22px 0; }
   summary { cursor: pointer; font-weight: 800; font-size: 1.05rem; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
   summary::after { content: "+"; color: var(--red); font-size: 1.4rem; line-height: 1; transition: transform .2s; }
   details[open] summary::after { transform: rotate(45deg); }
   details p { color: var(--muted); padding-top: 12px; max-width: 70ch; }
 
-  .cta { text-align: center; background: radial-gradient(ellipse at center, rgba(227,18,58,.18), transparent 65%); }
+  .cta { padding-bottom: var(--space-section); margin-top: var(--space-section); text-align: center; background: radial-gradient(ellipse at center, rgba(227,18,58,.18), transparent 65%); }
   footer { border-top: 1px solid var(--line); padding: 32px 0; color: var(--muted); font-size: .85rem; }
   footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 
   .reveal { opacity: 0; transform: translateY(30px); transition: opacity .8s, transform .8s; }
   .reveal.in { opacity: 1; transform: none; }
 
+  @media (max-width: 900px) {
+    .faq { display: block; }
+    .faq h2 { position: static; }
+    .faq h2 em { display: inline; }
+    .prize { grid-template-columns: 1fr 1fr; }
+    .prize div:first-child, .prize div:last-child { grid-column: 1 / -1; }
+  }
   @media (max-width: 720px) {
     nav ul { display: none; }
-    section { padding: 80px 0; }
+    .games { grid-template-columns: 1fr 1fr; }
+    .lead { grid-column: 1 / -1; grid-row: auto; }
+    .timeline li { grid-template-columns: 1fr; }
+    .timeline h3 { line-height: 1.5; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -112,59 +143,57 @@
 
 <nav id="nav">
   <div class="wrap">
-    <a href="#" class="logo" aria-label="Lunanne home">
+    <a href="#" class="logo" aria-label="Lunanne нүүр хуудас">
       <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><g stroke="#fff" stroke-width="2.4" stroke-linecap="round"><line x1="14" y1="2" x2="14" y2="8"/><line x1="14" y1="20" x2="14" y2="26"/><line x1="2" y1="14" x2="8" y2="14"/><line x1="20" y1="14" x2="26" y2="14"/><line x1="5.5" y1="5.5" x2="9.8" y2="9.8"/><line x1="18.2" y1="18.2" x2="22.5" y2="22.5"/><line x1="22.5" y1="5.5" x2="18.2" y2="9.8"/><line x1="9.8" y1="18.2" x2="5.5" y2="22.5"/></g></svg>
       LUNANNE
     </a>
     <ul>
-      <li><a href="#games">Games</a></li>
-      <li><a href="#schedule">Schedule</a></li>
-      <li><a href="#prizes">Prizes</a></li>
-      <li><a href="#faq">FAQ</a></li>
+      <li><a href="#games">Тоглоомууд</a></li>
+      <li><a href="#schedule">Хуваарь</a></li>
+      <li><a href="#prizes">Шагнал</a></li>
+      <li><a href="#faq">Асуулт</a></li>
     </ul>
-    <a href="#register" class="btn" style="padding:10px 22px;font-size:.8rem">Register</a>
+    <a href="#register" class="btn" style="padding:13px 22px;font-size:.8rem">Бүртгүүлэх</a>
   </div>
 </nav>
 
 <header class="hero">
-  <div class="hero-bg" id="heroBg" role="img" aria-label="Five Lunanne players silhouetted against stadium lights"></div>
+  <div class="hero-bg" id="heroBg" role="img" aria-label="Цэнгэлдэх хүрээлэнгийн гэрлийн өмнө дүрс нь тодрох Lunanne-ийн таван тоглогч"></div>
   <div class="grain"></div>
   <div class="hero-content wrap">
-    <p class="label">2026</p>
-    <h1><span class="l1">E-Sports</span><span class="l2">Tournament</span></h1>
-    <div class="countdown" id="countdown" aria-label="Countdown to first match">
-      <div><b data-u="d">--</b><span class="label">Days</span></div>
-      <div><b data-u="h">--</b><span class="label">Hours</span></div>
-      <div><b data-u="m">--</b><span class="label">Min</span></div>
-      <div><b data-u="s">--</b><span class="label">Sec</span></div>
+    <h1><span class="l1">Э-Спортын</span><span class="l2">Тэмцээн</span></h1>
+    <p class="hero-date">Counter-Strike 2 · 2026.11.20–22</p>
+    <p class="label draft-label">Draft · 11.16 · 19:00</p>
+    <div class="countdown" id="countdown" aria-label="Draft хүртэлх хугацаа">
+      <div><b data-u="d">--</b><span class="label">Өдөр</span></div>
+      <div><b data-u="h">--</b><span class="label">Цаг</span></div>
+      <div><b data-u="m">--</b><span class="label">Мин</span></div>
+      <div><b data-u="s">--</b><span class="label">Сек</span></div>
     </div>
-    <a href="#register" class="btn">Register your team</a>
+    <a href="#register" class="btn">Бүртгүүлэх</a>
   </div>
 </header>
 
 <main>
   <section id="games">
     <div class="wrap">
-      <p class="label">Three weekends · Three titles</p>
-      <h2>Choose your <em>battle</em></h2>
+      <h2>Тулаанаа <em>сонго</em></h2>
       <div class="games">
-        <article class="card reveal">
-          <div class="date"><b>15</b><span class="label">Nov</span></div>
-          <h3>Counter-Strike 2</h3>
-          <dl><dt>Format</dt><dd>5v5 · Single elim</dd><dt>Slots</dt><dd>16 teams</dd></dl>
-          <a href="#register">Register →</a>
+        <article class="card lead reveal">
+          <div class="date"><b>20–22</b><span class="label">11-р сар</span></div>
+          <div class="lead-body">
+            <h3>Counter-Strike 2</h3>
+            <dl><dt>Хэлбэр</dt><dd>Онлайн · 5v5</dd><dt>Хураамж</dt><dd>Нэг хүн 50,000 ₮</dd></dl>
+            <a href="#register">Бүртгүүлэх →</a>
+          </div>
         </article>
-        <article class="card reveal">
-          <div class="date"><b>22</b><span class="label">Nov</span></div>
+        <article class="card soon reveal">
+          <p class="label">Тун удахгүй</p>
           <h3>Dota 2</h3>
-          <dl><dt>Format</dt><dd>5v5 · Bo3</dd><dt>Slots</dt><dd>16 teams</dd></dl>
-          <a href="#register">Register →</a>
         </article>
-        <article class="card reveal">
-          <div class="date"><b>29</b><span class="label">Nov</span></div>
+        <article class="card soon reveal">
+          <p class="label">Тун удахгүй</p>
           <h3>Mobile Legends</h3>
-          <dl><dt>Format</dt><dd>5v5 · Bo3</dd><dt>Slots</dt><dd>32 teams</dd></dl>
-          <a href="#register">Register →</a>
         </article>
       </div>
     </div>
@@ -172,61 +201,66 @@
 
   <section id="schedule">
     <div class="wrap">
-      <p class="label">Road to the final</p>
-      <h2>Match <em>day</em></h2>
+      <h2>Тэмцээний <em>хуваарь</em></h2>
       <ol class="timeline reveal">
-        <li><h3>10:00 — Check-in</h3><p>Captains confirm rosters. Late teams forfeit.</p></li>
-        <li><h3>11:00 — Group / opening rounds</h3><p>All registered teams play their first matches.</p></li>
-        <li><h3>15:00 — Playoffs</h3><p>Top teams advance to the elimination bracket.</p></li>
-        <li><h3>19:00 — Grand final</h3><p>Live on stream with casters. Trophy ceremony after.</p></li>
+        <li><time datetime="2026-11-04">11.04</time><div><h3>Бүртгэл нээгдэнэ</h3><p>Discord-оор нэвтэрч, гишүүнчлэлээ шалгуулаад хураамжаа төлнө.</p></div></li>
+        <li><time datetime="2026-11-15">11.15</time><div><h3>Бүртгэл хаагдана</h3><p>Өдрийг дуустал бүртгүүлж болно. Тоглогчдын шалгалт, ranking-ийг draft-аас өмнө дуусгана.</p></div></li>
+        <li><time datetime="2026-11-16T19:00+08:00">11.16, 19:00</time><div><h3>Draft</h3><p>Discord өрөөнд шууд явагдана. Бүх оролцогч тухайн цагт өрөөнд орж ирнэ. Сонголт, багууд веб дээр харагдана.</p></div></li>
+        <li><time datetime="2026-11-20">11.20–22</time><div><h3>Тэмцээн</h3><p>Draft-аар бүрдсэн багууд онлайнаар өрсөлдөнө.</p></div></li>
       </ol>
     </div>
   </section>
 
   <section id="prizes">
     <div class="wrap">
-      <p class="label">Per game</p>
-      <h2>Prize <em>pool</em></h2>
+      <h2>Шагналын <em>сан</em></h2>
+      <p class="lede">Оролцогчдын хураамжаас бүрдэх сан</p>
       <div class="prize reveal">
-        <div><span class="label">1st place</span><b>$3,000</b></div>
-        <div><span class="label">2nd place</span><b>$1,500</b></div>
-        <div><span class="label">3rd place</span><b>$500</b></div>
-        <div><span class="label">MVP</span><b>Gear kit</b></div>
+        <div><span class="label">1-р байр</span><b>50%</b></div>
+        <div><span class="label">2-р байр</span><b>30%</b></div>
+        <div><span class="label">3-р байр</span><b>20%</b></div>
+        <div><span class="label">MVP · Тусдаа</span><b>500,000 ₮</b></div>
       </div>
     </div>
   </section>
 
   <section id="faq">
-    <div class="wrap">
-      <p class="label">Questions</p>
-      <h2>F<em>A</em>Q</h2>
-      <details><summary>Who can enter?</summary><p>Any team of 5 players (plus up to 1 substitute). All players must be 16+.</p></details>
-      <details><summary>Is it online or on-site?</summary><p>Opening rounds are online. Grand finals are played on-site at the Lunanne arena.</p></details>
-      <details><summary>Can one team play multiple games?</summary><p>Yes — each game has its own registration, and dates don't overlap.</p></details>
-      <details><summary>Where can I watch?</summary><p>All playoff and final matches are streamed live on Lunanne channels.</p></details>
+    <div class="wrap faq">
+      <h2>Түгээмэл <em>асуулт</em></h2>
+      <div>
+      <details><summary>Хэн оролцож болох вэ?</summary><p>LUNANNE Discord серверт хоёр сараас дээш хугацаанд гишүүн байсан хүн оролцоно. Монголоос болон гадаадаас оролцож болно.</p></details>
+      <details><summary>Хураамж хэд вэ?</summary><p>Нэг хүн 50,000 ₮.</p></details>
+      <details><summary>Хэрхэн бүртгүүлэх вэ?</summary><p>Discord-оор нэвтэрч, гишүүнчлэлээ шалгуулна. Шалгуур хангасан бол хураамжаа төлж, Steam profile URL болон байршлаа бөглөнө.</p></details>
+      <details><summary>Баг хэрхэн бүрдэх вэ?</summary><p>Хүн бүр дангаараа бүртгүүлнэ. Багууд 11.16-ны 19:00-д Discord өрөөнд болох draft-аар бүрдэнэ.</p></details>
+      <details><summary>Онлайн уу, эсвэл биечлэн үү?</summary><p>Тэмцээн онлайнаар явагдана.</p></details>
+      <details><summary>Steam хаягийн дүрэм юу вэ?</summary><p>Зөвхөн өөрийн Steam хаягийг бүртгүүлж, тэр хаягаараа оролцоно. Өөр хүний эсвэл хуурамч хаяг өгвөл тэмцээнээс хасаж, ban хийнэ.</p></details>
+      <details><summary>Rank хэрхэн тогтоох вэ?</summary><p>Зохион байгуулагчид CS2 тоглосон цаг, FACEIT rank, Premier rank-ийг харгалзан шалгаж тогтооно. Rank-гүй гэсэн шалтгаанаар л draft-аас үлдэхгүй.</p></details>
+      <details><summary>Cheat ашиглавал яах вэ?</summary><p>Cheat ашигласан нь батлагдвал багийг disband хийж, тэмцээнээс хасна. Төлбөр буцаахгүй. Cheat ашигласан тоглогч цаашдын LUNANNE тэмцээнд оролцох эрхгүй болно.</p></details>
+      <details><summary>Хоцорвол яах вэ?</summary><p>Товлосон цагаас 15 минутаас дээш хоцорвол ирсэн тоглогчдоор match эхэлнэ. Баг хамгийн багадаа 4 тоглогчтой бол эхэлж болно. 4-өөс цөөн бол тухайн match-д auto-loss өгнө. Огт ирээгүй баг хожигдсонд тооцогдоно.</p></details>
+      </div>
     </div>
   </section>
 
   <section id="register" class="cta">
     <div class="wrap">
-      <p class="label">Slots are limited</p>
-      <h2>Ready to <em>compete?</em></h2>
-      <!-- TODO: replace href with real registration form (Google Form / Tally) -->
-      <a href="#" class="btn">Register now</a>
+      <h2>Өрсөлдөхөд <em>бэлэн үү?</em></h2>
+      <p class="lede" style="margin-inline:auto">Бүртгэл 11.04-нд нээгдэнэ · 11.15-нд хаагдана</p>
+      <!-- TODO: point href at Discord login -->
+      <a href="#" class="btn">Бүртгүүлэх</a>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>© 2026 Lunanne. All rights reserved.</span>
-    <span>Game titles are trademarks of their respective owners.</span>
+    <span>© 2026 Lunanne. Бүх эрх хуулиар хамгаалагдсан.</span>
+    <span>Тоглоомын нэрс нь тус тусын эзэмшигчийн барааны тэмдэг юм.</span>
   </div>
 </footer>
 
 <script>
-  // First match: 15 Nov 2026, 10:00 local time
-  const target = new Date(2026, 10, 15, 10, 0, 0).getTime();
+  // Draft: 16 Nov 2026, 19:00 Ulaanbaatar time; fixed offset so players abroad see the same moment
+  const target = new Date('2026-11-16T19:00:00+08:00').getTime();
   const units = Object.fromEntries([...document.querySelectorAll('[data-u]')].map(el => [el.dataset.u, el]));
   const pad = n => String(n).padStart(2, '0');
   function tick() {
