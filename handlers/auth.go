@@ -108,6 +108,6 @@ func (s *Server) logout(c fiber.Ctx) error {
 }
 
 func (s *Server) loginFailed(c fiber.Ctx, status int) error {
-	c.Status(status).Type("html")
-	return c.SendString(`<!doctype html><meta charset="utf-8"><p>Нэвтэрч чадсангүй. <a href="/auth/discord">Дахин оролдох</a></p>`)
+	c.Status(status)
+	return s.render(c, "error", nil)
 }

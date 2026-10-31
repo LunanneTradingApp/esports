@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -50,11 +51,12 @@ func newTestServer(t *testing.T) *testServer {
 	joined := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	fake := &fakeDiscord{id: "100", name: "bat", joinedAt: &joined}
 	s := &Server{
-		DB:      db,
-		Discord: fake,
-		Now:     func() time.Time { return time.Date(2026, 11, 5, 4, 0, 0, 0, time.UTC) },
-		BaseURL: "http://localhost",
-		Admins:  map[string]bool{"900": true},
+		DB:       db,
+		Discord:  fake,
+		Now:      func() time.Time { return time.Date(2026, 11, 5, 4, 0, 0, 0, time.UTC) },
+		BaseURL:  "http://localhost",
+		Admins:   map[string]bool{"900": true},
+		BankName: "LUNANNE", BankNumber: "5000123456", Templates: os.DirFS(".."),
 	}
 	app := fiber.New()
 	s.Routes(app)

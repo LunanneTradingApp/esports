@@ -1,0 +1,123 @@
+package handlers
+
+import (
+	"strings"
+
+	"lunanne-esports/models"
+	"lunanne-esports/rules"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/rs/zerolog/log"
+)
+
+type registerPage struct {
+	Step       string
+	Player     *models.Player
+	CSRF       string
+	BankName   string
+	BankNumber string
+	Regions    []rules.Region
+	Form       rules.Details
+	Errors     map[string]string
+}
+
+func (s *Server) step(p *models.Player) string {
+	if p.Status == rules.StatusPaid || p.Status == rules.StatusCompleted {
+		return p.Status
+	}
+	if !s.Now().Before(rules.Close) {
+		return "closed"
+	}
+	return p.Status
+}
+
+func (s *Server) registerPage(p *models.Player, session *models.Session) registerPage {
+	return registerPage{
+		Step:       s.step(p),
+		Player:     p,
+		CSRF:       session.CSRFToken,
+		BankName:   s.BankName,
+		BankNumber: s.BankNumber,
+		Regions:    rules.Regions,
+	}
+}
+
+func (s *Server) register(c fiber.Ctx) error {
+	player, session := s.Current(c)
+	if player == nil {
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/auth/discord")
+	}
+	return s.render(c, "register", s.registerPage(player, session))
+}
+
+func (s *Server) registerStatus(c fiber.Ctx) error {
+	player, _ := s.Current(c)
+	if player == nil {
+		c.Set("HX-Redirect", "/auth/discord")
+		return c.SendStatus(fiber.StatusOK)
+	}
+	if player.Status == rules.StatusEligible {
+		return c.SendStatus(fiber.StatusNoContent)
+	}
+	c.Set("HX-Refresh", "true")
+	return c.SendStatus(fiber.StatusOK)
+}
+
+func (s *Server) registerDetails(c fiber.Ctx) error {
+	player, session := s.Current(c)
+	if player == nil || !s.checkCSRF(c, session) || player.Status != rules.StatusPaid {
+		return c.SendStatus(fiber.StatusForbidden)
+	}
+	form := detailsFrom(c)
+	if errs := rules.ValidateDetails(form); len(errs) > 0 {
+		return s.detailsFailed(c, player, session, form, errs)
+	}
+
+	result := s.DB.Model(&models.Player{}).
+		Where("id = ? AND status = ?", player.ID, rules.StatusPaid).
+		Updates(detailsUpdates(form, rules.StatusCompleted))
+	if isUnique(result.Error) {
+		log.Warn().Str("discord_id", player.DiscordID).Str("steam_url", form.SteamURL).Msg("Steam URL already registered")
+		return s.detailsFailed(c, player, session, form, map[string]string{"SteamURL": "Энэ Steam хаягаар өөр тоглогч бүртгүүлсэн байна."})
+	}
+	if result.Error != nil {
+		return result.Error
+	}
+	return c.Redirect().Status(fiber.StatusSeeOther).To("/register")
+}
+
+func (s *Server) detailsFailed(c fiber.Ctx, p *models.Player, session *models.Session, form rules.Details, errs map[string]string) error {
+	page := s.registerPage(p, session)
+	page.Form = form
+	page.Errors = errs
+	c.Status(fiber.StatusUnprocessableEntity)
+	return s.render(c, "register", page)
+}
+
+func detailsFrom(c fiber.Ctx) rules.Details {
+	form := rules.Details{
+		SteamURL: strings.TrimSpace(c.FormValue("steam_url")),
+		Abroad:   c.FormValue("abroad") == "1",
+	}
+	if form.Abroad {
+		form.Region = c.FormValue("region")
+	}
+	if form.Region == rules.RegionOther {
+		form.Country = strings.TrimSpace(c.FormValue("country"))
+	}
+	return form
+}
+
+func detailsUpdates(form rules.Details, status string) map[string]any {
+	return map[string]any{
+		"status":    status,
+		"steam_url": form.SteamURL,
+		"abroad":    form.Abroad,
+		"region":    form.Region,
+		"country":   form.Country,
+	}
+}
+
+func isUnique(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
+}

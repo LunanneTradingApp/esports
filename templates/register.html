@@ -1,0 +1,69 @@
+{{define "register"}}{{template "top" "Бүртгэл"}}
+<body hx-headers='{"X-CSRF-Token":"{{.CSRF}}"}'>
+<header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
+<main>
+{{if eq .Step "ineligible"}}
+  <h1>Шалгуур <em>хангаагүй</em></h1>
+  {{if .Player.JoinedAt}}
+  <p>Оролцохын тулд LUNANNE Discord серверт 2026.09.15-ны дотор элссэн байх шаардлагатай.</p>
+  {{else}}
+  <p>Та LUNANNE Discord серверт элсээгүй байна. Оролцохын тулд сервертээ 2026.09.15-ны дотор элссэн байх шаардлагатай.</p>
+  {{end}}
+  <p>Алдаа гарсан гэж үзвэл зохион байгуулагчидтай Discord-оор холбогдоно уу.</p>
+{{else if eq .Step "closed"}}
+  <h1>Бүртгэл <em>хаагдсан</em></h1>
+  <p>Бүртгэл 11.15-ны өдрөөр дууссан.</p>
+{{else if eq .Step "eligible"}}
+  <h1>Хураамж <em>төлөх</em></h1>
+  <p>Доорх данс руу 50,000 ₮ шилжүүлнэ үү. Гүйлгээний утга дээр кодоо бичнэ үү.</p>
+  <div class="panel">
+    <dl>
+      <dt>Хүлээн авагч</dt><dd>{{.BankName}}</dd>
+      <dt>Дансны дугаар</dt><dd>{{.BankNumber}}</dd>
+      <dt>Дүн</dt><dd>50,000 ₮</dd>
+      <dt>Гүйлгээний утга</dt><dd class="code">{{.Player.PayCode}}</dd>
+    </dl>
+  </div>
+  <p class="hint" hx-get="/register/status" hx-trigger="every 5s" hx-swap="none">Төлбөр баталгаажих хүртэл хэдэн минут болж магадгүй. Энэ хуудас өөрөө шинэчлэгдэнэ.</p>
+{{else if eq .Step "paid"}}
+  <h1>Мэдээллээ <em>бөглөх</em></h1>
+  <p>Төлбөр баталгаажлаа. Бүртгэлээ дуусгахын тулд доорх мэдээллийг бөглөнө үү.</p>
+  <form method="post" action="/register/details">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="steam">Steam profile URL</label>
+    <input id="steam" type="url" name="steam_url" value="{{.Form.SteamURL}}" required placeholder="https://steamcommunity.com/id/нэр">
+    {{with .Errors.SteamURL}}<p class="error">{{.}}</p>{{end}}
+    <p class="hint">Steam дээр профайл руугаа ороод хаягийн мөрөөс URL-аа хуулна. Зөвхөн өөрийн Steam хаягийг оруулна уу. Өөр хүний эсвэл хуурамч хаяг өгвөл тэмцээнээс хасаж, ban хийнэ.</p>
+    <fieldset>
+      <legend>Хаанаас оролцох вэ?</legend>
+      <label class="choice"><input type="radio" name="abroad" value="0" {{if not .Form.Abroad}}checked{{end}}> Монголоос</label>
+      <label class="choice"><input type="radio" name="abroad" value="1" {{if .Form.Abroad}}checked{{end}}> Гадаадаас</label>
+    </fieldset>
+    <label for="region">Region (гадаадаас оролцвол)</label>
+    <select id="region" name="region">
+      <option value="">Сонгох</option>
+      {{$selected := .Form.Region}}
+      {{range .Regions}}<option value="{{.Name}}" {{if eq .Name $selected}}selected{{end}}>{{.Label}}: {{.Covers}}</option>
+      {{end}}
+    </select>
+    {{with .Errors.Region}}<p class="error">{{.}}</p>{{end}}
+    <label for="country">Улс (Бусад сонгосон бол)</label>
+    <input id="country" type="text" name="country" value="{{.Form.Country}}" maxlength="80">
+    {{with .Errors.Country}}<p class="error">{{.}}</p>{{end}}
+    <button class="btn">Бүртгэл дуусгах</button>
+  </form>
+{{else if eq .Step "completed"}}
+  <h1>Бүртгэл <em>амжилттай</em></h1>
+  <p>Таны бүртгэл дууссан. Draft 11.16, 19:00-д Discord өрөөнд шууд явагдана.</p>
+  <div class="panel">
+    <dl>
+      <dt>Discord</dt><dd>{{.Player.DiscordUsername}}</dd>
+      <dt>Steam</dt><dd>{{.Player.SteamURL}}</dd>
+    </dl>
+  </div>
+{{end}}
+</main>
+<script src="/static/htmx.min.js"></script>
+</body>
+</html>
+{{end}}

@@ -40,15 +40,16 @@ func mustTime(s string) time.Time {
 	return t
 }
 
-type Region struct{ Name, Covers string }
+// Region stores Name; Label and Covers are what players read.
+type Region struct{ Name, Label, Covers string }
 
 var Regions = []Region{
-	{"East Asia", "South Korea, Japan, China, Taiwan, Hong Kong"},
-	{"Southeast Asia and Oceania", "Singapore, Malaysia, Thailand, Vietnam, the Philippines, Indonesia, Australia, New Zealand"},
-	{"Central Asia and Russia", "Kazakhstan, Uzbekistan, Kyrgyzstan, Russia"},
-	{"Europe", "All European countries, including Turkey"},
-	{"North America", "USA, Canada"},
-	{RegionOther, "Anywhere else"},
+	{"East Asia", "Зүүн Ази", "Өмнөд Солонгос, Япон, Хятад, Тайвань, Хонконг"},
+	{"Southeast Asia and Oceania", "Зүүн өмнөд Ази, Далайн орнууд", "Сингапур, Малайз, Тайланд, Вьетнам, Филиппин, Индонез, Австрали, Шинэ Зеланд"},
+	{"Central Asia and Russia", "Төв Ази, Орос", "Казахстан, Узбекстан, Киргиз, Орос"},
+	{"Europe", "Европ", "Европын бүх улс, Турк"},
+	{"North America", "Хойд Америк", "АНУ, Канад"},
+	{RegionOther, "Бусад", "Бусад улс, доор улсаа бичнэ үү"},
 }
 
 type Details struct {

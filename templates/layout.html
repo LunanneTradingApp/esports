@@ -1,0 +1,68 @@
+{{/* static/htmx.min.js is htmx 2.0.4 */}}{{define "top"}}<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.}} · LUNANNE CS2 Тэмцээн</title>
+<meta name="theme-color" content="#070707">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,600;0,800;1,800;1,900&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #070707; --panel: #111; --line: #262626; --text: #f2f2f2; --muted: #8a8a8a; --red: #e3123a; color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  ::selection { background: var(--red); color: #fff; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+  body { background: var(--bg); color: var(--text); font-family: Montserrat, system-ui, sans-serif; line-height: 1.5; }
+  a { color: inherit; }
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: min(1120px, 100% - 32px); margin: 0 auto; padding: 18px 0; border-bottom: 1px solid var(--line); }
+  .logo { font-weight: 600; letter-spacing: .12em; text-decoration: none; }
+  main { width: min(640px, 100% - 32px); margin: 0 auto; padding: 56px 0 96px; }
+  main.wide { width: min(1120px, 100% - 32px); }
+  h1 { font-weight: 900; font-style: italic; text-transform: uppercase; font-size: clamp(2rem, 6vw, 3rem); line-height: 1; margin-bottom: 24px; }
+  h1 em { color: var(--red); }
+  h2 { font-weight: 800; font-size: 1.15rem; margin: 40px 0 12px; }
+  p { color: var(--muted); max-width: 65ch; margin-bottom: 12px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); padding: 24px; margin: 24px 0; }
+  .panel dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; }
+  dt { color: var(--muted); }
+  dd { font-weight: 600; overflow-wrap: anywhere; }
+  .code { font-size: 1.5rem; font-weight: 800; letter-spacing: .08em; color: #ff4d6a; }
+  .hint { font-size: .9rem; }
+  label { display: block; font-weight: 600; margin: 24px 0 8px; }
+  input[type=text], input[type=url], input[type=search], select, textarea { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 12px; font: inherit; }
+  .choice { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 8px 0; min-height: 28px; }
+  fieldset { border: 0; margin-top: 24px; }
+  legend { font-weight: 600; }
+  .error { color: #ff4d6a; margin-top: 8px; }
+  .btn { display: inline-block; background: var(--red); color: #fff; border: 0; font: inherit; font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: .05em; padding: 16px 36px; margin-top: 32px; cursor: pointer; text-decoration: none; clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+  .btn:hover { filter: brightness(1.15); }
+  .btn:focus-visible { outline-offset: -6px; }
+  .link { background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; text-decoration: underline; padding: 12px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .row input, .row select { width: auto; flex: 1 1 140px; }
+  .small { margin: 0; padding: 8px 16px; font-size: .8rem; }
+</style>
+</head>
+{{end}}
+
+{{define "brand"}}<a class="logo" href="/">LUNANNE</a>{{end}}
+
+{{define "logout"}}<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.}}"><button class="link">Гарах</button></form>{{end}}
+
+{{define "error"}}{{template "top" "Алдаа"}}
+<body>
+<header class="bar">{{template "brand"}}</header>
+<main>
+  <h1>Нэвтэрч <em>чадсангүй</em></h1>
+  <p>Discord-оос хариу авч чадсангүй. Дахин оролдоно уу.</p>
+  <a class="btn" href="/auth/discord">Дахин оролдох</a>
+</main>
+</body>
+</html>
+{{end}}
