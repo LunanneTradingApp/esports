@@ -3,8 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lunanne Э-Спортын Тэмцээн 2026</title>
+<title>LUNANNE Э-Спортын Тэмцээн 2026</title>
 <meta name="description" content="LUNANNE-ийн онлайн Counter-Strike 2 тэмцээн — 2026.11.20–22. Бүртгэл 11.04-нд нээгдэж, 11.15-нд хаагдана. Хураамж 50,000 ₮.">
+<meta name="theme-color" content="#070707">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' fill='%23070707'/%3E%3Cg stroke='%23fff' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M14 2v6M14 20v6M2 14h6M20 14h6M5.5 5.5l4.3 4.3M18.2 18.2l4.3 4.3M22.5 5.5l-4.3 4.3M9.8 18.2l-4.3 4.3'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" as="image" href="hero.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,600;0,800;1,800;1,900&display=swap" rel="stylesheet">
@@ -18,9 +21,12 @@
     --red: #e3123a;
     --space-section: clamp(80px, 11vw, 140px);
     --space-tight: clamp(72px, 8vw, 96px);
+    color-scheme: dark;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; scroll-padding-top: 32px; interpolate-size: allow-keywords; }
+  html { scroll-behavior: smooth; scroll-padding-top: 32px; interpolate-size: allow-keywords; scrollbar-color: #444 var(--bg); }
+  ::selection { background: var(--red); color: #fff; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
   body { background: var(--bg); color: var(--text); font-family: Montserrat, system-ui, sans-serif; line-height: 1.5; overflow-x: hidden; }
   a { color: inherit; text-decoration: none; }
   .wrap { width: min(1120px, 100% - 32px); margin-inline: auto; }
@@ -29,7 +35,9 @@
   .btn { display: inline-block; background: var(--red); color: #fff; font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: .05em; padding: 16px 36px; clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); transition: transform .2s, filter .2s; }
   .btn:hover { transform: translateY(-2px); filter: brightness(1.15); }
   .btn:active { transform: scale(.97); transition-duration: .1s; }
-  .btn:focus-visible, .card:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+  .btn:focus-visible { outline-offset: -6px; } /* clip-path cuts anything drawn outside */
+  .btn-small { padding: 13px 22px; font-size: .8rem; }
+  .btn[aria-disabled] { background: var(--line); color: var(--text); cursor: not-allowed; transform: none; filter: none; }
 
   /* Nav */
   nav { position: fixed; inset: 0 0 auto; z-index: 10; padding: 18px 0; transition: background .3s; }
@@ -37,8 +45,8 @@
   nav .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .12em; font-size: 1.1rem; }
   nav ul { display: flex; gap: 28px; list-style: none; font-size: .85rem; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; }
-  nav ul a { color: var(--muted); transition: color .2s; }
-  nav ul a:hover { color: var(--text); }
+  nav ul a { color: var(--muted); padding-block: 12px; transition: color .2s; }
+  nav:not(.solid) ul a, nav ul a:hover { color: var(--text); } /* muted grey is unreadable over the bright hero */
 
   /* Hero */
   .hero { position: relative; min-height: 100svh; display: grid; align-items: end; overflow: hidden; isolation: isolate; }
@@ -90,7 +98,7 @@
   .lead h3 { font-size: clamp(1.5rem, 2.2vw, 2rem); margin-top: 0; white-space: nowrap; }
   .soon { padding: 24px; }
   .soon h3 { font-size: 1.25rem; margin: 8px 0 0; }
-  .card a { font-weight: 800; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; color: #ff4d6a; } /* lighter red: small text needs 4.5:1 on panel */
+  .card a { font-weight: 800; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; color: #ff4d6a; padding-block: 12px; } /* lighter red: small text needs 4.5:1 on panel */
 
   /* Timeline */
   .timeline { list-style: none; border-left: 2px solid var(--line); margin-left: 8px; }
@@ -116,12 +124,14 @@
   details:first-child { padding-top: 0; }
   details { border-bottom: 1px solid var(--line); padding: 22px 0; }
   summary { cursor: pointer; font-weight: 800; font-size: 1.05rem; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  summary::-webkit-details-marker { display: none; }
   summary::after { content: "+"; color: var(--red); font-size: 1.4rem; line-height: 1; transition: transform .2s; }
   details[open] summary::after { transform: rotate(45deg); }
   details::details-content { block-size: 0; overflow: hidden; transition: block-size .28s cubic-bezier(.16,1,.3,1), content-visibility .28s allow-discrete; }
   details[open]::details-content { block-size: auto; }
   details p { color: var(--muted); padding-top: 12px; max-width: 70ch; }
 
+  .cta .lede { margin-inline: auto; }
   .cta { padding-bottom: var(--space-section); margin-top: var(--space-section); text-align: center; background: radial-gradient(ellipse at center, rgba(227,18,58,.18), transparent 65%); }
   footer { border-top: 1px solid var(--line); padding: 32px 0; color: var(--muted); font-size: .85rem; }
   footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
@@ -162,7 +172,7 @@
 
 <nav id="nav">
   <div class="wrap">
-    <a href="#" class="logo" aria-label="Lunanne нүүр хуудас">
+    <a href="#" class="logo" aria-label="LUNANNE нүүр хуудас">
       <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><g stroke="#fff" stroke-width="2.4" stroke-linecap="round"><line x1="14" y1="2" x2="14" y2="8"/><line x1="14" y1="20" x2="14" y2="26"/><line x1="2" y1="14" x2="8" y2="14"/><line x1="20" y1="14" x2="26" y2="14"/><line x1="5.5" y1="5.5" x2="9.8" y2="9.8"/><line x1="18.2" y1="18.2" x2="22.5" y2="22.5"/><line x1="22.5" y1="5.5" x2="18.2" y2="9.8"/><line x1="9.8" y1="18.2" x2="5.5" y2="22.5"/></g></svg>
       LUNANNE
     </a>
@@ -172,18 +182,18 @@
       <li><a href="#prizes">Шагнал</a></li>
       <li><a href="#faq">Асуулт</a></li>
     </ul>
-    <a href="#register" class="btn" style="padding:13px 22px;font-size:.8rem">Бүртгүүлэх</a>
+    <a href="#register" class="btn btn-small">Бүртгүүлэх</a>
   </div>
 </nav>
 
 <header class="hero">
-  <div class="hero-bg" id="heroBg" role="img" aria-label="Цэнгэлдэх хүрээлэнгийн гэрлийн өмнө дүрс нь тодрох Lunanne-ийн таван тоглогч"></div>
+  <div class="hero-bg" id="heroBg" role="img" aria-label="Цэнгэлдэх хүрээлэнгийн гэрлийн өмнө дүрс нь тодрох LUNANNE-ийн таван тоглогч"></div>
   <div class="grain"></div>
   <div class="hero-content wrap">
     <h1><span class="l1">Э-Спортын</span><span class="l2">Тэмцээн</span></h1>
     <p class="hero-date">Counter-Strike 2 · 2026.11.20–22</p>
     <p class="label draft-label">Draft · 11.16 · 19:00</p>
-    <div class="countdown" id="countdown" aria-label="Draft хүртэлх хугацаа">
+    <div class="countdown" id="countdown" role="timer" aria-label="Draft хүртэлх хугацаа">
       <div><b data-u="d">--</b><span class="label">Өдөр</span></div>
       <div><b data-u="h">--</b><span class="label">Цаг</span></div>
       <div><b data-u="m">--</b><span class="label">Мин</span></div>
@@ -233,12 +243,12 @@
   <section id="prizes">
     <div class="wrap">
       <h2>Шагналын <em>сан</em></h2>
-      <p class="lede">Оролцогчдын хураамжаас бүрдэх сан</p>
+      <p class="lede">Оролцогчдын хураамжаас бүрдэх сан. MVP-ийн шагнал сангаас тусдаа.</p>
       <div class="prize">
         <div><span class="label">1-р байр</span><b>50%</b></div>
         <div><span class="label">2-р байр</span><b>30%</b></div>
         <div><span class="label">3-р байр</span><b>20%</b></div>
-        <div><span class="label">MVP · Тусдаа</span><b>500,000 ₮</b></div>
+        <div><span class="label">MVP</span><b>500,000 ₮</b></div>
       </div>
     </div>
   </section>
@@ -263,16 +273,16 @@
   <section id="register" class="cta">
     <div class="wrap">
       <h2>Өрсөлдөхөд <em>бэлэн үү?</em></h2>
-      <p class="lede" style="margin-inline:auto">Бүртгэл 11.04-нд нээгдэнэ · 11.15-нд хаагдана</p>
-      <!-- TODO: point href at Discord login -->
-      <a href="#" class="btn">Бүртгүүлэх</a>
+      <p class="lede">Бүртгэл 11.04-нд нээгдэнэ · 11.15-нд хаагдана</p>
+      <!-- TODO: on launch, add the Discord login href and remove aria-disabled -->
+      <a class="btn" role="link" aria-disabled="true">Бүртгүүлэх</a>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>© 2026 Lunanne. Бүх эрх хуулиар хамгаалагдсан.</span>
+    <span>© 2026 LUNANNE. Бүх эрх хуулиар хамгаалагдсан.</span>
     <span>Тоглоомын нэрс нь тус тусын эзэмшигчийн барааны тэмдэг юм.</span>
   </div>
 </footer>
@@ -284,23 +294,31 @@
   const pad = n => String(n).padStart(2, '0');
   const moves = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let heroOn = true;
+  const timer = setInterval(tick, 1000);
   function tick() {
-    const t = Math.max(0, target - Date.now()) / 1000;
+    const t = (target - Date.now()) / 1000;
+    if (t <= 0) {
+      document.querySelectorAll('.draft-label, .countdown').forEach(el => el.remove());
+      return clearInterval(timer);
+    }
     units.d.textContent = pad(Math.floor(t / 86400));
     units.h.textContent = pad(Math.floor(t / 3600) % 24);
     units.m.textContent = pad(Math.floor(t / 60) % 60);
     units.s.textContent = pad(Math.floor(t) % 60);
     if (moves && heroOn) units.s.animate([{ transform: 'translateY(-12%)', opacity: .5 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.16,1,.3,1)' });
   }
-  tick(); setInterval(tick, 1000);
+  tick();
 
   const nav = document.getElementById('nav');
-  addEventListener('scroll', () => nav.classList.toggle('solid', scrollY > 40), { passive: true });
+  const solidNav = () => nav.classList.toggle('solid', scrollY > 40);
+  addEventListener('scroll', solidNav, { passive: true });
+  solidNav();
 
   // Subtle mouse parallax on hero image
   const bg = document.getElementById('heroBg');
   if (moves) {
     addEventListener('mousemove', e => {
+      if (!heroOn) return;
       const x = (e.clientX / innerWidth - .5) * -20, y = (e.clientY / innerHeight - .5) * -14;
       bg.style.transform = `translate(${x}px, ${y}px) scale(1.03)`;
     });
