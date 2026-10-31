@@ -52,7 +52,7 @@
   @keyframes flicker { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.12); } 52% { filter: brightness(.95); } 54% { filter: brightness(1.1); } }
   .hero-content { text-align: center; padding: 96px 0 72px; } /* top: clears the fixed nav on short screens */
   h1 { font-weight: 900; font-style: italic; text-transform: uppercase; line-height: .9; letter-spacing: -.02em; }
-  h1 .l1 { display: block; font-size: clamp(3.2rem, min(13vw, 18svh), 9.5rem); }
+  h1 .l1 { display: block; font-size: clamp(3.2rem, min(13vw, 18svh), 9.5rem); -webkit-text-stroke: .015em var(--red); paint-order: stroke fill; } /* keeps white text legible over the bright backlight */
   h1 .l2 { display: block; font-size: clamp(2.4rem, min(10vw, 14svh), 7.4rem); color: var(--red); }
   h1 span { animation: slam .7s cubic-bezier(.16,1,.3,1) .28s both; }
   h1 .l2 { animation-delay: .4s; }
