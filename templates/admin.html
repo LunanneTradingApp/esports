@@ -58,6 +58,13 @@
           <button class="btn small">Зөвшөөрөх</button>
         </form>
         {{end}}
+        {{if or (eq .Status "ineligible") (eq .Status "eligible")}}
+        <form class="row" method="post" action="/admin/players/{{.ID}}/paid">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <input type="text" name="note" required placeholder="Тайлбар" aria-label="Төлсөн тайлбар">
+          <button class="btn small">Төлсөн</button>
+        </form>
+        {{end}}
         <details><summary>Засах</summary>
           {{$player := .}}
           <form method="post" action="/admin/players/{{.ID}}/details">

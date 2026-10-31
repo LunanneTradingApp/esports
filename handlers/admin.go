@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -35,6 +36,7 @@ func (s *Server) adminRoutes(app *fiber.App) {
 	admin.Post("/payments/:id/resolve", s.adminResolve)
 	admin.Post("/players/:id/override", s.adminOverride)
 	admin.Post("/players/:id/details", s.adminDetails)
+	admin.Post("/players/:id/paid", s.adminMarkPaid)
 }
 
 func (s *Server) requireAdmin(c fiber.Ctx) error {
@@ -161,12 +163,49 @@ func (s *Server) adminDetails(c fiber.Ctx) error {
 	if err := s.DB.First(&player, id).Error; err != nil {
 		return s.adminResult(c, err)
 	}
-	err := s.DB.Model(&player).Updates(detailsUpdates(form, player.Status)).Error
+	err := s.DB.Model(&player).Updates(detailsUpdates(form)).Error
 	if isUnique(err) {
 		return c.Status(fiber.StatusConflict).SendString("Энэ Steam хаягаар өөр тоглогч бүртгүүлсэн байна.")
 	}
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("player", id).Msg("Player details edited")
+	}
+	return s.adminResult(c, err)
+}
+
+// adminMarkPaid covers payments that never reach the queue, such as a transfer
+// that fell out of the bank's window, and leaves a record of who did it.
+func (s *Server) adminMarkPaid(c fiber.Ctx) error {
+	id := fiber.Params[uint](c, "id")
+	note := strings.TrimSpace(c.FormValue("note"))
+	if note == "" {
+		return c.Status(fiber.StatusUnprocessableEntity).SendString("Тайлбар бичнэ үү.")
+	}
+	now := s.Now()
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		var player models.Player
+		if err := tx.First(&player, id).Error; err != nil {
+			return err
+		}
+		if player.Status == rules.StatusPaid || player.Status == rules.StatusCompleted {
+			return errConflict
+		}
+		record := models.Payment{
+			UID:          fmt.Sprintf("manual-%d", player.ID),
+			Amount:       rules.Fee,
+			BankTime:     now,
+			PlayerID:     &player.ID,
+			State:        models.PaymentResolved,
+			ResolvedBy:   organizer(c),
+			ResolvedNote: note,
+		}
+		if err := tx.Create(&record).Error; err != nil {
+			return err
+		}
+		return tx.Model(&player).Updates(map[string]any{"status": rules.StatusPaid, "paid_at": now}).Error
+	})
+	if err == nil {
+		log.Info().Str("organizer", organizer(c)).Uint("player", id).Str("note", note).Msg("Player marked paid")
 	}
 	return s.adminResult(c, err)
 }

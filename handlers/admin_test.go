@@ -9,6 +9,8 @@ import (
 
 	"lunanne-esports/models"
 	"lunanne-esports/rules"
+
+	"gorm.io/gorm"
 )
 
 func (ts *testServer) organizer(t *testing.T) (*http.Cookie, string) {
@@ -207,5 +209,58 @@ func TestAdminShowsBlankForEmptyFields(t *testing.T) {
 	ts.addPayment(t, models.PaymentReview)
 	if strings.Contains(body(t, ts.get(t, "/admin", cookie)), "nil") {
 		t.Fatal("nil printed")
+	}
+}
+
+func TestMarkPaid(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	player := ts.addPlayer(t, models.Player{DiscordID: "1", Status: rules.StatusEligible})
+	path := fmt.Sprintf("/admin/players/%d/paid", player.ID)
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "note": {"bank statement"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	ts.DB.First(player, player.ID)
+	if player.Status != rules.StatusPaid || player.PaidAt == nil {
+		t.Fatalf("player %+v", player)
+	}
+	var record models.Payment
+	ts.DB.Where("player_id = ?", player.ID).First(&record)
+	if record.State != models.PaymentResolved || record.ResolvedBy != "900" || record.ResolvedNote != "bank statement" {
+		t.Fatalf("record %+v", record)
+	}
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "note": {"again"}}, cookie); res.StatusCode != http.StatusConflict {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+}
+
+func TestMarkPaidHidden(t *testing.T) {
+	ts := newTestServer(t)
+	player := ts.addPlayer(t, models.Player{DiscordID: "1", Status: rules.StatusEligible})
+	cookie, csrf := ts.login(t, player)
+	res := ts.post(t, fmt.Sprintf("/admin/players/%d/paid", player.ID), url.Values{"csrf": {csrf}, "note": {"x"}}, cookie)
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+}
+
+func TestEditDetailsKeepsConcurrentStatus(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	player := ts.addPlayer(t, models.Player{DiscordID: "1", Status: rules.StatusEligible})
+	err := ts.DB.Callback().Update().Before("gorm:update").Register("test:pay", func(d *gorm.DB) {
+		d.Session(&gorm.Session{NewDB: true}).Exec("UPDATE players SET status = ? WHERE id = ?", rules.StatusPaid, player.ID)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"csrf": {csrf}, "steam_url": {"https://steamcommunity.com/id/new"}, "abroad": {"0"}}
+	ts.post(t, fmt.Sprintf("/admin/players/%d/details", player.ID), form, cookie)
+	ts.DB.First(player, player.ID)
+	if player.Status != rules.StatusPaid {
+		t.Fatalf("status %s", player.Status)
 	}
 }

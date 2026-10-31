@@ -56,20 +56,29 @@ func (s *Server) callback(c fiber.Ctx) error {
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/register")
 }
 
+// upsertPlayer never rewrites a whole row: the poller may mark this player paid
+// at any moment, and the status update below is guarded against overwriting that.
 func (s *Server) upsertPlayer(id, username string, joinedAt *time.Time) (*models.Player, error) {
 	var player models.Player
 	err := s.DB.Where("discord_id = ?", id).First(&player).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		player = models.Player{DiscordID: id}
-	} else if err != nil {
+		player = models.Player{DiscordID: id, DiscordUsername: username, Status: rules.StatusIneligible}
+		err = s.DB.Create(&player).Error
+	}
+	if err != nil {
 		return nil, err
 	}
-	player.DiscordUsername = username
+	identity := map[string]any{"discord_username": username, "joined_at": joinedAt}
+	if err := s.DB.Model(&models.Player{}).Where("id = ?", player.ID).Updates(identity).Error; err != nil {
+		return nil, err
+	}
 	player.JoinedAt = joinedAt
 	if err := assignStatus(&player); err != nil {
 		return nil, err
 	}
-	return &player, s.DB.Save(&player).Error
+	return &player, s.DB.Model(&models.Player{}).
+		Where("id = ? AND status NOT IN ?", player.ID, []string{rules.StatusPaid, rules.StatusCompleted}).
+		Updates(map[string]any{"status": player.Status, "pay_code": player.PayCode}).Error
 }
 
 // assignStatus refreshes eligibility; paid players never go back.

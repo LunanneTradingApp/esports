@@ -12,6 +12,7 @@ const (
 	ReasonUnknownCode = "unknown_code"
 	ReasonDuplicate   = "duplicate"
 	ReasonLate        = "late"
+	ReasonEarly       = "early"
 )
 
 type Player struct {

@@ -225,3 +225,34 @@ func TestStaticHtmx(t *testing.T) {
 		t.Fatalf("status %d", res.StatusCode)
 	}
 }
+
+func TestRegisterNotOpen(t *testing.T) {
+	ts := newTestServer(t)
+	ts.Now = func() time.Time { return rules.Open.Add(-time.Hour) }
+	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible, PayCode: code()}))
+	page := body(t, ts.get(t, "/register", cookie))
+	if !strings.Contains(page, "11.04-нд нээгдэнэ") || strings.Contains(page, "LNABC234") {
+		t.Fatal("bank step shown before opening")
+	}
+}
+
+func TestOrganizerSeesStepsBeforeOpen(t *testing.T) {
+	ts := newTestServer(t)
+	ts.Now = func() time.Time { return rules.Open.Add(-time.Hour) }
+	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "900", Status: rules.StatusEligible, PayCode: code()}))
+	if !strings.Contains(body(t, ts.get(t, "/register", cookie)), "LNABC234") {
+		t.Fatal("organizer can't test the flow")
+	}
+}
+
+func TestDetailsSteamTakenIgnoresCase(t *testing.T) {
+	ts := newTestServer(t)
+	taken := "https://steamcommunity.com/id/bat"
+	ts.addPlayer(t, models.Player{DiscordID: "200", Status: rules.StatusCompleted, SteamURL: &taken})
+	cookie, csrf := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusPaid}))
+	form := validForm(csrf)
+	form.Set("steam_url", "https://steamcommunity.com/id/BAT/")
+	if res := ts.post(t, "/register/details", form, cookie); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+}

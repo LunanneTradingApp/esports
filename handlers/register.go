@@ -25,6 +25,9 @@ func (s *Server) step(p *models.Player) string {
 	if p.Status == rules.StatusPaid || p.Status == rules.StatusCompleted {
 		return p.Status
 	}
+	if s.Now().Before(rules.Open) && !s.Admins[p.DiscordID] {
+		return "notopen"
+	}
 	if !s.Now().Before(rules.Close) {
 		return "closed"
 	}
@@ -75,7 +78,7 @@ func (s *Server) registerDetails(c fiber.Ctx) error {
 
 	result := s.DB.Model(&models.Player{}).
 		Where("id = ? AND status = ?", player.ID, rules.StatusPaid).
-		Updates(detailsUpdates(form, rules.StatusCompleted))
+		Updates(withStatus(detailsUpdates(form), rules.StatusCompleted))
 	if isUnique(result.Error) {
 		log.Warn().Str("discord_id", player.DiscordID).Str("steam_url", form.SteamURL).Msg("Steam URL already registered")
 		return s.detailsFailed(c, player, session, form, map[string]string{"SteamURL": "Энэ Steam хаягаар өөр тоглогч бүртгүүлсэн байна."})
@@ -96,7 +99,7 @@ func (s *Server) detailsFailed(c fiber.Ctx, p *models.Player, session *models.Se
 
 func detailsFrom(c fiber.Ctx) rules.Details {
 	form := rules.Details{
-		SteamURL: strings.TrimSpace(c.FormValue("steam_url")),
+		SteamURL: rules.NormalizeSteamURL(c.FormValue("steam_url")),
 		Abroad:   c.FormValue("abroad") == "1",
 	}
 	if form.Abroad {
@@ -108,9 +111,13 @@ func detailsFrom(c fiber.Ctx) rules.Details {
 	return form
 }
 
-func detailsUpdates(form rules.Details, status string) map[string]any {
+func withStatus(fields map[string]any, status string) map[string]any {
+	fields["status"] = status
+	return fields
+}
+
+func detailsUpdates(form rules.Details) map[string]any {
 	return map[string]any{
-		"status":    status,
 		"steam_url": form.SteamURL,
 		"abroad":    form.Abroad,
 		"region":    form.Region,

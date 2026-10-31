@@ -45,7 +45,8 @@ func TestClassify(t *testing.T) {
 		player *models.Player
 		want   Decision
 	}{
-		{"before open", 50000, rules.Open.Add(-time.Second), eligible, Decision{Skip: true}},
+		{"before open with code", 50000, rules.Open.Add(-time.Second), eligible, review(models.ReasonEarly)},
+		{"before open without code", 50000, rules.Open.Add(-time.Second), nil, Decision{Skip: true}},
 		{"match", 50000, tOK, eligible, Decision{State: models.PaymentMatched, MarkPaid: true}},
 		{"fee without code", 50000, tOK, nil, review(models.ReasonUnknownCode)},
 		{"unrelated", 12000, tOK, nil, Decision{Skip: true}},
@@ -67,7 +68,10 @@ func TestClassify(t *testing.T) {
 }
 
 func TestParseAmount(t *testing.T) {
-	for in, want := range map[string]float64{"50000.00": 50000, "50,000.00": 50000, "50000.50": 50000.5} {
+	for in, want := range map[string]float64{
+		"50000.00": 50000, "50,000.00": 50000, "50000.50": 50000.5,
+		"50 000.00": 50000, "50\u00a0000.00": 50000, "50000,00": 50000, "50.000,00": 50000,
+	} {
 		got, err := ParseAmount(in)
 		if err != nil || got != want {
 			t.Fatalf("%s: got %v, %v", in, got, err)

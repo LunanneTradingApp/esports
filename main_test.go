@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,8 @@ import (
 
 	"lunanne-esports/configs"
 	"lunanne-esports/models"
+
+	"github.com/gofiber/fiber/v3"
 )
 
 func fullEnv() map[string]string {
@@ -76,5 +79,22 @@ func TestNoFileLeak(t *testing.T) {
 		if status, _ := get(path); status != 404 {
 			t.Fatalf("%s %d", path, status)
 		}
+	}
+}
+
+func TestErrorsStayPrivate(t *testing.T) {
+	db, err := models.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newApp(configs.Config{BaseURL: "http://localhost"}, db)
+	app.Get("/boom", func(fiber.Ctx) error { return errors.New("UNIQUE constraint failed: secret") })
+	res, err := app.Test(httptest.NewRequest(http.MethodGet, "/boom", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 500 || strings.Contains(string(b), "secret") {
+		t.Fatalf("%d %s", res.StatusCode, b)
 	}
 }

@@ -9,6 +9,8 @@ import (
 
 	"lunanne-esports/models"
 	"lunanne-esports/rules"
+
+	"gorm.io/gorm"
 )
 
 func (ts *testServer) callback(t *testing.T) *http.Response {
@@ -175,5 +177,26 @@ func TestLogoutNeedsCSRF(t *testing.T) {
 	ts.DB.Model(&models.Session{}).Count(&n)
 	if n != 0 {
 		t.Fatal("session kept")
+	}
+}
+
+// A payment landing between the login read and write must survive.
+func TestCallbackDoesNotOverwriteConcurrentPayment(t *testing.T) {
+	ts := newTestServer(t)
+	p := ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible, PayCode: code()})
+	fired := false
+	err := ts.DB.Callback().Update().Before("gorm:update").Register("test:pay", func(d *gorm.DB) {
+		if fired {
+			return
+		}
+		fired = true
+		d.Session(&gorm.Session{NewDB: true}).Exec("UPDATE players SET status = ? WHERE id = ?", rules.StatusPaid, p.ID)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts.callback(t)
+	if got := ts.player(t); got.Status != rules.StatusPaid {
+		t.Fatalf("status %s", got.Status)
 	}
 }

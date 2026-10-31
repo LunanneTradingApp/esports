@@ -88,3 +88,15 @@ func TestValidateDetails(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeSteamURL(t *testing.T) {
+	cases := map[string]string{
+		"https://steamcommunity.com/id/Bat/":  "https://steamcommunity.com/id/bat",
+		" https://steamcommunity.com/id/bat ": "https://steamcommunity.com/id/bat",
+	}
+	for in, want := range cases {
+		if got := NormalizeSteamURL(in); got != want {
+			t.Fatalf("%q: got %q", in, got)
+		}
+	}
+}

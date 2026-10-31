@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -24,7 +25,15 @@ import (
 var assets embed.FS
 
 func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
-	app := fiber.New()
+	app := fiber.New(fiber.Config{ErrorHandler: func(c fiber.Ctx, err error) error {
+		var known *fiber.Error
+		if errors.As(err, &known) {
+			return c.Status(known.Code).SendString(known.Message)
+		}
+		log.Error().Err(err).Str("path", c.Path()).Msg("Request failed")
+		go configs.SendTelegram(cfg.BotToken, cfg.BotChatID, fmt.Sprintf("esports error on %s: %v", c.Path(), err))
+		return c.Status(fiber.StatusInternalServerError).SendString("Алдаа гарлаа. Дахин оролдоно уу.")
+	}})
 	app.Use(recover.New(recover.Config{PanicHandler: func(_ fiber.Ctx, r any) error {
 		go configs.SendTelegram(cfg.BotToken, cfg.BotChatID, fmt.Sprintf("esports panic: %v", r))
 		return fiber.ErrInternalServerError

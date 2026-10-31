@@ -16,7 +16,10 @@ import (
 	"gorm.io/gorm"
 )
 
-var codeRe = regexp.MustCompile(rules.CodePattern)
+var (
+	codeRe       = regexp.MustCompile(rules.CodePattern)
+	commaDecimal = regexp.MustCompile(`^[\d.]*,\d{2}$`)
+)
 
 type Transaction struct {
 	UID         string `json:"uid"`
@@ -30,7 +33,13 @@ type Decision struct {
 	State, Reason  string
 }
 
+// ParseAmount accepts the separators a bank might use: 50,000.00, 50 000.00, 50000,00.
 func ParseAmount(s string) (float64, error) {
+	s = strings.NewReplacer(" ", "", "\u00a0", "").Replace(s)
+	if commaDecimal.MatchString(s) {
+		s = strings.ReplaceAll(s, ".", "")
+		s = strings.Replace(s, ",", ".", 1)
+	}
 	return strconv.ParseFloat(strings.ReplaceAll(s, ",", ""), 64)
 }
 
@@ -50,13 +59,16 @@ func FindCodes(description string) []string {
 // Classify decides what a transaction means; player is nil when no known code was found.
 func Classify(amount float64, bankTime time.Time, player *models.Player) Decision {
 	isFee := amount == rules.Fee
-	if bankTime.Before(rules.Open) || (player == nil && !isFee) {
+	early := bankTime.Before(rules.Open)
+	if player == nil && (early || !isFee) {
 		return Decision{Skip: true}
 	}
 	review := func(reason string) Decision {
 		return Decision{State: models.PaymentReview, Reason: reason}
 	}
 	switch {
+	case early:
+		return review(models.ReasonEarly)
 	case !bankTime.Before(rules.Close):
 		return review(models.ReasonLate)
 	case player == nil:

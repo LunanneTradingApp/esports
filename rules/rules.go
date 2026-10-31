@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -77,6 +78,11 @@ func NewPayCode() (string, error) {
 		code = append(code, codeAlphabet[n.Int64()])
 	}
 	return string(code), nil
+}
+
+// NormalizeSteamURL makes one Steam account always store as the same string.
+func NormalizeSteamURL(s string) string {
+	return strings.TrimRight(strings.ToLower(strings.TrimSpace(s)), "/")
 }
 
 // ValidateDetails returns Mongolian messages keyed by field; empty means valid.
