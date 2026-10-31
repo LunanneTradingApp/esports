@@ -1,0 +1,181 @@
+package payments
+
+import (
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"lunanne-esports/models"
+	"lunanne-esports/rules"
+
+	"gorm.io/gorm"
+)
+
+var tOK = time.Date(2026, 11, 5, 4, 0, 0, 0, time.UTC)
+
+func testDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := models.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func addPlayer(t *testing.T, db *gorm.DB, id, code, status string) *models.Player {
+	t.Helper()
+	p := &models.Player{DiscordID: id, PayCode: &code, Status: status}
+	if err := db.Create(p).Error; err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestClassify(t *testing.T) {
+	eligible := &models.Player{Status: rules.StatusEligible}
+	paid := &models.Player{Status: rules.StatusPaid}
+	completed := &models.Player{Status: rules.StatusCompleted}
+	review := func(r string) Decision { return Decision{State: models.PaymentReview, Reason: r} }
+
+	cases := []struct {
+		name   string
+		amount float64
+		at     time.Time
+		player *models.Player
+		want   Decision
+	}{
+		{"before open", 50000, rules.Open.Add(-time.Second), eligible, Decision{Skip: true}},
+		{"match", 50000, tOK, eligible, Decision{State: models.PaymentMatched, MarkPaid: true}},
+		{"fee without code", 50000, tOK, nil, review(models.ReasonUnknownCode)},
+		{"unrelated", 12000, tOK, nil, Decision{Skip: true}},
+		{"wrong amount", 12000, tOK, eligible, review(models.ReasonWrongAmount)},
+		{"fraction", 50000.5, tOK, eligible, review(models.ReasonWrongAmount)},
+		{"paid twice", 50000, tOK, paid, review(models.ReasonDuplicate)},
+		{"completed twice", 50000, tOK, completed, review(models.ReasonDuplicate)},
+		{"at close", 50000, rules.Close, eligible, review(models.ReasonLate)},
+		{"unrelated after close", 12000, rules.Close.Add(time.Hour), nil, Decision{Skip: true}},
+		{"fee after close", 50000, rules.Close.Add(time.Hour), nil, review(models.ReasonLate)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Classify(c.amount, c.at, c.player); got != c.want {
+				t.Fatalf("got %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestParseAmount(t *testing.T) {
+	for in, want := range map[string]float64{"50000.00": 50000, "50,000.00": 50000, "50000.50": 50000.5} {
+		got, err := ParseAmount(in)
+		if err != nil || got != want {
+			t.Fatalf("%s: got %v, %v", in, got, err)
+		}
+	}
+	if _, err := ParseAmount("abc"); err == nil {
+		t.Fatal("abc accepted")
+	}
+}
+
+func TestFindCodes(t *testing.T) {
+	cases := map[string][]string{
+		"eb -lnabc234 tulbur-":  {"LNABC234"},
+		"LN":                    nil,
+		"lnabc234 bas lndef567": {"LNABC234", "LNDEF567"},
+		"LNABC234":              {"LNABC234"},
+	}
+	for in, want := range cases {
+		if got := FindCodes(in); !slices.Equal(got, want) {
+			t.Fatalf("%q: got %v, want %v", in, got, want)
+		}
+	}
+}
+
+func tx(uid, amount, desc string) Transaction {
+	return Transaction{UID: uid, Amount: amount, Description: desc, Epoch: tOK.Unix()}
+}
+
+func TestProcessMarksPaid(t *testing.T) {
+	db := testDB(t)
+	p := addPlayer(t, db, "1", "LNABC234", rules.StatusEligible)
+	if err := Process(db, []Transaction{tx("a", "50000.00", "eb -lnabc234-")}); err != nil {
+		t.Fatal(err)
+	}
+	db.First(p, p.ID)
+	if p.Status != rules.StatusPaid || p.PaidAt == nil || !p.PaidAt.Equal(tOK) {
+		t.Fatalf("player %+v", p)
+	}
+	var pay models.Payment
+	db.First(&pay)
+	if pay.State != models.PaymentMatched || pay.PlayerID == nil || *pay.PlayerID != p.ID || pay.Amount != 50000 {
+		t.Fatalf("payment %+v", pay)
+	}
+}
+
+func TestProcessIsRepeatable(t *testing.T) {
+	db := testDB(t)
+	addPlayer(t, db, "1", "LNABC234", rules.StatusEligible)
+	txs := []Transaction{tx("a", "50000.00", "lnabc234")}
+	for range 2 {
+		if err := Process(db, txs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var rows []models.Payment
+	db.Find(&rows)
+	if len(rows) != 1 || rows[0].State != models.PaymentMatched {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+func TestProcessSecondPaymentIsDuplicate(t *testing.T) {
+	db := testDB(t)
+	addPlayer(t, db, "1", "LNABC234", rules.StatusEligible)
+	if err := Process(db, []Transaction{tx("a", "50000", "lnabc234"), tx("b", "50000", "lnabc234")}); err != nil {
+		t.Fatal(err)
+	}
+	var second models.Payment
+	db.Where("uid = ?", "b").First(&second)
+	if second.State != models.PaymentReview || second.ReviewReason != models.ReasonDuplicate || second.PlayerID == nil {
+		t.Fatalf("second %+v", second)
+	}
+}
+
+func TestProcessIgnoresUnrelatedDeposit(t *testing.T) {
+	db := testDB(t)
+	if err := Process(db, []Transaction{tx("a", "12000", "trading deposit")}); err != nil {
+		t.Fatal(err)
+	}
+	var count int64
+	db.Model(&models.Payment{}).Count(&count)
+	if count != 0 {
+		t.Fatalf("stored %d", count)
+	}
+}
+
+func TestProcessBadAmountSkipsOnlyThatRow(t *testing.T) {
+	db := testDB(t)
+	addPlayer(t, db, "1", "LNABC234", rules.StatusEligible)
+	err := Process(db, []Transaction{tx("a", "abc", "x"), tx("b", "50,000.00", "lnabc234")})
+	if err == nil {
+		t.Fatal("want error for bad row")
+	}
+	var count int64
+	db.Model(&models.Payment{}).Where("uid = ?", "b").Count(&count)
+	if count != 1 {
+		t.Fatal("good row not processed")
+	}
+}
+
+func TestProcessUnknownCodeThenKnownCode(t *testing.T) {
+	db := testDB(t)
+	p := addPlayer(t, db, "1", "LNDEF567", rules.StatusEligible)
+	if err := Process(db, []Transaction{tx("a", "50000", "lnabc234 lndef567")}); err != nil {
+		t.Fatal(err)
+	}
+	db.First(p, p.ID)
+	if p.Status != rules.StatusPaid {
+		t.Fatalf("status %s", p.Status)
+	}
+}
