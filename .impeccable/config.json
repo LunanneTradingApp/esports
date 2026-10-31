@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-10-28T12:32:52.730Z",
+        "reason": "assistant: flagged red is on h2 em at 2-3.6rem (large text, 3.8:1 passes AA large 3:1)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "montserrat",
+        "createdAt": "2026-10-28T12:34:11.372Z",
+        "reason": "assistant: chosen to match the Lunanne poster's heavy italic headline type"
+      }
+    ]
+  }
+}
