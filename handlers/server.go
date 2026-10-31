@@ -34,6 +34,7 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Get("/register/status", s.registerStatus)
 	app.Post("/register/details", s.registerDetails)
 	app.Get("/static/htmx.min.js", s.htmx)
+	s.adminRoutes(app)
 }
 
 func (s *Server) render(c fiber.Ctx, name string, data any) error {

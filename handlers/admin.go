@@ -1,0 +1,198 @@
+package handlers
+
+import (
+	"errors"
+	"strconv"
+	"strings"
+
+	"lunanne-esports/models"
+	"lunanne-esports/rules"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
+)
+
+const organizerKey = "organizer"
+
+var errConflict = errors.New("conflict")
+
+type adminPage struct {
+	CSRF     string
+	Q        string
+	Status   string
+	Players  []models.Player
+	Unpaid   []models.Player
+	Queue    []models.Payment
+	Regions  []rules.Region
+	Statuses []string
+}
+
+func (s *Server) adminRoutes(app *fiber.App) {
+	admin := app.Group("/admin", s.requireAdmin)
+	admin.Get("/", s.adminHome)
+	admin.Post("/payments/:id/link", s.adminLink)
+	admin.Post("/payments/:id/resolve", s.adminResolve)
+	admin.Post("/players/:id/override", s.adminOverride)
+	admin.Post("/players/:id/details", s.adminDetails)
+}
+
+func (s *Server) requireAdmin(c fiber.Ctx) error {
+	player, session := s.Current(c)
+	if player == nil || !s.Admins[player.DiscordID] {
+		return c.SendStatus(fiber.StatusNotFound)
+	}
+	if c.Method() == fiber.MethodPost && !s.checkCSRF(c, session) {
+		return c.SendStatus(fiber.StatusForbidden)
+	}
+	c.Locals(organizerKey, player.DiscordID)
+	c.Locals("csrf", session.CSRFToken)
+	return c.Next()
+}
+
+func organizer(c fiber.Ctx) string {
+	id, _ := c.Locals(organizerKey).(string)
+	return id
+}
+
+func (s *Server) adminHome(c fiber.Ctx) error {
+	csrf, _ := c.Locals("csrf").(string)
+	page := adminPage{
+		CSRF:     csrf,
+		Q:        strings.TrimSpace(c.Query("q")),
+		Status:   c.Query("status"),
+		Regions:  rules.Regions,
+		Statuses: []string{rules.StatusIneligible, rules.StatusEligible, rules.StatusPaid, rules.StatusCompleted},
+	}
+	query := s.DB.Order("id DESC")
+	if page.Q != "" {
+		like := "%" + page.Q + "%"
+		query = query.Where("discord_username LIKE ? OR discord_id = ? OR pay_code = ?", like, page.Q, strings.ToUpper(page.Q))
+	}
+	if page.Status != "" {
+		query = query.Where("status = ?", page.Status)
+	}
+	if err := query.Find(&page.Players).Error; err != nil {
+		return err
+	}
+	if err := s.DB.Where("status NOT IN ?", []string{rules.StatusPaid, rules.StatusCompleted}).Order("discord_username").Find(&page.Unpaid).Error; err != nil {
+		return err
+	}
+	if err := s.DB.Where("state = ?", models.PaymentReview).Order("bank_time").Find(&page.Queue).Error; err != nil {
+		return err
+	}
+	return s.render(c, "admin", page)
+}
+
+func (s *Server) adminLink(c fiber.Ctx) error {
+	id, playerID := fiber.Params[uint](c, "id"), parseID(c.FormValue("player_id"))
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		var payment models.Payment
+		if err := tx.First(&payment, id).Error; err != nil {
+			return err
+		}
+		var player models.Player
+		if err := tx.First(&player, playerID).Error; err != nil {
+			return err
+		}
+		if payment.State != models.PaymentReview || player.Status == rules.StatusPaid || player.Status == rules.StatusCompleted {
+			return errConflict
+		}
+		updates := map[string]any{"state": models.PaymentMatched, "player_id": player.ID, "resolved_by": organizer(c)}
+		if err := tx.Model(&payment).Updates(updates).Error; err != nil {
+			return err
+		}
+		return tx.Model(&player).Updates(map[string]any{"status": rules.StatusPaid, "paid_at": payment.BankTime}).Error
+	})
+	if err == nil {
+		log.Info().Str("organizer", organizer(c)).Uint("payment", id).Uint("player", playerID).Msg("Payment linked")
+	}
+	return s.adminResult(c, err)
+}
+
+func (s *Server) adminResolve(c fiber.Ctx) error {
+	id := fiber.Params[uint](c, "id")
+	note := strings.TrimSpace(c.FormValue("note"))
+	if note == "" {
+		return c.Status(fiber.StatusUnprocessableEntity).SendString("Тайлбар бичнэ үү.")
+	}
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		var payment models.Payment
+		if err := tx.First(&payment, id).Error; err != nil {
+			return err
+		}
+		if payment.State != models.PaymentReview {
+			return errConflict
+		}
+		return tx.Model(&payment).Updates(map[string]any{"state": models.PaymentResolved, "resolved_by": organizer(c), "resolved_note": note}).Error
+	})
+	if err == nil {
+		log.Info().Str("organizer", organizer(c)).Uint("payment", id).Msg("Payment resolved")
+	}
+	return s.adminResult(c, err)
+}
+
+func (s *Server) adminOverride(c fiber.Ctx) error {
+	id := fiber.Params[uint](c, "id")
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		var player models.Player
+		if err := tx.First(&player, id).Error; err != nil {
+			return err
+		}
+		player.EligibilityOverride = true
+		if err := assignStatus(&player); err != nil {
+			return err
+		}
+		return tx.Save(&player).Error
+	})
+	if err == nil {
+		log.Info().Str("organizer", organizer(c)).Uint("player", id).Msg("Eligibility overridden")
+	}
+	return s.adminResult(c, err)
+}
+
+func (s *Server) adminDetails(c fiber.Ctx) error {
+	id := fiber.Params[uint](c, "id")
+	form := detailsFrom(c)
+	if errs := rules.ValidateDetails(form); len(errs) > 0 {
+		return c.Status(fiber.StatusUnprocessableEntity).SendString(firstMessage(errs))
+	}
+	var player models.Player
+	if err := s.DB.First(&player, id).Error; err != nil {
+		return s.adminResult(c, err)
+	}
+	err := s.DB.Model(&player).Updates(detailsUpdates(form, player.Status)).Error
+	if isUnique(err) {
+		return c.Status(fiber.StatusConflict).SendString("Энэ Steam хаягаар өөр тоглогч бүртгүүлсэн байна.")
+	}
+	if err == nil {
+		log.Info().Str("organizer", organizer(c)).Uint("player", id).Msg("Player details edited")
+	}
+	return s.adminResult(c, err)
+}
+
+func (s *Server) adminResult(c fiber.Ctx, err error) error {
+	switch {
+	case err == nil:
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/admin")
+	case errors.Is(err, errConflict):
+		return c.Status(fiber.StatusConflict).SendString("Энэ үйлдлийг хийх боломжгүй. Хуудсаа шинэчилнэ үү.")
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return c.SendStatus(fiber.StatusNotFound)
+	}
+	return err
+}
+
+func parseID(s string) uint {
+	id, _ := strconv.ParseUint(s, 10, 64)
+	return uint(id)
+}
+
+func firstMessage(errs map[string]string) string {
+	for _, field := range []string{"SteamURL", "Region", "Country"} {
+		if msg := errs[field]; msg != "" {
+			return msg
+		}
+	}
+	return "Мэдээлэл буруу байна."
+}
