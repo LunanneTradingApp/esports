@@ -1,0 +1,90 @@
+package rules
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+func at(s string) *time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		panic(err)
+	}
+	return &t
+}
+
+func TestIsEligible(t *testing.T) {
+	cases := []struct {
+		name     string
+		joined   *time.Time
+		override bool
+		want     bool
+	}{
+		{"not a member", nil, false, false},
+		{"last second", at("2026-09-15T23:59:59+08:00"), false, true},
+		{"cutoff instant", at("2026-09-16T00:00:00+08:00"), false, false},
+		{"cutoff instant in UTC", at("2026-09-15T16:00:00Z"), false, false},
+		{"late with override", at("2026-10-20T00:00:00+08:00"), true, true},
+		{"not a member with override", nil, true, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := IsEligible(c.joined, c.override); got != c.want {
+				t.Fatalf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestNewPayCode(t *testing.T) {
+	format := regexp.MustCompile(`^LN[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$`)
+	pattern := regexp.MustCompile("^" + CodePattern + "$")
+	for range 1000 {
+		code, err := NewPayCode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !format.MatchString(code) {
+			t.Fatalf("bad code %q", code)
+		}
+		if !pattern.MatchString(strings.ToLower(code)) {
+			t.Fatalf("CodePattern misses %q", code)
+		}
+	}
+}
+
+func TestValidateDetails(t *testing.T) {
+	good := "https://steamcommunity.com/id/bat"
+	cases := []struct {
+		name  string
+		in    Details
+		field string
+	}{
+		{"mongolia", Details{SteamURL: good}, ""},
+		{"profile with slash", Details{SteamURL: "https://steamcommunity.com/profiles/76561198000000000/"}, ""},
+		{"http", Details{SteamURL: "http://steamcommunity.com/id/bat"}, "SteamURL"},
+		{"other host", Details{SteamURL: "https://evil.com/id/bat"}, "SteamURL"},
+		{"short profile", Details{SteamURL: "https://steamcommunity.com/profiles/123"}, "SteamURL"},
+		{"empty", Details{}, "SteamURL"},
+		{"abroad no region", Details{SteamURL: good, Abroad: true}, "Region"},
+		{"abroad bad region", Details{SteamURL: good, Abroad: true, Region: "Mars"}, "Region"},
+		{"other no country", Details{SteamURL: good, Abroad: true, Region: RegionOther}, "Country"},
+		{"europe", Details{SteamURL: good, Abroad: true, Region: "Europe"}, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			errs := ValidateDetails(c.in)
+			if c.field == "" {
+				if len(errs) != 0 {
+					t.Fatalf("unexpected %v", errs)
+				}
+				return
+			}
+			if errs[c.field] == "" {
+				t.Fatalf("want %s error, got %v", c.field, errs)
+			}
+		})
+	}
+}
