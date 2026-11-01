@@ -15,13 +15,16 @@ func SendTelegram(token, chatID, text string) {
 		log.Warn().Str("alert", text).Msg("Telegram not configured")
 		return
 	}
+
 	client := http.Client{Timeout: 10 * time.Second}
 	res, err := client.PostForm("https://api.telegram.org/bot"+token+"/sendMessage", url.Values{"chat_id": {chatID}, "text": {text}})
 	if err != nil {
 		log.Error().Err(err).Msg("Telegram send failed")
 		return
 	}
+
 	defer res.Body.Close()
+
 	if res.StatusCode != http.StatusOK {
 		log.Error().Int("status", res.StatusCode).Msg("Telegram send failed")
 	}

@@ -25,15 +25,20 @@ import (
 var assets embed.FS
 
 func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
-	app := fiber.New(fiber.Config{ErrorHandler: func(c fiber.Ctx, err error) error {
-		var known *fiber.Error
-		if errors.As(err, &known) {
-			return c.Status(known.Code).SendString(known.Message)
-		}
-		log.Error().Err(err).Str("path", c.Path()).Msg("Request failed")
-		go configs.SendTelegram(cfg.BotToken, cfg.BotChatID, fmt.Sprintf("esports error on %s: %v", c.Path(), err))
-		return c.Status(fiber.StatusInternalServerError).SendString("Алдаа гарлаа. Дахин оролдоно уу.")
-	}})
+	app := fiber.New(fiber.Config{
+		ErrorHandler: func(c fiber.Ctx, err error) error {
+			if known, ok := errors.AsType[*fiber.Error](err); ok {
+				return c.Status(known.Code).SendString(known.Message)
+			}
+
+			log.Error().Err(err).Str("path", c.Path()).Msg("Request failed")
+
+			go configs.SendTelegram(cfg.BotToken, cfg.BotChatID, fmt.Sprintf("esports error on %s: %v", c.Path(), err))
+
+			return c.Status(fiber.StatusInternalServerError).SendString("Алдаа гарлаа. Дахин оролдоно уу.")
+		},
+	})
+
 	app.Use(recover.New(recover.Config{PanicHandler: func(_ fiber.Ctx, r any) error {
 		go configs.SendTelegram(cfg.BotToken, cfg.BotChatID, fmt.Sprintf("esports panic: %v", r))
 		return fiber.ErrInternalServerError
@@ -49,9 +54,12 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 		BankNumber: cfg.BankNumber,
 		Templates:  assets,
 	}
+
 	server.Routes(app)
+
 	app.Get("/", serveAsset("index.html", "html"))
 	app.Get("/hero.webp", serveAsset("hero.webp", "webp"))
+
 	return app
 }
 
@@ -82,20 +90,24 @@ func backups(ctx context.Context, db *gorm.DB, alert func(string)) {
 
 func main() {
 	log.Logger = zerolog.New(zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: "15:04:05"}).With().Timestamp().Logger()
+
 	if err := godotenv.Load(); err != nil {
 		log.Info().Msg("No .env file found")
 	}
 	cfg, err := configs.Load(os.Getenv)
+
 	if err != nil {
 		log.Fatal().Err(err).Msg("Bad configuration")
 	}
 	db, err := models.Open("database.db")
+
 	if err != nil {
 		log.Fatal().Err(err).Msg("Database failed")
 	}
 
 	alert := func(text string) { configs.SendTelegram(cfg.BotToken, cfg.BotChatID, text) }
 	ctx := context.Background()
+
 	go payments.Run(ctx, db, cfg.WorkerURL, time.Minute, alert)
 	go backups(ctx, db, alert)
 

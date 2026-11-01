@@ -66,23 +66,30 @@ func (s *Server) adminHome(c fiber.Ctx) error {
 		Regions:  rules.Regions,
 		Statuses: []string{rules.StatusIneligible, rules.StatusEligible, rules.StatusPaid, rules.StatusCompleted},
 	}
+
 	query := s.DB.Order("id DESC")
+
 	if page.Q != "" {
 		like := "%" + page.Q + "%"
 		query = query.Where("discord_username LIKE ? OR discord_id = ? OR pay_code = ?", like, page.Q, strings.ToUpper(page.Q))
 	}
+
 	if page.Status != "" {
 		query = query.Where("status = ?", page.Status)
 	}
+
 	if err := query.Find(&page.Players).Error; err != nil {
 		return err
 	}
+
 	if err := s.DB.Where("status NOT IN ?", []string{rules.StatusPaid, rules.StatusCompleted}).Order("discord_username").Find(&page.Unpaid).Error; err != nil {
 		return err
 	}
+
 	if err := s.DB.Where("state = ?", models.PaymentReview).Order("bank_time").Find(&page.Queue).Error; err != nil {
 		return err
 	}
+
 	return s.render(c, "admin", page)
 }
 
@@ -106,18 +113,22 @@ func (s *Server) adminLink(c fiber.Ctx) error {
 		}
 		return tx.Model(&player).Updates(map[string]any{"status": rules.StatusPaid, "paid_at": payment.BankTime}).Error
 	})
+
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("payment", id).Uint("player", playerID).Msg("Payment linked")
 	}
+
 	return s.adminResult(c, err)
 }
 
 func (s *Server) adminResolve(c fiber.Ctx) error {
 	id := fiber.Params[uint](c, "id")
 	note := strings.TrimSpace(c.FormValue("note"))
+
 	if note == "" {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Тайлбар бичнэ үү.")
 	}
+
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		var payment models.Payment
 		if err := tx.First(&payment, id).Error; err != nil {
@@ -128,9 +139,11 @@ func (s *Server) adminResolve(c fiber.Ctx) error {
 		}
 		return tx.Model(&payment).Updates(map[string]any{"state": models.PaymentResolved, "resolved_by": organizer(c), "resolved_note": note}).Error
 	})
+
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("payment", id).Msg("Payment resolved")
 	}
+
 	return s.adminResult(c, err)
 }
 
@@ -147,29 +160,36 @@ func (s *Server) adminOverride(c fiber.Ctx) error {
 		}
 		return tx.Save(&player).Error
 	})
+
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("player", id).Msg("Eligibility overridden")
 	}
+
 	return s.adminResult(c, err)
 }
 
 func (s *Server) adminDetails(c fiber.Ctx) error {
 	id := fiber.Params[uint](c, "id")
 	form := detailsFrom(c)
+
 	if errs := rules.ValidateDetails(form); len(errs) > 0 {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString(firstMessage(errs))
 	}
+
 	var player models.Player
 	if err := s.DB.First(&player, id).Error; err != nil {
 		return s.adminResult(c, err)
 	}
 	err := s.DB.Model(&player).Updates(detailsUpdates(form)).Error
+
 	if isUnique(err) {
 		return c.Status(fiber.StatusConflict).SendString("Энэ Steam хаягаар өөр тоглогч бүртгүүлсэн байна.")
 	}
+
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("player", id).Msg("Player details edited")
 	}
+
 	return s.adminResult(c, err)
 }
 
@@ -178,9 +198,11 @@ func (s *Server) adminDetails(c fiber.Ctx) error {
 func (s *Server) adminMarkPaid(c fiber.Ctx) error {
 	id := fiber.Params[uint](c, "id")
 	note := strings.TrimSpace(c.FormValue("note"))
+
 	if note == "" {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Тайлбар бичнэ үү.")
 	}
+
 	now := s.Now()
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		var player models.Player
@@ -204,9 +226,11 @@ func (s *Server) adminMarkPaid(c fiber.Ctx) error {
 		}
 		return tx.Model(&player).Updates(map[string]any{"status": rules.StatusPaid, "paid_at": now}).Error
 	})
+
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("player", id).Str("note", note).Msg("Player marked paid")
 	}
+
 	return s.adminResult(c, err)
 }
 
@@ -219,6 +243,7 @@ func (s *Server) adminResult(c fiber.Ctx, err error) error {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		return c.SendStatus(fiber.StatusNotFound)
 	}
+
 	return err
 }
 
@@ -233,5 +258,6 @@ func firstMessage(errs map[string]string) string {
 			return msg
 		}
 	}
+
 	return "Мэдээлэл буруу байна."
 }
