@@ -42,6 +42,7 @@ func mustTime(s string) time.Time {
 	if err != nil {
 		panic(err)
 	}
+
 	return t
 }
 
