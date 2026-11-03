@@ -14,6 +14,7 @@ import (
 	"lunanne-esports/payments"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/helmet"
 	"github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/joho/godotenv"
 	"github.com/rs/zerolog"
@@ -39,6 +40,8 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 	app := fiber.New(fiber.Config{ErrorHandler: errorHandler})
 
 	app.Use(requestLog(errorHandler))
+	// unsafe-none: require-corp would block the Google Fonts stylesheet.
+	app.Use(helmet.New(helmet.Config{CrossOriginEmbedderPolicy: "unsafe-none"}))
 	app.Use(recover.New(recover.Config{PanicHandler: func(_ fiber.Ctx, r any) error {
 		go configs.SendTelegram(cfg.BotToken, cfg.BotChatID, fmt.Sprintf("esports panic: %v", r))
 		return fiber.ErrInternalServerError

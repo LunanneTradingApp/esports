@@ -2,6 +2,7 @@
 package configs
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"time"
@@ -19,6 +20,10 @@ func SendTelegram(token, chatID, text string) {
 	client := http.Client{Timeout: 10 * time.Second}
 	res, err := client.PostForm("https://api.telegram.org/bot"+token+"/sendMessage", url.Values{"chat_id": {chatID}, "text": {text}})
 	if err != nil {
+		// Drop the *url.Error wrapper: its text includes the URL, which carries the bot token.
+		if urlErr, ok := errors.AsType[*url.Error](err); ok {
+			err = urlErr.Err
+		}
 		log.Error().Err(err).Msg("Telegram send failed")
 		return
 	}

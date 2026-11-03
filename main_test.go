@@ -117,3 +117,20 @@ func TestErrorsStayPrivate(t *testing.T) {
 		t.Fatalf("%d %s", res.StatusCode, b)
 	}
 }
+
+func TestSecurityHeaders(t *testing.T) {
+	db, err := models.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := newApp(configs.Config{BaseURL: "http://localhost"}, db).Test(httptest.NewRequest(http.MethodGet, "/admin", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Header.Get("X-Frame-Options"); got != "SAMEORIGIN" {
+		t.Fatalf("X-Frame-Options = %q", got)
+	}
+	if got := res.Header.Get("Cross-Origin-Embedder-Policy"); got != "unsafe-none" {
+		t.Fatalf("COEP = %q, would block Google Fonts", got)
+	}
+}
