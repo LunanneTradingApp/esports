@@ -79,13 +79,17 @@ func Run(ctx context.Context, db *gorm.DB, baseURL string, interval time.Duratio
 	log.Info().Dur("interval", interval).Msg("Payment polling started")
 
 	for {
+		log.Info().Msg("Payment poll running")
+
 		err := poll(db, baseURL)
+
 		if err != nil {
 			log.Error().Err(err).Msg("Payment poll failed")
 		}
 		if text := monitor.Record(err); text != "" {
 			alert(text)
 		}
+
 		select {
 		case <-ctx.Done():
 			return
@@ -106,5 +110,11 @@ func poll(db *gorm.DB, baseURL string) (err error) {
 		return err
 	}
 
-	return Process(db, txs)
+	saved, err := Process(db, txs)
+	if err != nil {
+		return err
+	}
+
+	log.Info().Int("fetched", len(txs)).Int("saved", saved).Msg("Payment poll succeeded")
+	return nil
 }

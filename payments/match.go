@@ -91,41 +91,50 @@ func Classify(amount float64, bankTime time.Time, player *models.Player) Decisio
 }
 
 // Process stores new transactions. A failed row doesn't stop the others; it is
-// returned as an error and retried on the next poll.
-func Process(db *gorm.DB, txs []Transaction) error {
+// returned as an error and retried on the next poll. It returns how many new payments were saved.
+func Process(db *gorm.DB, txs []Transaction) (int, error) {
+	saved := 0
 	var errs []error
 	for _, tx := range txs {
-		if err := db.Transaction(func(d *gorm.DB) error { return processOne(d, tx) }); err != nil {
+		var ok bool
+		err := db.Transaction(func(d *gorm.DB) (err error) {
+			ok, err = processOne(d, tx)
+			return err
+		})
+		if err != nil {
 			errs = append(errs, fmt.Errorf("transaction %s: %w", tx.UID, err))
+		} else if ok {
+			saved++
 		}
 	}
 
-	return errors.Join(errs...)
+	return saved, errors.Join(errs...)
 }
 
-func processOne(db *gorm.DB, tx Transaction) error {
+// processOne reports whether it saved a new payment.
+func processOne(db *gorm.DB, tx Transaction) (bool, error) {
 	var seen int64
 	if err := db.Model(&models.Payment{}).Where("uid = ?", tx.UID).Count(&seen).Error; err != nil {
-		return err
+		return false, err
 	}
 	if seen > 0 {
-		return nil
+		return false, nil
 	}
 
 	amount, err := ParseAmount(tx.Amount)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	bankTime := time.Unix(tx.Epoch, 0)
 	player, err := findPlayer(db, tx.Description)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	decision := Classify(amount, bankTime, player)
 	if decision.Skip {
-		return nil
+		return false, nil
 	}
 
 	payment := models.Payment{
@@ -140,7 +149,7 @@ func processOne(db *gorm.DB, tx Transaction) error {
 		payment.PlayerID = &player.ID
 	}
 	if err := db.Create(&payment).Error; err != nil {
-		return err
+		return false, err
 	}
 
 	event := log.Info().Str("uid", tx.UID).Int64("amount", payment.Amount).Str("state", payment.State).Str("reason", payment.ReviewReason)
@@ -150,10 +159,10 @@ func processOne(db *gorm.DB, tx Transaction) error {
 
 	event.Msg("Payment recorded")
 	if !decision.MarkPaid {
-		return nil
+		return true, nil
 	}
 
-	return db.Model(player).Updates(map[string]any{"status": rules.StatusPaid, "paid_at": bankTime}).Error
+	return true, db.Model(player).Updates(map[string]any{"status": rules.StatusPaid, "paid_at": bankTime}).Error
 }
 
 func findPlayer(db *gorm.DB, description string) (*models.Player, error) {

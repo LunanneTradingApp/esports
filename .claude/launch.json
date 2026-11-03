@@ -1,6 +1,14 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "site", "runtimeExecutable": "sh", "runtimeArgs": ["-c", "PORT=5173 BASE_URL=http://localhost:5173 DISCORD_CLIENT_ID=dev DISCORD_CLIENT_SECRET=dev DISCORD_GUILD_ID=dev ADMIN_DISCORD_IDS=dev WORKER_URL=http://127.0.0.1:9 BANK_ACCOUNT_NAME=dev BANK_ACCOUNT_NUMBER=dev BOT_TOKEN=dev BOT_CHAT_ID=dev go run ."], "port": 5173 }
+    {
+      "name": "site",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "PORT=5173 BASE_URL=http://localhost:5173 DISCORD_CLIENT_ID=dev DISCORD_CLIENT_SECRET=dev DISCORD_GUILD_ID=dev ADMIN_DISCORD_IDS=dev WORKER_URL=http://127.0.0.1:9 BANK_ACCOUNT_NAME=dev BANK_ACCOUNT_NUMBER=dev BOT_TOKEN=dev BOT_CHAT_ID=dev go run ."
+      ],
+      "port": 5173
+    }
   ]
 }
