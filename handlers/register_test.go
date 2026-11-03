@@ -219,6 +219,18 @@ func TestTemplateEscapes(t *testing.T) {
 	}
 }
 
+func TestHomeLinksLoggedInPlayerToRegistration(t *testing.T) {
+	ts := newTestServer(t)
+	if page := body(t, ts.get(t, "/")); !strings.Contains(page, "Бүртгүүлэх") {
+		t.Fatal("guest should see sign-up")
+	}
+	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible}))
+	page := body(t, ts.get(t, "/", cookie))
+	if strings.Contains(page, "Бүртгүүлэх") || !strings.Contains(page, "Миний бүртгэл") {
+		t.Fatal("logged-in player still sees sign-up")
+	}
+}
+
 func TestStaticHtmx(t *testing.T) {
 	ts := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/static/htmx.min.js", nil)

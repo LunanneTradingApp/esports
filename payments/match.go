@@ -13,6 +13,7 @@ import (
 	"lunanne-esports/models"
 	"lunanne-esports/rules"
 
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
 
@@ -40,6 +41,7 @@ func ParseAmount(s string) (float64, error) {
 		s = strings.ReplaceAll(s, ".", "")
 		s = strings.Replace(s, ",", ".", 1)
 	}
+
 	return strconv.ParseFloat(strings.ReplaceAll(s, ",", ""), 64)
 }
 
@@ -49,10 +51,12 @@ func FindCodes(description string) []string {
 	if matches == nil {
 		return nil
 	}
+
 	codes := make([]string, len(matches))
 	for i, m := range matches {
 		codes[i] = strings.ToUpper(m)
 	}
+
 	return codes
 }
 
@@ -60,12 +64,14 @@ func FindCodes(description string) []string {
 func Classify(amount float64, bankTime time.Time, player *models.Player) Decision {
 	isFee := amount == rules.Fee
 	early := bankTime.Before(rules.Open)
+
 	if player == nil && (early || !isFee) {
 		return Decision{Skip: true}
 	}
 	review := func(reason string) Decision {
 		return Decision{State: models.PaymentReview, Reason: reason}
 	}
+
 	switch {
 	case early:
 		return review(models.ReasonEarly)
@@ -80,6 +86,7 @@ func Classify(amount float64, bankTime time.Time, player *models.Player) Decisio
 	case player.Status != rules.StatusEligible:
 		return review(models.ReasonIneligible)
 	}
+
 	return Decision{State: models.PaymentMatched, MarkPaid: true}
 }
 
@@ -92,6 +99,7 @@ func Process(db *gorm.DB, txs []Transaction) error {
 			errs = append(errs, fmt.Errorf("transaction %s: %w", tx.UID, err))
 		}
 	}
+
 	return errors.Join(errs...)
 }
 
@@ -103,16 +111,18 @@ func processOne(db *gorm.DB, tx Transaction) error {
 	if seen > 0 {
 		return nil
 	}
+
 	amount, err := ParseAmount(tx.Amount)
 	if err != nil {
 		return err
 	}
-	bankTime := time.Unix(tx.Epoch, 0)
 
+	bankTime := time.Unix(tx.Epoch, 0)
 	player, err := findPlayer(db, tx.Description)
 	if err != nil {
 		return err
 	}
+
 	decision := Classify(amount, bankTime, player)
 	if decision.Skip {
 		return nil
@@ -132,9 +142,17 @@ func processOne(db *gorm.DB, tx Transaction) error {
 	if err := db.Create(&payment).Error; err != nil {
 		return err
 	}
+
+	event := log.Info().Str("uid", tx.UID).Int64("amount", payment.Amount).Str("state", payment.State).Str("reason", payment.ReviewReason)
+	if player != nil {
+		event = event.Uint("player_id", player.ID)
+	}
+
+	event.Msg("Payment recorded")
 	if !decision.MarkPaid {
 		return nil
 	}
+
 	return db.Model(player).Updates(map[string]any{"status": rules.StatusPaid, "paid_at": bankTime}).Error
 }
 
@@ -148,5 +166,6 @@ func findPlayer(db *gorm.DB, description string) (*models.Player, error) {
 			return &found[0], nil
 		}
 	}
+
 	return nil, nil
 }

@@ -25,20 +25,20 @@ import (
 var assets embed.FS
 
 func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
-	app := fiber.New(fiber.Config{
-		ErrorHandler: func(c fiber.Ctx, err error) error {
-			if known, ok := errors.AsType[*fiber.Error](err); ok {
-				return c.Status(known.Code).SendString(known.Message)
-			}
+	errorHandler := func(c fiber.Ctx, err error) error {
+		if known, ok := errors.AsType[*fiber.Error](err); ok {
+			return c.Status(known.Code).SendString(known.Message)
+		}
 
-			log.Error().Err(err).Str("path", c.Path()).Msg("Request failed")
+		log.Error().Err(err).Str("path", c.Path()).Msg("Request failed")
 
-			go configs.SendTelegram(cfg.BotToken, cfg.BotChatID, fmt.Sprintf("esports error on %s: %v", c.Path(), err))
+		go configs.SendTelegram(cfg.BotToken, cfg.BotChatID, fmt.Sprintf("esports error on %s: %v", c.Path(), err))
 
-			return c.Status(fiber.StatusInternalServerError).SendString("Алдаа гарлаа. Дахин оролдоно уу.")
-		},
-	})
+		return c.Status(fiber.StatusInternalServerError).SendString("Алдаа гарлаа. Дахин оролдоно уу.")
+	}
+	app := fiber.New(fiber.Config{ErrorHandler: errorHandler})
 
+	app.Use(requestLog(errorHandler))
 	app.Use(recover.New(recover.Config{PanicHandler: func(_ fiber.Ctx, r any) error {
 		go configs.SendTelegram(cfg.BotToken, cfg.BotChatID, fmt.Sprintf("esports panic: %v", r))
 		return fiber.ErrInternalServerError
@@ -57,10 +57,31 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 
 	server.Routes(app)
 
-	app.Get("/", serveAsset("index.html", "html"))
 	app.Get("/hero.webp", serveAsset("hero.webp", "webp"))
 
 	return app
+}
+
+// requestLog logs every request after the error handler has set its final status.
+func requestLog(errorHandler fiber.ErrorHandler) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		start := time.Now()
+		if err := c.Next(); err != nil {
+			if err := errorHandler(c, err); err != nil {
+				_ = c.SendStatus(fiber.StatusInternalServerError)
+			}
+		}
+		status := c.Response().StatusCode()
+		event := log.Info()
+		if status >= 500 {
+			event = log.Error()
+		} else if status >= 400 {
+			event = log.Warn()
+		}
+		// Path only: the query can carry the OAuth code.
+		event.Str("method", c.Method()).Str("path", c.Path()).Int("status", status).Dur("latency", time.Since(start)).Str("ip", c.IP()).Msg("Request")
+		return nil
+	}
 }
 
 func serveAsset(name, kind string) fiber.Handler {
@@ -79,6 +100,8 @@ func backups(ctx context.Context, db *gorm.DB, alert func(string)) {
 		if err := models.Backup(db, "backups", 14, time.Now()); err != nil {
 			log.Error().Err(err).Msg("Backup failed")
 			alert(fmt.Sprintf("esports backup failed: %v", err))
+		} else {
+			log.Info().Msg("Backup done")
 		}
 		select {
 		case <-ctx.Done():

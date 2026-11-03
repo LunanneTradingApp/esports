@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"html/template"
 	"io/fs"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,6 +35,7 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Get("/register/status", s.registerStatus)
 	app.Post("/register/details", s.registerDetails)
 	app.Get("/static/htmx.min.js", s.htmx)
+	app.Get("/", s.home)
 	s.adminRoutes(app)
 }
 
@@ -47,6 +49,21 @@ func (s *Server) render(c fiber.Ctx, name string, data any) error {
 	}
 	c.Type("html")
 	return c.Send(page.Bytes())
+}
+
+// loggedInLinks relabels the landing page's sign-up buttons for a logged-in player.
+var loggedInLinks = strings.NewReplacer("Бүртгүүлэх", "Миний бүртгэл")
+
+func (s *Server) home(c fiber.Ctx) error {
+	file, err := fs.ReadFile(s.Templates, "index.html")
+	if err != nil {
+		return err
+	}
+	c.Type("html")
+	if player, _ := s.Current(c); player != nil {
+		return c.SendString(loggedInLinks.Replace(string(file)))
+	}
+	return c.Send(file)
 }
 
 func (s *Server) htmx(c fiber.Ctx) error {

@@ -49,6 +49,7 @@ func mustTime(s string) time.Time {
 type Region struct{ Name, Label, Covers string }
 
 var Regions = []Region{
+	{"Mongolia", "Монгол", "Монгол Улс"},
 	{"East Asia", "Зүүн Ази", "Өмнөд Солонгос, Япон, Хятад, Тайвань, Хонконг"},
 	{"Southeast Asia and Oceania", "Зүүн өмнөд Ази, Далайн орнууд", "Сингапур, Малайз, Тайланд, Вьетнам, Филиппин, Индонез, Австрали, Шинэ Зеланд"},
 	{"Central Asia and Russia", "Төв Ази, Орос", "Казахстан, Узбекстан, Киргиз, Орос"},

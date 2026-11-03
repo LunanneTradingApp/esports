@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
 
@@ -23,6 +24,7 @@ func Fetch(baseURL string) ([]Transaction, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
+
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
 		return nil, err
@@ -30,6 +32,7 @@ func Fetch(baseURL string) ([]Transaction, error) {
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("worker-api returned %d", res.StatusCode)
 	}
+
 	var txs []Transaction
 	if err := json.Unmarshal(body, &txs); err != nil {
 		return nil, err
@@ -37,6 +40,7 @@ func Fetch(baseURL string) ([]Transaction, error) {
 	if txs == nil {
 		return nil, fmt.Errorf("worker-api returned no list")
 	}
+
 	return txs, nil
 }
 
@@ -56,10 +60,12 @@ func (m *Monitor) Record(err error) string {
 		m.alerted = true
 		return fmt.Sprintf("esports payment polling failing: %v", err)
 	}
+
 	m.failures = 0
 	if !m.alerted {
 		return ""
 	}
+
 	m.alerted = false
 	return "esports payment polling recovered"
 }
@@ -69,8 +75,15 @@ func Run(ctx context.Context, db *gorm.DB, baseURL string, interval time.Duratio
 	var monitor Monitor
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+
+	log.Info().Dur("interval", interval).Msg("Payment polling started")
+
 	for {
-		if text := monitor.Record(poll(db, baseURL)); text != "" {
+		err := poll(db, baseURL)
+		if err != nil {
+			log.Error().Err(err).Msg("Payment poll failed")
+		}
+		if text := monitor.Record(err); text != "" {
 			alert(text)
 		}
 		select {
@@ -87,9 +100,11 @@ func poll(db *gorm.DB, baseURL string) (err error) {
 			err = fmt.Errorf("poll panic: %v", r)
 		}
 	}()
+
 	txs, err := Fetch(baseURL)
 	if err != nil {
 		return err
 	}
+
 	return Process(db, txs)
 }
