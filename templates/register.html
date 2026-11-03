@@ -5,15 +5,14 @@
 {{if eq .Step "ineligible"}}
   <h1>Шалгуур <em>хангаагүй</em></h1>
   {{if .Player.JoinedAt}}
-  <p>Оролцохын тулд LUNANNE Discord серверт дор хаяж 2 сарын өмнө элссэн байх шаардлагатай.</p>
-  {{if not .Player.HasRole}}<p>Мөн LUNANNE Discord сервер дээр <span class="role">@Lunanne Angel</span>🌙 role-той байх ёстой.</p>
+  {{if not .Player.HasRole}}<p>Оролцохын тулд LUNANNE Discord сервер дээр <span class="role">@Lunanne Angel</span>🌙 role-той байх ёстой.</p>
   <ol class="steps">
     <li><a href="https://lunannetrading.com/onboarding?intent=learn" target="_blank" rel="noopener">lunannetrading.com</a> руу орж бүртгүүлэх эсвэл нэвтэрнэ.</li>
     <li>Onboarding алхмуудыг дуусгаж, Discord дээр <span class="role">@Lunanne Angel</span> role-оо авна.</li>
     <li>Энэ хуудаснаас гараад Discord-оор дахин нэвтэрнэ. Role-ыг зөвхөн нэвтрэх үед шалгадаг.</li>
   </ol>{{end}}
   {{else}}
-  <p>Та LUNANNE Discord серверт элсээгүй байна. Оролцохын тулд сервертээ дор хаяж 2 сарын өмнө элссэн байх шаардлагатай.</p>
+  <p>Та LUNANNE Discord серверт элсээгүй байна. Оролцохын тулд сервертээ элссэн байх шаардлагатай.</p>
   {{end}}
   <p>Алдаа гарсан гэж үзвэл зохион байгуулагчидтай Discord-оор холбогдоно уу.</p>
 {{else if eq .Step "notopen"}}

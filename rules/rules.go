@@ -24,8 +24,6 @@ const (
 
 	// RequiredRole is the Discord role a player must hold to register.
 	RequiredRole = "1351199999278579845"
-	// MemberMonths is how long a player must have been in the server.
-	MemberMonths = 2
 
 	codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ123456789"
 )
@@ -66,12 +64,12 @@ type Details struct {
 	Country  string
 }
 
-// IsEligible requires the role and MemberMonths of membership as of now; an organizer override always passes.
-func IsEligible(joinedAt *time.Time, hasRole, override bool, now time.Time) bool {
+// IsEligible requires server membership and the role; an organizer override always passes.
+func IsEligible(joinedAt *time.Time, hasRole, override bool) bool {
 	if override {
 		return true
 	}
-	return hasRole && joinedAt != nil && !joinedAt.After(now.AddDate(0, -MemberMonths, 0))
+	return hasRole && joinedAt != nil
 }
 
 func NewPayCode() (string, error) {
