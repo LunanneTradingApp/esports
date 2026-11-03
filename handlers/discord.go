@@ -17,7 +17,7 @@ type Discord interface {
 	AuthURL(state string) string
 	Exchange(code string) (string, error)
 	User(token string) (id, username string, err error)
-	JoinedAt(token string) (*time.Time, error)
+	Member(token string) (joinedAt *time.Time, roles []string, err error)
 }
 
 type DiscordClient struct {
@@ -93,26 +93,27 @@ func (d *DiscordClient) User(token string) (string, string, error) {
 	return out.ID, out.Username, nil
 }
 
-// JoinedAt returns nil when the user isn't in the server.
-func (d *DiscordClient) JoinedAt(token string) (*time.Time, error) {
+// Member returns a nil join date when the user isn't in the server.
+func (d *DiscordClient) Member(token string) (*time.Time, []string, error) {
 	res, err := d.get(token, "/users/@me/guilds/"+d.guildID+"/member")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusNotFound {
-		return nil, nil
+		return nil, nil, nil
 	}
 	var out struct {
 		JoinedAt *time.Time `json:"joined_at"`
+		Roles    []string   `json:"roles"`
 	}
 	if err := decode(res, &out); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if out.JoinedAt == nil {
-		return nil, fmt.Errorf("discord returned no join date")
+		return nil, nil, fmt.Errorf("discord returned no join date")
 	}
-	return out.JoinedAt, nil
+	return out.JoinedAt, out.Roles, nil
 }
 
 func decode(res *http.Response, out any) error {

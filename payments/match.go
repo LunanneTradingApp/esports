@@ -77,6 +77,8 @@ func Classify(amount float64, bankTime time.Time, player *models.Player) Decisio
 		return review(models.ReasonWrongAmount)
 	case player.Status == rules.StatusPaid || player.Status == rules.StatusCompleted:
 		return review(models.ReasonDuplicate)
+	case player.Status != rules.StatusEligible:
+		return review(models.ReasonIneligible)
 	}
 	return Decision{State: models.PaymentMatched, MarkPaid: true}
 }

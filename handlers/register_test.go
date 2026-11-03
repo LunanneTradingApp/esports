@@ -38,7 +38,8 @@ func TestRegisterSteps(t *testing.T) {
 		want   []string
 	}{
 		{"not member", models.Player{Status: rules.StatusIneligible}, []string{"LUNANNE Discord серверт элсээгүй"}},
-		{"too late", models.Player{Status: rules.StatusIneligible, JoinedAt: mustJoined()}, []string{"2026.09.15"}},
+		{"too late", models.Player{Status: rules.StatusIneligible, JoinedAt: mustJoined(), HasRole: true}, []string{"2 сар"}},
+		{"no role", models.Player{Status: rules.StatusIneligible, JoinedAt: mustJoined()}, []string{"@Lunanne Angel"}},
 		{"eligible", models.Player{Status: rules.StatusEligible, PayCode: code()}, []string{"LNABC234", "50,000 ₮", "5000123456", "LUNANNE", `hx-get="/register/status"`}},
 		{"paid", models.Player{Status: rules.StatusPaid}, []string{"Зөвхөн өөрийн Steam хаягийг оруулна уу", "Өмнөд Солонгос"}},
 		{"completed", models.Player{Status: rules.StatusCompleted}, []string{"11.16, 19:00"}},

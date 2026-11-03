@@ -155,7 +155,7 @@ func (s *Server) adminOverride(c fiber.Ctx) error {
 			return err
 		}
 		player.EligibilityOverride = true
-		if err := assignStatus(&player); err != nil {
+		if err := assignStatus(&player, s.Now()); err != nil {
 			return err
 		}
 		return tx.Save(&player).Error

@@ -22,13 +22,17 @@ const (
 	CodePattern = "ln[a-hj-km-np-z2-9]{6}"
 	RegionOther = "Other"
 
+	// RequiredRole is the Discord role a player must hold to register.
+	RequiredRole = "1351199999278579845"
+	// MemberMonths is how long a player must have been in the server.
+	MemberMonths = 2
+
 	codeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 )
 
 var (
-	Open   = mustTime("2026-11-04T00:00:00+08:00")
-	Cutoff = mustTime("2026-09-16T00:00:00+08:00") // exclusive: joined by end of 09-15
-	Close  = mustTime("2026-11-16T00:00:00+08:00") // exclusive
+	Open  = mustTime("2026-11-04T00:00:00+08:00")
+	Close = mustTime("2026-11-16T00:00:00+08:00") // exclusive
 
 	steamURL = regexp.MustCompile(`^https://steamcommunity\.com/(id/[A-Za-z0-9_-]+|profiles/\d{17})/?$`)
 )
@@ -60,12 +64,12 @@ type Details struct {
 	Country  string
 }
 
-// IsEligible applies the fixed membership cutoff; an organizer override always passes.
-func IsEligible(joinedAt *time.Time, override bool) bool {
+// IsEligible requires the role and MemberMonths of membership as of now; an organizer override always passes.
+func IsEligible(joinedAt *time.Time, hasRole, override bool, now time.Time) bool {
 	if override {
 		return true
 	}
-	return joinedAt != nil && joinedAt.Before(Cutoff)
+	return hasRole && joinedAt != nil && !joinedAt.After(now.AddDate(0, -MemberMonths, 0))
 }
 
 func NewPayCode() (string, error) {

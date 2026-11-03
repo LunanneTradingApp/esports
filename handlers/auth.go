@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"lunanne-esports/models"
@@ -38,13 +39,13 @@ func (s *Server) callback(c fiber.Ctx) error {
 		log.Error().Err(err).Msg("Discord user failed")
 		return s.loginFailed(c, fiber.StatusBadGateway)
 	}
-	joinedAt, err := s.Discord.JoinedAt(token)
+	joinedAt, roles, err := s.Discord.Member(token)
 	if err != nil {
 		log.Error().Err(err).Msg("Discord member check failed")
 		return s.loginFailed(c, fiber.StatusBadGateway)
 	}
 
-	player, err := s.upsertPlayer(id, username, joinedAt)
+	player, err := s.upsertPlayer(id, username, joinedAt, slices.Contains(roles, rules.RequiredRole))
 	if err != nil {
 		return err
 	}
@@ -58,7 +59,7 @@ func (s *Server) callback(c fiber.Ctx) error {
 
 // upsertPlayer never rewrites a whole row: the poller may mark this player paid
 // at any moment, and the status update below is guarded against overwriting that.
-func (s *Server) upsertPlayer(id, username string, joinedAt *time.Time) (*models.Player, error) {
+func (s *Server) upsertPlayer(id, username string, joinedAt *time.Time, hasRole bool) (*models.Player, error) {
 	var player models.Player
 	err := s.DB.Where("discord_id = ?", id).First(&player).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -68,12 +69,12 @@ func (s *Server) upsertPlayer(id, username string, joinedAt *time.Time) (*models
 	if err != nil {
 		return nil, err
 	}
-	identity := map[string]any{"discord_username": username, "joined_at": joinedAt}
+	identity := map[string]any{"discord_username": username, "joined_at": joinedAt, "has_role": hasRole}
 	if err := s.DB.Model(&models.Player{}).Where("id = ?", player.ID).Updates(identity).Error; err != nil {
 		return nil, err
 	}
-	player.JoinedAt = joinedAt
-	if err := assignStatus(&player); err != nil {
+	player.JoinedAt, player.HasRole = joinedAt, hasRole
+	if err := assignStatus(&player, s.Now()); err != nil {
 		return nil, err
 	}
 	return &player, s.DB.Model(&models.Player{}).
@@ -82,12 +83,12 @@ func (s *Server) upsertPlayer(id, username string, joinedAt *time.Time) (*models
 }
 
 // assignStatus refreshes eligibility; paid players never go back.
-func assignStatus(player *models.Player) error {
+func assignStatus(player *models.Player, now time.Time) error {
 	if player.Status == rules.StatusPaid || player.Status == rules.StatusCompleted {
 		return nil
 	}
 	player.Status = rules.StatusIneligible
-	if !rules.IsEligible(player.JoinedAt, player.EligibilityOverride) {
+	if !rules.IsEligible(player.JoinedAt, player.HasRole, player.EligibilityOverride, now) {
 		return nil
 	}
 	player.Status = rules.StatusEligible

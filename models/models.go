@@ -13,6 +13,7 @@ const (
 	ReasonDuplicate   = "duplicate"
 	ReasonLate        = "late"
 	ReasonEarly       = "early"
+	ReasonIneligible  = "ineligible"
 )
 
 type Player struct {
@@ -20,6 +21,7 @@ type Player struct {
 	DiscordID           string `gorm:"uniqueIndex;not null"`
 	DiscordUsername     string
 	JoinedAt            *time.Time
+	HasRole             bool
 	EligibilityOverride bool
 	Status              string  `gorm:"index"`
 	PayCode             *string `gorm:"uniqueIndex"`

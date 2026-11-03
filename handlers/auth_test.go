@@ -92,6 +92,26 @@ func TestCallbackNotMember(t *testing.T) {
 	}
 }
 
+func TestCallbackMissingRole(t *testing.T) {
+	ts := newTestServer(t)
+	ts.discord.roles = []string{"1"}
+	ts.callback(t)
+	p := ts.player(t)
+	if p.Status != rules.StatusIneligible || p.PayCode != nil || p.HasRole {
+		t.Fatalf("player %+v", p)
+	}
+}
+
+func TestCallbackMemberTooShort(t *testing.T) {
+	ts := newTestServer(t)
+	joined := ts.Now().AddDate(0, -2, 1)
+	ts.discord.joinedAt = &joined
+	ts.callback(t)
+	if p := ts.player(t); p.Status != rules.StatusIneligible || p.PayCode != nil {
+		t.Fatalf("player %+v", p)
+	}
+}
+
 func TestCallbackDiscordFails(t *testing.T) {
 	ts := newTestServer(t)
 	ts.discord.fail = true

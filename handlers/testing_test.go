@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"lunanne-esports/models"
+	"lunanne-esports/rules"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -20,6 +21,7 @@ import (
 type fakeDiscord struct {
 	id, name string
 	joinedAt *time.Time
+	roles    []string
 	fail     bool
 }
 
@@ -34,7 +36,7 @@ func (f *fakeDiscord) Exchange(string) (string, error) {
 
 func (f *fakeDiscord) User(string) (string, string, error) { return f.id, f.name, nil }
 
-func (f *fakeDiscord) JoinedAt(string) (*time.Time, error) { return f.joinedAt, nil }
+func (f *fakeDiscord) Member(string) (*time.Time, []string, error) { return f.joinedAt, f.roles, nil }
 
 type testServer struct {
 	*Server
@@ -49,7 +51,7 @@ func newTestServer(t *testing.T) *testServer {
 		t.Fatal(err)
 	}
 	joined := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	fake := &fakeDiscord{id: "100", name: "bat", joinedAt: &joined}
+	fake := &fakeDiscord{id: "100", name: "bat", joinedAt: &joined, roles: []string{rules.RequiredRole}}
 	s := &Server{
 		DB:       db,
 		Discord:  fake,

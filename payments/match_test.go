@@ -51,6 +51,7 @@ func TestClassify(t *testing.T) {
 		{"fee without code", 50000, tOK, nil, review(models.ReasonUnknownCode)},
 		{"unrelated", 12000, tOK, nil, Decision{Skip: true}},
 		{"wrong amount", 12000, tOK, eligible, review(models.ReasonWrongAmount)},
+		{"ineligible with old code", 50000, tOK, &models.Player{Status: rules.StatusIneligible}, review(models.ReasonIneligible)},
 		{"fraction", 50000.5, tOK, eligible, review(models.ReasonWrongAmount)},
 		{"paid twice", 50000, tOK, paid, review(models.ReasonDuplicate)},
 		{"completed twice", 50000, tOK, completed, review(models.ReasonDuplicate)},
