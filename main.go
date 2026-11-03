@@ -21,7 +21,7 @@ import (
 	"gorm.io/gorm"
 )
 
-//go:embed index.html hero.webp templates static
+//go:embed index.html hero.webp logo.svg templates static
 var assets embed.FS
 
 func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
@@ -58,6 +58,7 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 	server.Routes(app)
 
 	app.Get("/hero.webp", serveAsset("hero.webp", "webp"))
+	app.Get("/logo.svg", serveAsset("logo.svg", "svg"))
 
 	return app
 }
@@ -131,7 +132,7 @@ func main() {
 	alert := func(text string) { configs.SendTelegram(cfg.BotToken, cfg.BotChatID, text) }
 	ctx := context.Background()
 
-	go payments.Run(ctx, db, cfg.WorkerURL, time.Minute, alert)
+	go payments.Run(ctx, db, cfg.WorkerURL, cfg.PollInterval, alert)
 	go backups(ctx, db, alert)
 
 	if err := newApp(cfg, db).Listen(":" + cfg.Port); err != nil {

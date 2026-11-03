@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"lunanne-esports/configs"
 	"lunanne-esports/models"
@@ -41,6 +42,24 @@ func TestLoadConfigAdmins(t *testing.T) {
 	}
 	if !cfg.Admins["1"] || !cfg.Admins["2"] || len(cfg.Admins) != 2 {
 		t.Fatalf("admins %v", cfg.Admins)
+	}
+}
+
+func TestLoadConfigPollInterval(t *testing.T) {
+	for raw, want := range map[string]time.Duration{"": time.Minute, "30s": 30 * time.Second} {
+		env := fullEnv()
+		env["POLL_INTERVAL"] = raw
+		cfg, err := configs.Load(func(k string) string { return env[k] })
+		if err != nil || cfg.PollInterval != want {
+			t.Fatalf("%q: got %v, %v", raw, cfg.PollInterval, err)
+		}
+	}
+	for _, raw := range []string{"abc", "0s", "-1m"} {
+		env := fullEnv()
+		env["POLL_INTERVAL"] = raw
+		if _, err := configs.Load(func(k string) string { return env[k] }); err == nil {
+			t.Fatalf("%q: want error", raw)
+		}
 	}
 }
 

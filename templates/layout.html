@@ -6,6 +6,7 @@
 <title>{{.}} · LUNANNE CS2 Тэмцээн</title>
 <meta name="theme-color" content="#070707">
 <meta name="robots" content="noindex">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,600;0,800;1,800;1,900&display=swap" rel="stylesheet">
@@ -17,7 +18,7 @@
   body { background: var(--bg); color: var(--text); font-family: Montserrat, system-ui, sans-serif; line-height: 1.5; }
   a { color: inherit; }
   .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: min(1120px, 100% - 32px); margin: 0 auto; padding: 18px 0; border-bottom: 1px solid var(--line); }
-  .logo { font-weight: 600; letter-spacing: .12em; text-decoration: none; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .12em; text-decoration: none; }
   main { width: min(640px, 100% - 32px); margin: 0 auto; padding: 56px 0 96px; }
   main.wide { width: min(1120px, 100% - 32px); }
   h1 { font-weight: 900; font-style: italic; text-transform: uppercase; font-size: clamp(2rem, 6vw, 3rem); line-height: 1; margin-bottom: 24px; }
@@ -61,7 +62,7 @@
 </head>
 {{end}}
 
-{{define "brand"}}<a class="logo" href="/">LUNANNE</a>{{end}}
+{{define "brand"}}<a class="logo" href="/"><img src="/logo.svg" width="28" height="28" alt="">LUNANNE</a>{{end}}
 
 {{define "logout"}}<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.}}"><button class="link">Гарах</button></form>{{end}}
 
