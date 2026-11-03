@@ -80,7 +80,7 @@ func TestMonitorQuietWithoutOutage(t *testing.T) {
 
 func TestRunBadResponseTouchesNothing(t *testing.T) {
 	db := testDB(t)
-	addPlayer(t, db, "1", "LNABC234", rules.StatusEligible)
+	addPlayer(t, db, "1", "EAB2C34", rules.StatusEligible)
 	var hits, alerts atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits.Add(1)
@@ -117,8 +117,8 @@ func TestRunBadResponseTouchesNothing(t *testing.T) {
 
 func TestRunProcessesPayments(t *testing.T) {
 	db := testDB(t)
-	p := addPlayer(t, db, "1", "LNABC234", rules.StatusEligible)
-	body := fmt.Sprintf(`[{"uid":"a","amount":"50,000.00","description":"lnabc234","epoch":%d}]`, tOK.Unix())
+	p := addPlayer(t, db, "1", "EAB2C34", rules.StatusEligible)
+	body := fmt.Sprintf(`[{"uid":"a","amount":"50,000.00","description":"eab2c34","epoch":%d}]`, tOK.Unix())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, body) }))
 	defer srv.Close()
 

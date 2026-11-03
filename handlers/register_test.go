@@ -17,7 +17,7 @@ func mustJoined() *time.Time {
 	return &t
 }
 
-func code() *string { c := "LNABC234"; return &c }
+func code() *string { c := "EAB2C34"; return &c }
 
 func validForm(csrf string) url.Values {
 	return url.Values{"csrf": {csrf}, "steam_url": {"https://steamcommunity.com/id/bat"}, "abroad": {"0"}}
@@ -40,7 +40,7 @@ func TestRegisterSteps(t *testing.T) {
 		{"not member", models.Player{Status: rules.StatusIneligible}, []string{"LUNANNE Discord серверт элсээгүй"}},
 		{"too late", models.Player{Status: rules.StatusIneligible, JoinedAt: mustJoined(), HasRole: true}, []string{"2 сар"}},
 		{"no role", models.Player{Status: rules.StatusIneligible, JoinedAt: mustJoined()}, []string{"@Lunanne Angel"}},
-		{"eligible", models.Player{Status: rules.StatusEligible, PayCode: code()}, []string{"LNABC234", "50,000 ₮", "5000123456", "LUNANNE", `hx-get="/register/status"`}},
+		{"eligible", models.Player{Status: rules.StatusEligible, PayCode: code()}, []string{"EAB2C34", "50,000 ₮", "5000123456", "LUNANNE", `hx-get="/register/status"`}},
 		{"paid", models.Player{Status: rules.StatusPaid}, []string{"Зөвхөн өөрийн Steam хаягийг оруулна уу", "Өмнөд Солонгос"}},
 		{"completed", models.Player{Status: rules.StatusCompleted}, []string{"11.16, 19:00"}},
 	}
@@ -232,7 +232,7 @@ func TestRegisterNotOpen(t *testing.T) {
 	ts.Now = func() time.Time { return rules.Open.Add(-time.Hour) }
 	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible, PayCode: code()}))
 	page := body(t, ts.get(t, "/register", cookie))
-	if !strings.Contains(page, "11.04-нд нээгдэнэ") || strings.Contains(page, "LNABC234") {
+	if !strings.Contains(page, "11.04-нд нээгдэнэ") || strings.Contains(page, "EAB2C34") {
 		t.Fatal("bank step shown before opening")
 	}
 }
@@ -241,7 +241,7 @@ func TestOrganizerSeesStepsBeforeOpen(t *testing.T) {
 	ts := newTestServer(t)
 	ts.Now = func() time.Time { return rules.Open.Add(-time.Hour) }
 	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "900", Status: rules.StatusEligible, PayCode: code()}))
-	if !strings.Contains(body(t, ts.get(t, "/register", cookie)), "LNABC234") {
+	if !strings.Contains(body(t, ts.get(t, "/register", cookie)), "EAB2C34") {
 		t.Fatal("organizer can't test the flow")
 	}
 }
@@ -255,5 +255,18 @@ func TestDetailsSteamTakenIgnoresCase(t *testing.T) {
 	form.Set("steam_url", "https://steamcommunity.com/id/BAT/")
 	if res := ts.post(t, "/register/details", form, cookie); res.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("status %d", res.StatusCode)
+	}
+}
+
+func TestSplitAccount(t *testing.T) {
+	cases := map[string][2]string{
+		"MN87000 500 5254 573 703": {"MN87000 500", "5254 573 703"},
+		"5000123456":               {"", "5000123456"},
+		"123":                      {"", "123"},
+	}
+	for in, want := range cases {
+		if p, a := splitAccount(in); p != want[0] || a != want[1] {
+			t.Fatalf("%q: got %q %q", in, p, a)
+		}
 	}
 }

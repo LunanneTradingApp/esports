@@ -11,38 +11,58 @@ import (
 )
 
 type registerPage struct {
-	Step       string
-	Player     *models.Player
-	CSRF       string
-	BankName   string
-	BankNumber string
-	Regions    []rules.Region
-	Form       rules.Details
-	Errors     map[string]string
+	Step        string
+	Player      *models.Player
+	CSRF        string
+	BankName    string
+	BankPrefix  string
+	BankAccount string
+	Regions     []rules.Region
+	Form        rules.Details
+	Errors      map[string]string
 }
 
 func (s *Server) step(p *models.Player) string {
 	if p.Status == rules.StatusPaid || p.Status == rules.StatusCompleted {
 		return p.Status
 	}
+
 	if s.Now().Before(rules.Open) && !s.Admins[p.DiscordID] {
 		return "notopen"
 	}
+
 	if !s.Now().Before(rules.Close) {
 		return "closed"
 	}
+
 	return p.Status
 }
 
 func (s *Server) registerPage(p *models.Player, session *models.Session) registerPage {
+	prefix, account := splitAccount(s.BankNumber)
 	return registerPage{
-		Step:       s.step(p),
-		Player:     p,
-		CSRF:       session.CSRFToken,
-		BankName:   s.BankName,
-		BankNumber: s.BankNumber,
-		Regions:    rules.Regions,
+		Step:        s.step(p),
+		Player:      p,
+		CSRF:        session.CSRFToken,
+		BankName:    s.BankName,
+		BankPrefix:  prefix,
+		BankAccount: account,
+		Regions:     rules.Regions,
 	}
+}
+
+// splitAccount separates the 10-digit account people type from the IBAN prefix before it.
+func splitAccount(iban string) (prefix, account string) {
+	digits := 0
+	for i := len(iban) - 1; i >= 0; i-- {
+		if iban[i] >= '0' && iban[i] <= '9' {
+			if digits++; digits == 10 {
+				return strings.TrimSpace(iban[:i]), iban[i:]
+			}
+		}
+	}
+
+	return "", iban
 }
 
 func (s *Server) register(c fiber.Ctx) error {
@@ -50,6 +70,7 @@ func (s *Server) register(c fiber.Ctx) error {
 	if player == nil {
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/auth/discord")
 	}
+
 	return s.render(c, "register", s.registerPage(player, session))
 }
 
@@ -59,10 +80,13 @@ func (s *Server) registerStatus(c fiber.Ctx) error {
 		c.Set("HX-Redirect", "/auth/discord")
 		return c.SendStatus(fiber.StatusOK)
 	}
+
 	if player.Status == rules.StatusEligible {
 		return c.SendStatus(fiber.StatusNoContent)
 	}
+
 	c.Set("HX-Refresh", "true")
+
 	return c.SendStatus(fiber.StatusOK)
 }
 
@@ -71,6 +95,7 @@ func (s *Server) registerDetails(c fiber.Ctx) error {
 	if player == nil || !s.checkCSRF(c, session) || player.Status != rules.StatusPaid {
 		return c.SendStatus(fiber.StatusForbidden)
 	}
+
 	form := detailsFrom(c)
 	if errs := rules.ValidateDetails(form); len(errs) > 0 {
 		return s.detailsFailed(c, player, session, form, errs)
@@ -79,13 +104,16 @@ func (s *Server) registerDetails(c fiber.Ctx) error {
 	result := s.DB.Model(&models.Player{}).
 		Where("id = ? AND status = ?", player.ID, rules.StatusPaid).
 		Updates(withStatus(detailsUpdates(form), rules.StatusCompleted))
+
 	if isUnique(result.Error) {
 		log.Warn().Str("discord_id", player.DiscordID).Str("steam_url", form.SteamURL).Msg("Steam URL already registered")
 		return s.detailsFailed(c, player, session, form, map[string]string{"SteamURL": "Энэ Steam хаягаар өөр тоглогч бүртгүүлсэн байна."})
 	}
+
 	if result.Error != nil {
 		return result.Error
 	}
+
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/register")
 }
 
@@ -93,7 +121,9 @@ func (s *Server) detailsFailed(c fiber.Ctx, p *models.Player, session *models.Se
 	page := s.registerPage(p, session)
 	page.Form = form
 	page.Errors = errs
+
 	c.Status(fiber.StatusUnprocessableEntity)
+
 	return s.render(c, "register", page)
 }
 
@@ -102,12 +132,15 @@ func detailsFrom(c fiber.Ctx) rules.Details {
 		SteamURL: rules.NormalizeSteamURL(c.FormValue("steam_url")),
 		Abroad:   c.FormValue("abroad") == "1",
 	}
+
 	if form.Abroad {
 		form.Region = c.FormValue("region")
 	}
+
 	if form.Region == rules.RegionOther {
 		form.Country = strings.TrimSpace(c.FormValue("country"))
 	}
+
 	return form
 }
 

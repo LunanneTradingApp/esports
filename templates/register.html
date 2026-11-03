@@ -23,9 +23,9 @@
   <div class="panel">
     <dl>
       <dt>Хүлээн авагч</dt><dd>{{.BankName}}</dd>
-      <dt>Дансны дугаар</dt><dd>{{.BankNumber}}</dd>
+      <dt>Дансны дугаар</dt><dd>{{with .BankPrefix}}<span class="dim">{{.}}</span> {{end}}<span class="account">{{.BankAccount}}</span> <button type="button" class="copy" data-copy="{{.BankPrefix}}{{.BankAccount}}" aria-live="polite">Хуулах</button></dd>
       <dt>Дүн</dt><dd>50,000 ₮</dd>
-      <dt>Гүйлгээний утга</dt><dd class="code">{{.Player.PayCode}}</dd>
+      <dt>Гүйлгээний утга</dt><dd><span class="code">{{.Player.PayCode}}</span> <button type="button" class="copy" data-copy="{{.Player.PayCode}}" aria-live="polite">Хуулах</button></dd>
     </dl>
   </div>
   <p class="hint" hx-get="/register/status" hx-trigger="every 5s" hx-swap="none">Төлбөр баталгаажих хүртэл хэдэн минут болж магадгүй. Энэ хуудас өөрөө шинэчлэгдэнэ.</p>
@@ -68,6 +68,17 @@
 {{end}}
 </main>
 <script src="/static/htmx.min.js"></script>
+<script>
+  // Delegated so buttons swapped in by htmx work too; spaces are dropped so banks accept the paste.
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-copy]');
+    if (!b) return;
+    navigator.clipboard.writeText(b.dataset.copy.replace(/\s/g, '')).then(() => {
+      b.textContent = 'Хуулсан';
+      setTimeout(() => { b.textContent = 'Хуулах'; }, 1500);
+    });
+  });
+</script>
 </body>
 </html>
 {{end}}

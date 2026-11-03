@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"net/url"
 	"slices"
 	"time"
 
@@ -14,6 +15,10 @@ import (
 )
 
 func (s *Server) login(c fiber.Ctx) error {
+	// The state cookie must be set on the host Discord redirects back to; "moved" stops a loop if a proxy rewrites Host.
+	if base, err := url.Parse(s.BaseURL); err == nil && base.Host != "" && c.Host() != base.Host && c.Query("moved") == "" {
+		return c.Redirect().Status(fiber.StatusSeeOther).To(s.BaseURL + "/auth/discord?moved=1")
+	}
 	state, err := randomToken()
 	if err != nil {
 		return err
@@ -25,6 +30,7 @@ func (s *Server) login(c fiber.Ctx) error {
 func (s *Server) callback(c fiber.Ctx) error {
 	state := c.Cookies(stateCookie)
 	if state == "" || c.Query("state") != state {
+		log.Warn().Bool("cookie", state != "").Str("host", c.Host()).Msg("Discord state mismatch")
 		return s.loginFailed(c, fiber.StatusBadRequest)
 	}
 	s.setCookie(c, stateCookie, "", -time.Hour)

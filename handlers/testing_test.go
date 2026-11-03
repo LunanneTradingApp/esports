@@ -76,7 +76,7 @@ func (ts *testServer) do(t *testing.T, req *http.Request) *http.Response {
 
 func (ts *testServer) get(t *testing.T, path string, cookies ...*http.Cookie) *http.Response {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req := httptest.NewRequest(http.MethodGet, "http://localhost"+path, nil)
 	for _, c := range cookies {
 		req.AddCookie(c)
 	}
@@ -85,7 +85,7 @@ func (ts *testServer) get(t *testing.T, path string, cookies ...*http.Cookie) *h
 
 func (ts *testServer) post(t *testing.T, path string, form url.Values, cookie *http.Cookie) *http.Response {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+	req := httptest.NewRequest(http.MethodPost, "http://localhost"+path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if cookie != nil {
 		req.AddCookie(cookie)

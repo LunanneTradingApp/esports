@@ -37,6 +37,7 @@ func (d *DiscordClient) AuthURL(state string) string {
 		"scope":         {"identify guilds.members.read"},
 		"state":         {state},
 	}
+
 	return "https://discord.com/oauth2/authorize?" + q.Encode()
 }
 
@@ -51,16 +52,20 @@ func (d *DiscordClient) Exchange(code string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	defer res.Body.Close()
 	var out struct {
 		AccessToken string `json:"access_token"`
 	}
+
 	if err := decode(res, &out); err != nil {
 		return "", err
 	}
+
 	if out.AccessToken == "" {
 		return "", fmt.Errorf("discord returned no token")
 	}
+
 	return out.AccessToken, nil
 }
 
@@ -70,6 +75,7 @@ func (d *DiscordClient) get(token, path string) (*http.Response, error) {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+
 	return d.http.Do(req)
 }
 
@@ -78,6 +84,7 @@ func (d *DiscordClient) User(token string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
+
 	defer res.Body.Close()
 	var out struct {
 		ID         string `json:"id"`
@@ -90,16 +97,19 @@ func (d *DiscordClient) User(token string) (string, string, error) {
 	if out.ID == "" {
 		return "", "", fmt.Errorf("discord returned no user")
 	}
+
 	return out.ID, out.Username, nil
 }
 
 // Member returns a nil join date when the user isn't in the server.
 func (d *DiscordClient) Member(token string) (*time.Time, []string, error) {
 	res, err := d.get(token, "/users/@me/guilds/"+d.guildID+"/member")
+
 	if err != nil {
 		return nil, nil, err
 	}
 	defer res.Body.Close()
+
 	if res.StatusCode == http.StatusNotFound {
 		return nil, nil, nil
 	}
@@ -107,12 +117,14 @@ func (d *DiscordClient) Member(token string) (*time.Time, []string, error) {
 		JoinedAt *time.Time `json:"joined_at"`
 		Roles    []string   `json:"roles"`
 	}
+
 	if err := decode(res, &out); err != nil {
 		return nil, nil, err
 	}
 	if out.JoinedAt == nil {
 		return nil, nil, fmt.Errorf("discord returned no join date")
 	}
+
 	return out.JoinedAt, out.Roles, nil
 }
 
@@ -121,8 +133,10 @@ func decode(res *http.Response, out any) error {
 	if err != nil {
 		return err
 	}
+
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("discord returned %d: %s", res.StatusCode, strings.TrimSpace(string(body)))
 	}
+
 	return json.Unmarshal(body, out)
 }

@@ -18,8 +18,8 @@ const (
 	StatusPaid       = "paid"
 	StatusCompleted  = "completed"
 
-	// CodePattern finds a pay code in a lowercased bank description.
-	CodePattern = "ln[a-hj-km-np-z2-9]{6}"
+	// CodePattern finds a pay code in a lowercased bank description; \b keeps words like "esports" from matching.
+	CodePattern = `\be[a-hj-np-z1-9]{6}\b`
 	RegionOther = "Other"
 
 	// RequiredRole is the Discord role a player must hold to register.
@@ -27,7 +27,7 @@ const (
 	// MemberMonths is how long a player must have been in the server.
 	MemberMonths = 2
 
-	codeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+	codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ123456789"
 )
 
 var (
@@ -73,7 +73,7 @@ func IsEligible(joinedAt *time.Time, hasRole, override bool, now time.Time) bool
 }
 
 func NewPayCode() (string, error) {
-	code := []byte("LN")
+	code := []byte("E")
 	for range 6 {
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(codeAlphabet))))
 		if err != nil {

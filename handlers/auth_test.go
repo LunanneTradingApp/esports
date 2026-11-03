@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -47,6 +48,22 @@ func TestDiscordRedirect(t *testing.T) {
 	c := cookieNamed(res, stateCookie)
 	if c == nil || c.Value != loc.Query().Get("state") {
 		t.Fatalf("state cookie %+v", c)
+	}
+}
+
+func TestLoginMovesToBaseHost(t *testing.T) {
+	ts := newTestServer(t)
+	res := ts.do(t, httptest.NewRequest(http.MethodGet, "http://127.0.0.1/auth/discord", nil))
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "http://localhost/auth/discord?moved=1" {
+		t.Fatalf("status %d location %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	if cookieNamed(res, stateCookie) != nil {
+		t.Fatal("state cookie set on wrong host")
+	}
+	// A proxy that rewrites Host must not cause a redirect loop.
+	res = ts.do(t, httptest.NewRequest(http.MethodGet, "http://127.0.0.1/auth/discord?moved=1", nil))
+	if cookieNamed(res, stateCookie) == nil {
+		t.Fatal("no state cookie after move")
 	}
 }
 

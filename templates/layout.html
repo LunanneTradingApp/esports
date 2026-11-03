@@ -26,10 +26,15 @@
   h2 { font-weight: 800; font-size: 1.15rem; margin: 40px 0 12px; }
   p { color: var(--muted); max-width: 65ch; margin-bottom: 12px; }
   .panel { background: var(--panel); border: 1px solid var(--line); padding: 24px; margin: 24px 0; }
-  .panel dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; }
+  .panel dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center; }
   dt { color: var(--muted); }
   dd { font-weight: 600; overflow-wrap: anywhere; }
   .code { font-size: 1.5rem; font-weight: 800; letter-spacing: .08em; color: #ff4d6a; white-space: nowrap; }
+  .account { font-size: 1.25rem; font-weight: 800; letter-spacing: .04em; white-space: nowrap; }
+  .copy { background: none; border: 1px solid var(--line); color: var(--muted); font: inherit; font-size: .8rem; font-weight: 600; padding: 4px 10px; cursor: pointer; }
+  dd:has(.copy) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .copy:hover { color: var(--text); border-color: var(--muted); }
+  .dim { color: var(--muted); font-weight: 400; font-size: .9rem; }
   @media (max-width: 480px) { .panel dl { grid-template-columns: 1fr; gap: 2px 0; } .panel dd { margin-bottom: 12px; } }
   .hint { font-size: .9rem; }
   label { display: block; font-weight: 600; margin: 24px 0 8px; }

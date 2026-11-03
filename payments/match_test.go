@@ -85,10 +85,12 @@ func TestParseAmount(t *testing.T) {
 
 func TestFindCodes(t *testing.T) {
 	cases := map[string][]string{
-		"eb -lnabc234 tulbur-":  {"LNABC234"},
-		"LN":                    nil,
-		"lnabc234 bas lndef567": {"LNABC234", "LNDEF567"},
-		"LNABC234":              {"LNABC234"},
+		"eb -eab2c34 tulbur-": {"EAB2C34"},
+		"E":                   nil,
+		"eab2c34 bas edf5678": {"EAB2C34", "EDF5678"},
+		"EAB2C34":             {"EAB2C34"},
+		"esports tulbur":      nil,
+		"eab0c34 eabic34":     nil,
 	}
 	for in, want := range cases {
 		if got := FindCodes(in); !slices.Equal(got, want) {
@@ -103,8 +105,8 @@ func tx(uid, amount, desc string) Transaction {
 
 func TestProcessMarksPaid(t *testing.T) {
 	db := testDB(t)
-	p := addPlayer(t, db, "1", "LNABC234", rules.StatusEligible)
-	if err := Process(db, []Transaction{tx("a", "50000.00", "eb -lnabc234-")}); err != nil {
+	p := addPlayer(t, db, "1", "EAB2C34", rules.StatusEligible)
+	if err := Process(db, []Transaction{tx("a", "50000.00", "eb -eab2c34-")}); err != nil {
 		t.Fatal(err)
 	}
 	db.First(p, p.ID)
@@ -120,8 +122,8 @@ func TestProcessMarksPaid(t *testing.T) {
 
 func TestProcessIsRepeatable(t *testing.T) {
 	db := testDB(t)
-	addPlayer(t, db, "1", "LNABC234", rules.StatusEligible)
-	txs := []Transaction{tx("a", "50000.00", "lnabc234")}
+	addPlayer(t, db, "1", "EAB2C34", rules.StatusEligible)
+	txs := []Transaction{tx("a", "50000.00", "eab2c34")}
 	for range 2 {
 		if err := Process(db, txs); err != nil {
 			t.Fatal(err)
@@ -136,8 +138,8 @@ func TestProcessIsRepeatable(t *testing.T) {
 
 func TestProcessSecondPaymentIsDuplicate(t *testing.T) {
 	db := testDB(t)
-	addPlayer(t, db, "1", "LNABC234", rules.StatusEligible)
-	if err := Process(db, []Transaction{tx("a", "50000", "lnabc234"), tx("b", "50000", "lnabc234")}); err != nil {
+	addPlayer(t, db, "1", "EAB2C34", rules.StatusEligible)
+	if err := Process(db, []Transaction{tx("a", "50000", "eab2c34"), tx("b", "50000", "eab2c34")}); err != nil {
 		t.Fatal(err)
 	}
 	var second models.Payment
@@ -161,8 +163,8 @@ func TestProcessIgnoresUnrelatedDeposit(t *testing.T) {
 
 func TestProcessBadAmountSkipsOnlyThatRow(t *testing.T) {
 	db := testDB(t)
-	addPlayer(t, db, "1", "LNABC234", rules.StatusEligible)
-	err := Process(db, []Transaction{tx("a", "abc", "x"), tx("b", "50,000.00", "lnabc234")})
+	addPlayer(t, db, "1", "EAB2C34", rules.StatusEligible)
+	err := Process(db, []Transaction{tx("a", "abc", "x"), tx("b", "50,000.00", "eab2c34")})
 	if err == nil {
 		t.Fatal("want error for bad row")
 	}
@@ -175,8 +177,8 @@ func TestProcessBadAmountSkipsOnlyThatRow(t *testing.T) {
 
 func TestProcessUnknownCodeThenKnownCode(t *testing.T) {
 	db := testDB(t)
-	p := addPlayer(t, db, "1", "LNDEF567", rules.StatusEligible)
-	if err := Process(db, []Transaction{tx("a", "50000", "lnabc234 lndef567")}); err != nil {
+	p := addPlayer(t, db, "1", "EDF5678", rules.StatusEligible)
+	if err := Process(db, []Transaction{tx("a", "50000", "eab2c34 edf5678")}); err != nil {
 		t.Fatal(err)
 	}
 	db.First(p, p.ID)
