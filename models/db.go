@@ -20,14 +20,18 @@ func Open(path string) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, err
 	}
+
 	sqlDB.SetMaxOpenConns(1)
+
 	if err := db.AutoMigrate(&Player{}, &Payment{}, &Session{}); err != nil {
 		return nil, err
 	}
+
 	return db, nil
 }
 
@@ -36,6 +40,7 @@ func Backup(db *gorm.DB, dir string, keep int, now time.Time) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+
 	target := filepath.Join(dir, fmt.Sprintf("esports-%s.db", now.Format("2006-01-02")))
 	tmp := target + ".tmp"
 	_ = os.Remove(tmp)
@@ -45,16 +50,20 @@ func Backup(db *gorm.DB, dir string, keep int, now time.Time) error {
 	if err := os.Rename(tmp, target); err != nil {
 		return err
 	}
+
 	files, err := filepath.Glob(filepath.Join(dir, "esports-*.db"))
 	if err != nil {
 		return err
 	}
+
 	slices.Sort(files)
+
 	for len(files) > keep {
 		if err := os.Remove(files[0]); err != nil {
 			return err
 		}
 		files = files[1:]
 	}
+
 	return nil
 }
