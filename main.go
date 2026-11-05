@@ -11,7 +11,6 @@ import (
 	"lunanne-esports/configs"
 	"lunanne-esports/handlers"
 	"lunanne-esports/models"
-	"lunanne-esports/payments"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/helmet"
@@ -48,14 +47,15 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 	}}))
 
 	server := &handlers.Server{
-		DB:         db,
-		Discord:    handlers.NewDiscordClient(cfg.DiscordClientID, cfg.DiscordSecret, cfg.DiscordGuild, cfg.BaseURL+"/auth/discord/callback"),
-		Now:        time.Now,
-		BaseURL:    cfg.BaseURL,
-		Admins:     cfg.Admins,
-		BankName:   cfg.BankName,
-		BankNumber: cfg.BankNumber,
-		Templates:  assets,
+		DB:           db,
+		Discord:      handlers.NewDiscordClient(cfg.DiscordClientID, cfg.DiscordSecret, cfg.DiscordGuild, cfg.BaseURL+"/auth/discord/callback"),
+		Now:          time.Now,
+		BaseURL:      cfg.BaseURL,
+		Admins:       cfg.Admins,
+		BankName:     cfg.BankName,
+		BankNumber:   cfg.BankNumber,
+		WorkerSecret: cfg.WorkerSecret,
+		Templates:    assets,
 	}
 
 	server.Routes(app)
@@ -135,7 +135,6 @@ func main() {
 	alert := func(text string) { configs.SendTelegram(cfg.BotToken, cfg.BotChatID, text) }
 	ctx := context.Background()
 
-	go payments.Run(ctx, db, cfg.WorkerURL, cfg.PollInterval, alert)
 	go backups(ctx, db, alert)
 
 	if err := newApp(cfg, db).Listen(":" + cfg.Port); err != nil {

@@ -22,6 +22,8 @@ type Server struct {
 	BankName   string
 	BankNumber string
 	Templates  fs.FS
+	// WorkerSecret is the HMAC key worker-api signs SMS callbacks with.
+	WorkerSecret string
 
 	parseOnce sync.Once
 	templates *template.Template
@@ -36,6 +38,8 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Post("/register/details", s.registerDetails)
 	app.Get("/static/htmx.min.js", s.htmx)
 	app.Get("/", s.home)
+	app.Post("/payments/sms", s.sms)
+
 	s.adminRoutes(app)
 }
 

@@ -63,7 +63,7 @@ func (s *Server) callback(c fiber.Ctx) error {
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/register")
 }
 
-// upsertPlayer never rewrites a whole row: the poller may mark this player paid
+// upsertPlayer never rewrites a whole row: an admin may mark this player paid
 // at any moment, and the status update below is guarded against overwriting that.
 func (s *Server) upsertPlayer(id, username string, joinedAt *time.Time, hasRole bool) (*models.Player, error) {
 	var player models.Player

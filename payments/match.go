@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,32 +16,19 @@ import (
 	"gorm.io/gorm"
 )
 
-var (
-	codeRe       = regexp.MustCompile(rules.CodePattern)
-	commaDecimal = regexp.MustCompile(`^[\d.]*,\d{2}$`)
-)
+var codeRe = regexp.MustCompile(rules.CodePattern)
 
+// Transaction is one bank SMS as worker-api posts it.
 type Transaction struct {
-	UID         string `json:"uid"`
-	Amount      string `json:"amount"`
-	Description string `json:"description"`
-	Epoch       int64  `json:"epoch"`
+	UID         string  `json:"uid"`
+	Amount      float64 `json:"amount"`
+	Description string  `json:"description"`
+	UpdateAt    string  `json:"update_at"`
 }
 
 type Decision struct {
 	Skip, MarkPaid bool
 	State, Reason  string
-}
-
-// ParseAmount accepts the separators a bank might use: 50,000.00, 50 000.00, 50000,00.
-func ParseAmount(s string) (float64, error) {
-	s = strings.NewReplacer(" ", "", "\u00a0", "").Replace(s)
-	if commaDecimal.MatchString(s) {
-		s = strings.ReplaceAll(s, ".", "")
-		s = strings.Replace(s, ",", ".", 1)
-	}
-
-	return strconv.ParseFloat(strings.ReplaceAll(s, ",", ""), 64)
 }
 
 // FindCodes returns the uppercase pay code candidates in a bank description.
@@ -91,7 +77,7 @@ func Classify(amount float64, bankTime time.Time, player *models.Player) Decisio
 }
 
 // Process stores new transactions. A failed row doesn't stop the others; it is
-// returned as an error and retried on the next poll. It returns how many new payments were saved.
+// returned as an error. It returns how many new payments were saved.
 func Process(db *gorm.DB, txs []Transaction) (int, error) {
 	saved := 0
 	var errs []error
@@ -121,12 +107,12 @@ func processOne(db *gorm.DB, tx Transaction) (bool, error) {
 		return false, nil
 	}
 
-	amount, err := ParseAmount(tx.Amount)
+	amount := tx.Amount
+	bankTime, err := time.Parse(time.RFC3339Nano, tx.UpdateAt)
 	if err != nil {
 		return false, err
 	}
 
-	bankTime := time.Unix(tx.Epoch, 0)
 	player, err := findPlayer(db, tx.Description)
 	if err != nil {
 		return false, err
