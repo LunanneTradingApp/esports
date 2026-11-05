@@ -30,7 +30,7 @@ func (ts *testServer) player(t *testing.T) models.Player {
 
 func TestDiscordRedirect(t *testing.T) {
 	ts := newTestServer(t)
-	ts.Discord = NewDiscordClient("id", "secret", "guild", "http://localhost/auth/discord/callback")
+	ts.Discord = NewDiscordClient("id", "secret", "guild", "http://localhost/auth/discord/callback", "bot")
 	res := ts.get(t, "/auth/discord")
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("status %d", res.StatusCode)

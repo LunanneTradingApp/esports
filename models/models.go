@@ -28,6 +28,7 @@ type Player struct {
 	Status              string  `gorm:"index"`
 	PayCode             *string `gorm:"uniqueIndex"`
 	PaidAt              *time.Time
+	DraftRoleAt         *time.Time
 	SteamURL            *string `gorm:"uniqueIndex"`
 	Abroad              bool
 	Region              string

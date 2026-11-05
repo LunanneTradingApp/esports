@@ -34,6 +34,9 @@ func (s *Server) sms(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if saved > 0 {
+		go s.GrantDraftRoles()
+	}
 
 	return c.JSON(fiber.Map{"processed": saved})
 }

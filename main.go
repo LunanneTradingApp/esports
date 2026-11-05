@@ -21,7 +21,7 @@ import (
 	"gorm.io/gorm"
 )
 
-//go:embed index.html hero.webp logo.svg templates static
+//go:embed index.html hero.webp logo.svg logo-full-white.svg templates static
 var assets embed.FS
 
 func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
@@ -48,7 +48,7 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 
 	server := &handlers.Server{
 		DB:           db,
-		Discord:      handlers.NewDiscordClient(cfg.DiscordClientID, cfg.DiscordSecret, cfg.DiscordGuild, cfg.BaseURL+"/auth/discord/callback"),
+		Discord:      handlers.NewDiscordClient(cfg.DiscordClientID, cfg.DiscordSecret, cfg.DiscordGuild, cfg.BaseURL+"/auth/discord/callback", cfg.DiscordBotToken),
 		Now:          time.Now,
 		BaseURL:      cfg.BaseURL,
 		Admins:       cfg.Admins,
@@ -59,9 +59,11 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 	}
 
 	server.Routes(app)
+	go server.DraftRoleLoop()
 
 	app.Get("/hero.webp", serveAsset("hero.webp", "webp"))
 	app.Get("/logo.svg", serveAsset("logo.svg", "svg"))
+	app.Get("/logo-full-white.svg", serveAsset("logo-full-white.svg", "svg"))
 
 	return app
 }

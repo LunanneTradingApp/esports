@@ -22,7 +22,7 @@ const tabAll = "all"
 
 // paymentTabs are the payment list filters, in display order; the first is the default.
 var paymentTabs = []paymentTab{
-	{Key: models.PaymentReview, Label: "Шалгах"},
+	{Key: models.PaymentReview, Label: "Танигдаагүй гүйлгээ"},
 	{Key: models.PaymentIgnored, Label: "Бусад орлого"},
 	{Key: models.PaymentMatched, Label: "Таарсан"},
 	{Key: models.PaymentResolved, Label: "Шийдсэн"},
@@ -305,6 +305,7 @@ func (s *Server) adminMarkPaid(c fiber.Ctx) error {
 func (s *Server) adminResult(c fiber.Ctx, err error) error {
 	switch {
 	case err == nil:
+		go s.GrantDraftRoles() // an admin may have just marked someone paid
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/admin?pay=" + paymentTabKey(c.FormValue("pay")))
 	case errors.Is(err, errConflict):
 		return c.Status(fiber.StatusConflict).SendString("Энэ үйлдлийг хийх боломжгүй. Хуудсаа шинэчилнэ үү.")

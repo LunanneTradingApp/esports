@@ -24,8 +24,14 @@ const (
 
 	// RequiredRole is the Discord role a player must hold to register.
 	RequiredRole = "1351199999278579845"
+	// DraftRole opens the draft room; it is granted once the fee is paid.
+	DraftRole = "1567876557853171733"
 
 	codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ123456789"
+
+	// DraftChannel and DraftEventURL come from the organizers; empty hides them on the success screen.
+	DraftChannel  = ""
+	DraftEventURL = ""
 )
 
 var (

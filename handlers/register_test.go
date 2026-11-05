@@ -37,11 +37,11 @@ func TestRegisterSteps(t *testing.T) {
 		player models.Player
 		want   []string
 	}{
-		{"not member", models.Player{Status: rules.StatusIneligible}, []string{"LUNANNE Discord серверт элсээгүй"}},
+		{"not member", models.Player{Status: rules.StatusIneligible}, []string{"Angel Access авах", "«Гарах»"}},
 		{"no role", models.Player{Status: rules.StatusIneligible, JoinedAt: mustJoined()}, []string{"@Lunanne Angel"}},
-		{"eligible", models.Player{Status: rules.StatusEligible, PayCode: code()}, []string{"EAB2C34", "50,000 ₮", "5000123456", "LUNANNE", `hx-get="/register/status"`}},
-		{"paid", models.Player{Status: rules.StatusPaid}, []string{"Зөвхөн өөрийн Steam хаягийг оруулна уу", "Өмнөд Солонгос"}},
-		{"completed", models.Player{Status: rules.StatusCompleted}, []string{"11.16, 19:00"}},
+		{"eligible", models.Player{Status: rules.StatusEligible, PayCode: code()}, []string{"EAB2C34", "50,000 ₮", "5000123456", "LUNANNE", `hx-get="/register/status"`, "Хураамж төлөх", "500,000 ₮", "85588882", "Төлбөр шилжүүлсэн"}},
+		{"paid", models.Player{Status: rules.StatusPaid}, []string{"Зөвхөн өөрийн Steam хаягийн холбоосыг оруулна уу", "Өмнөд Солонгос", `id="region-field" hidden`}},
+		{"completed", models.Player{Status: rules.StatusCompleted}, []string{"11-р сарын 16, 19:00", "Draft-д хэрхэн нэгдэх"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -84,8 +84,11 @@ func TestStatusNoChange(t *testing.T) {
 	ts := newTestServer(t)
 	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible}))
 	res := ts.get(t, "/register/status", cookie)
-	if res.StatusCode != http.StatusNoContent || res.Header.Get("HX-Refresh") != "" {
+	if res.StatusCode != http.StatusOK || res.Header.Get("HX-Refresh") != "" {
 		t.Fatalf("status %d", res.StatusCode)
+	}
+	if page := body(t, res); !strings.Contains(page, "Төлбөр дахин шалгах") {
+		t.Fatalf("no recheck button: %s", page)
 	}
 }
 

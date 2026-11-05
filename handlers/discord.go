@@ -18,15 +18,39 @@ type Discord interface {
 	Exchange(code string) (string, error)
 	User(token string) (id, username string, err error)
 	Member(token string) (joinedAt *time.Time, roles []string, err error)
+	AddRole(userID, roleID string) error
 }
 
 type DiscordClient struct {
-	clientID, secret, guildID, redirectURL string
-	http                                   *http.Client
+	clientID, secret, guildID, redirectURL, botToken string
+	http                                             *http.Client
 }
 
-func NewDiscordClient(clientID, secret, guildID, redirectURL string) *DiscordClient {
-	return &DiscordClient{clientID, secret, guildID, redirectURL, &http.Client{Timeout: 15 * time.Second}}
+func NewDiscordClient(clientID, secret, guildID, redirectURL, botToken string) *DiscordClient {
+	return &DiscordClient{clientID, secret, guildID, redirectURL, botToken, &http.Client{Timeout: 15 * time.Second}}
+}
+
+// AddRole gives a server member a role with the bot; Discord treats a repeat as a no-op.
+func (d *DiscordClient) AddRole(userID, roleID string) error {
+	req, err := http.NewRequest(http.MethodPut, discordAPI+"/guilds/"+d.guildID+"/members/"+userID+"/roles/"+roleID, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bot "+d.botToken)
+	req.Header.Set("X-Audit-Log-Reason", "LUNANNE CS2 CUP fee paid")
+
+	res, err := d.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusNoContent {
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<10))
+		return fmt.Errorf("discord returned %d: %s", res.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	return nil
 }
 
 func (d *DiscordClient) AuthURL(state string) string {

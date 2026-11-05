@@ -11,15 +11,17 @@ import (
 )
 
 type registerPage struct {
-	Step        string
-	Player      *models.Player
-	CSRF        string
-	BankName    string
-	BankPrefix  string
-	BankAccount string
-	Regions     []rules.Region
-	Form        rules.Details
-	Errors      map[string]string
+	Step                        string
+	Player                      *models.Player
+	CSRF                        string
+	BankName                    string
+	BankPrefix                  string
+	BankAccount                 string
+	Regions                     []rules.Region
+	Other                       string
+	DraftChannel, DraftEventURL string
+	Form                        rules.Details
+	Errors                      map[string]string
 }
 
 func (s *Server) step(p *models.Player) string {
@@ -41,13 +43,16 @@ func (s *Server) step(p *models.Player) string {
 func (s *Server) registerPage(p *models.Player, session *models.Session) registerPage {
 	prefix, account := splitAccount(s.BankNumber)
 	return registerPage{
-		Step:        s.step(p),
-		Player:      p,
-		CSRF:        session.CSRFToken,
-		BankName:    s.BankName,
-		BankPrefix:  prefix,
-		BankAccount: account,
-		Regions:     rules.Regions,
+		Step:          s.step(p),
+		Player:        p,
+		CSRF:          session.CSRFToken,
+		BankName:      s.BankName,
+		BankPrefix:    prefix,
+		BankAccount:   account,
+		Regions:       rules.Regions,
+		Other:         rules.RegionOther,
+		DraftChannel:  rules.DraftChannel,
+		DraftEventURL: rules.DraftEventURL,
 	}
 }
 
@@ -82,7 +87,7 @@ func (s *Server) registerStatus(c fiber.Ctx) error {
 	}
 
 	if player.Status == rules.StatusEligible {
-		return c.SendStatus(fiber.StatusNoContent)
+		return s.render(c, "paywait", nil)
 	}
 
 	c.Set("HX-Refresh", "true")

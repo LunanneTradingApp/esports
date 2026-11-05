@@ -3,18 +3,14 @@
 <header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
 <main>
 {{if eq .Step "ineligible"}}
-  <h1>Шалгуур <em>хангаагүй</em></h1>
-  {{if .Player.JoinedAt}}
-  {{if not .Player.HasRole}}<p>Оролцохын тулд LUNANNE Discord сервер дээр <span class="role">@Lunanne Angel</span>🌙 role-той байх ёстой.</p>
+  <h1>Angel Access <em>авах</em></h1>
+  <p>Тэмцээнд оролцохын тулд Lunanne Trading Community-д Angel Access-тэй байх шаардлагатай.</p>
   <ol class="steps">
-    <li><a href="https://lunannetrading.com/onboarding?intent=learn" target="_blank" rel="noopener">lunannetrading.com</a> руу орж бүртгүүлэх эсвэл нэвтэрнэ.</li>
-    <li>Onboarding алхмуудыг дуусгаж, Discord дээр <span class="role">@Lunanne Angel</span> role-оо авна.</li>
-    <li>Энэ хуудаснаас гараад Discord-оор дахин нэвтэрнэ. Role-ыг зөвхөн нэвтрэх үед шалгадаг.</li>
-  </ol>{{end}}
-  {{else}}
-  <p>Та LUNANNE Discord серверт элсээгүй байна. Оролцохын тулд сервертээ элссэн байх шаардлагатай.</p>
-  {{end}}
-  <p>Алдаа гарсан гэж үзвэл зохион байгуулагчидтай Discord-оор холбогдоно уу.</p>
+    <li><a href="https://lunannetrading.com/onboarding?intent=learn" target="_blank" rel="noopener">Angel Access авах хуудсыг</a> нээнэ үү. LUNANNE хаягтай бол нэвтэрнэ, хаяггүй бол шинээр бүртгүүлнэ.</li>
+    <li>Дэлгэц дээрх эхлэх зааврыг (onboarding) дуустал дагана. Discord хаягаа холбохдоо тэмцээний сайтад нэвтэрсэн хаягаа ашиглана.</li>
+    <li>LUNANNE Discord сервер дээр өөрийн профайлыг нээж, <span class="role">@Lunanne Angel</span>🌙 цол орсон эсэхийг шалгана.</li>
+    <li>Цолоо авсны дараа тэмцээний сайт руу буцаж, баруун дээд булан дахь «Гарах» товчийг дарна уу. Дараа нь «Бүртгүүлэх» товчийг дарж, цол авсан Discord хаягаараа дахин нэвтэрнэ. Таны цолыг дахин нэвтрэх үед шалгана.</li>
+  </ol>
 {{else if eq .Step "notopen"}}
   <h1>Удахгүй <em>нээгдэнэ</em></h1>
   <p>Бүртгэл 11.04-нд нээгдэнэ. Тэр үед энэ хуудсаар орж хураамжаа төлнө үү.</p>
@@ -22,47 +18,96 @@
   <h1>Бүртгэл <em>хаагдсан</em></h1>
   <p>Бүртгэл 11.15-ны өдрөөр дууссан.</p>
 {{else if eq .Step "eligible"}}
-  <h1>Хураамж <em>төлөх</em></h1>
-  <p>Доорх данс руу 50,000 ₮ шилжүүлнэ үү. Гүйлгээний утга дээр кодоо бичнэ үү.</p>
-  <div class="panel">
-    <dl>
-      <dt>Хүлээн авагч</dt><dd>{{.BankName}}</dd>
-      <dt>Дансны дугаар</dt><dd>{{with .BankPrefix}}<span class="dim">{{.}}</span> {{end}}<span class="account">{{.BankAccount}}</span> <button type="button" class="copy" data-copy="{{.BankPrefix}}{{.BankAccount}}" aria-live="polite">Хуулах</button></dd>
-      <dt>Дүн</dt><dd>50,000 ₮</dd>
-      <dt>Гүйлгээний утга</dt><dd><span class="code">{{.Player.PayCode}}</span> <button type="button" class="copy" data-copy="{{.Player.PayCode}}" aria-live="polite">Хуулах</button></dd>
-    </dl>
-  </div>
-  <p class="hint" hx-get="/register/status" hx-trigger="every 5s" hx-swap="none">Төлбөр баталгаажих хүртэл хэдэн минут болж магадгүй. Энэ хуудас өөрөө шинэчлэгдэнэ.</p>
+  {{/* The fee button links to #pay so a reload keeps the payment window open. */}}
+  <section id="info">
+    <h1>Тэмцээний <em>мэдээлэл</em></h1>
+    <p>CS2 онлайн 5v5 тэмцээн, 11-р сарын 20–22. Бүртгэл 11-р сарын 15-ны өдрийг дуустал, draft 11-р сарын 16-ны 19:00-д.</p>
+    <h2>Оролцох заавар</h2>
+    <ol class="steps">
+      <li>Хураамжаа төлж, төлбөр баталгаажсаны дараа Steam хаяг болон байршлаа бөглөнө.</li>
+      <li>Хүн бүр дангаараа бүртгүүлнэ. Багууд 11-р сарын 16-ны 19:00-д Discord дээр болох draft-аар бүрдэнэ.</li>
+      <li>Тэмцээн онлайнаар явагдана. Монголоос болон гадаадаас оролцож болно. Тоглох серверийг бүртгүүлсэн тоглогчдын бүс нутгийг харгалзан сонгоно. Зөвшөөрөх ping-ийн дээд хэмжээ 100 мс.</li>
+    </ol>
+    <h2>Дүрэм</h2>
+    <ul class="steps">
+      <li><strong>Steam хаяг.</strong> Зөвхөн өөрийн Steam хаягийг бүртгүүлж, тэр хаягаараа оролцоно. Өөр хүний эсвэл хуурамч хаяг өгвөл тэмцээнээс хасаж, ban хийнэ.</li>
+      <li><strong>Draft.</strong> Зохион байгуулагчид CS2 тоглосон цаг, FACEIT rank, Premier rank-ийг харгалзан rank тогтооно. Rank-гүй байгаа нь draft-аас хасагдах шалтгаан болохгүй.</li>
+      <li><strong>Хоцролт.</strong> Тоглолтын товлосон цагаас 15 минут хүлээнэ. Хугацаа дуусахад 4 тоглогчтой багийн ахлагч 4v5-аар тоглох эсвэл бууж өгөх (auto-loss) хоёрын аль нэгийг сонгоно. 4-өөс цөөн тоглогчтой эсвэл огт ирээгүй багт тухайн тоглолтын auto-loss шууд өгнө. Хоёр баг хоёулаа 4 тоглогчтой бол ахлагч бүр тоглох эсвэл auto-loss авахыг сонгоно; хоёулаа тоглохоор шийдвэл 4v4-өөр эхэлнэ.</li>
+      <li><strong>Формат.</strong> Хагас шигшээгийн өмнөх бүх тоглолт BO1 буюу нэг map-аар шийдэгдэнэ. Хагас шигшээгээс эхлэн BO3 буюу хоёр map түрүүлж хожсон баг ялна. Хагас шигшээд хожигдсон хоёр баг III байрын төлөө тоглоно. Тэмцээн эхлэх үед CS2-д хүчинтэй Active Duty map pool-ийг ашиглана.</li>
+      <li><strong>Техникийн пауз.</strong> Баг бүр map тутам нийт 10 минутын техникийн пауз авах эрхтэй. Хугацаа дуусахад тасарсан тоглогч буцаж ороогүй, баг 4 тоглогчтой үлдвэл ахлагч 4v5-аар үргэлжлүүлэх эсвэл бууж өгөх (auto-loss) хоёрын аль нэгийг сонгоно. 4-өөс цөөн тоглогчтой үлдвэл тухайн тоглолтод шууд auto-loss өгнө.</li>
+      <li><strong>Буцаалт.</strong> Өөрийн буруугаас үл хамаарах шалтгаанаар оролцох боломжгүй болсон бол хураамжийг буцаана. Жишээлбэл, тоглогчийн тоо хүрэлцэхгүйгээс draft-аар баггүй үлдсэн бол. Багийн нэг гишүүн cheat ашигласнаас баг хасагдвал бусад тоглогчийг тус бүрээр шалгаж, зөрчлийг мэдээгүй, оролцоогүй тоглогчийн хураамжийг буцаана.</li>
+      <li><strong>Cheat.</strong> Cheat ашигласан нь батлагдвал багийг disband хийж, тэмцээнээс хасна. Cheat ашигласан тоглогчийн хураамжийг буцаахгүй; багийн бусад тоглогчийг тус бүрээр шалгана. Тухайн тоглогч цаашдын LUNANNE тэмцээнд оролцох эрхгүй болно. Зохион байгуулагчид тоглолт бүрийн demo, stats-ийг хадгалж, маргаан гарвал түүгээр шалгана.</li>
+    </ul>
+    <h2>Хураамж ба шагнал</h2>
+    <div class="panel">
+      <dl>
+        <dt>Оролцох хураамж</dt><dd>Нэг хүн 50,000 ₮</dd>
+        <dt>I байр</dt><dd>Хураамжаас бүрдсэн сангийн 50% + 750,000 ₮</dd>
+        <dt>II байр</dt><dd>Хураамжаас бүрдсэн сангийн 30% + 450,000 ₮</dd>
+        <dt>III байр</dt><dd>Хураамжаас бүрдсэн сангийн 20% + 300,000 ₮</dd>
+        <dt>MVP</dt><dd>500,000 ₮, түрүүлсэн багийн тоглогчдоос</dd>
+      </dl>
+    </div>
+    <a class="btn" href="#pay">Хураамж төлөх</a>
+  </section>
+  <section id="pay">
+    <h1>Хураамж <em>төлөх</em></h1>
+    <p>Доорх данс руу 50,000 ₮ шилжүүлнэ үү. Гүйлгээний утга дээр кодоо бичнэ үү.</p>
+    <div class="panel">
+      <dl>
+        <dt>Хүлээн авагч</dt><dd>{{.BankName}}</dd>
+        <dt>Дансны дугаар</dt><dd>{{with .BankPrefix}}<span class="dim">{{.}}</span> {{end}}<span class="account">{{.BankAccount}}</span> <button type="button" class="copy" data-copy="{{.BankPrefix}}{{.BankAccount}}" aria-live="polite">Хуулах</button></dd>
+        <dt>Дүн</dt><dd>50,000 ₮</dd>
+        <dt>Гүйлгээний утга</dt><dd><span class="code">{{.Player.PayCode}}</span> <button type="button" class="copy" data-copy="{{.Player.PayCode}}" aria-live="polite">Хуулах</button></dd>
+      </dl>
+    </div>
+    <p class="hint">Гүйлгээний кодоо буруу бичсэн эсвэл төлөх дүнгээс зөрүүтэй мөнгө шилжүүлсэн бол төлбөрийг буцаана. Буцаалтын талаар <a href="tel:85588882">85588882</a> дугаараар холбогдох эсвэл LUNANNE Discord серверийн #support-ticket өрөөнд орж, хүсэлт үүсгэнэ үү.</p>
+    <div id="pay-status" aria-live="polite">
+      <button type="button" class="btn" hx-get="/register/status" hx-target="#pay-status" hx-disabled-elt="this">Төлбөр шилжүүлсэн</button>
+    </div>
+  </section>
 {{else if eq .Step "paid"}}
   <h1>Мэдээллээ <em>бөглөх</em></h1>
   <p>Төлбөр баталгаажлаа. Бүртгэлээ дуусгахын тулд доорх мэдээллийг бөглөнө үү.</p>
-  <form method="post" action="/register/details">
+  <form method="post" action="/register/details" id="details">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <p class="warn">Зөвхөн өөрийн Steam хаягийн холбоосыг оруулна уу. Тэмцээнд бүртгүүлсэн хаягаараа тоглоно. Өөр хүний эсвэл хуурамч хаяг оруулбал тэмцээнээс хасаж, ban хийнэ.</p>
     <label for="steam">Steam profile URL</label>
     <input id="steam" type="url" name="steam_url" value="{{.Form.SteamURL}}" required placeholder="https://steamcommunity.com/id/нэр">
     {{with .Errors.SteamURL}}<p class="error">{{.}}</p>{{end}}
-    <p class="hint">Steam дээр профайл руугаа ороод хаягийн мөрөөс URL-аа хуулна. Зөвхөн өөрийн Steam хаягийг оруулна уу. Өөр хүний эсвэл хуурамч хаяг өгвөл тэмцээнээс хасаж, ban хийнэ.</p>
+    <p class="hint">Steam дээр профайл руугаа ороод хаягийн мөрөөс URL-аа хуулна.</p>
     <fieldset>
       <legend>Хаанаас оролцох вэ?</legend>
       <label class="choice"><input type="radio" name="abroad" value="0" {{if not .Form.Abroad}}checked{{end}}> Монголоос</label>
       <label class="choice"><input type="radio" name="abroad" value="1" {{if .Form.Abroad}}checked{{end}}> Гадаадаас</label>
     </fieldset>
-    <label for="region">Region (гадаадаас оролцвол)</label>
-    <select id="region" name="region">
-      <option value="">Сонгох</option>
-      {{$selected := .Form.Region}}
-      {{range .Regions}}<option value="{{.Name}}" {{if eq .Name $selected}}selected{{end}}>{{.Label}}: {{.Covers}}</option>
-      {{end}}
-    </select>
-    {{with .Errors.Region}}<p class="error">{{.}}</p>{{end}}
-    <label for="country">Улс (Бусад сонгосон бол)</label>
-    <input id="country" type="text" name="country" value="{{.Form.Country}}" maxlength="80">
-    {{with .Errors.Country}}<p class="error">{{.}}</p>{{end}}
+    <div id="region-field" {{if not .Form.Abroad}}hidden{{end}}>
+      <label for="region">Region</label>
+      <select id="region" name="region" {{if .Form.Abroad}}required{{end}}>
+        <option value="">Сонгох</option>
+        {{$selected := .Form.Region}}
+        {{range .Regions}}<option value="{{.Name}}" {{if eq .Name $selected}}selected{{end}}>{{.Label}}: {{.Covers}}</option>
+        {{end}}
+      </select>
+      {{with .Errors.Region}}<p class="error">{{.}}</p>{{end}}
+    </div>
+    <div id="country-field" {{if ne .Form.Region .Other}}hidden{{end}}>
+      <label for="country">Улс</label>
+      <input id="country" type="text" name="country" value="{{.Form.Country}}" maxlength="80" {{if eq .Form.Region .Other}}required{{end}}>
+      {{with .Errors.Country}}<p class="error">{{.}}</p>{{end}}
+    </div>
     <button class="btn">Бүртгэл дуусгах</button>
   </form>
 {{else if eq .Step "completed"}}
   <h1>Бүртгэл <em>амжилттай</em></h1>
-  <p>Таны бүртгэл дууссан. Draft <strong class="date">11.16, 19:00</strong>-д Discord өрөөнд шууд явагдана.</p>
+  <p>Таны бүртгэл дууссан. Draft <strong class="date">11-р сарын 16, 19:00</strong>-д Discord дээр шууд явагдана.</p>
+  <h2>Draft-д хэрхэн нэгдэх вэ?</h2>
+  <ol class="steps">
+    <li>LUNANNE Discord сервер дээрх {{with .DraftChannel}}<strong>{{.}}</strong> өрөөнд{{else}}draft өрөөнд (өрөөний нэрийг удахгүй зарлана){{end}} 18:50-аас өмнө орж ирнэ.</li>
+    <li>Энэ сайтад бүртгүүлсэн Discord хаягаараа орно. Төлбөр баталгаажсаны дараа тэр хаягт draft өрөөнд орох role автоматаар олгогдоно. Өөр хаягаар орвол өрөө харагдахгүй.</li>
+    <li>Хүн бүр дангаараа бүртгүүлсэн. Зохион байгуулагчид тоглогч бүрийн rank-ийг тогтоож, draft-аар 5 хүний багуудыг бүрдүүлнэ. Draft эхлэхэд та өрөөнд байх шаардлагатай.</li>
+  </ol>
+  {{with .DraftEventURL}}<a class="btn" href="{{.}}" target="_blank" rel="noopener">Discord Event харах</a>{{end}}
   <div class="panel">
     <dl>
       <dt>Discord</dt><dd>{{.Player.DiscordUsername}}</dd>
@@ -73,6 +118,17 @@
 </main>
 <script src="/static/htmx.min.js"></script>
 <script>
+  // Region shows only for abroad, Country only for "Other"; a hidden field is cleared so a stale value is never sent.
+  const details = document.getElementById('details');
+  if (details) details.addEventListener('change', () => {
+    const abroad = details.abroad.value === '1', other = abroad && details.region.value === '{{.Other}}';
+    if (!abroad) details.region.value = '';
+    if (!other) details.country.value = '';
+    document.getElementById('region-field').hidden = !abroad;
+    document.getElementById('country-field').hidden = !other;
+    details.region.required = abroad;
+    details.country.required = other;
+  });
   // Delegated so buttons swapped in by htmx work too; spaces are dropped so banks accept the paste.
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-copy]');
@@ -86,3 +142,6 @@
 </body>
 </html>
 {{end}}
+
+{{define "paywait"}}<p class="status" role="status">Төлбөр баталгаажихыг хүлээж байна. Шилжүүлэг банкнаас ирэхэд хэдэн минут болж магадгүй.</p>
+<button type="button" class="btn" hx-get="/register/status" hx-target="#pay-status" hx-disabled-elt="this">Төлбөр дахин шалгах</button>{{end}}

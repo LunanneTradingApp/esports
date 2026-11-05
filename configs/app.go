@@ -12,6 +12,7 @@ var Required = []string{
 	"DISCORD_CLIENT_ID",
 	"DISCORD_CLIENT_SECRET",
 	"DISCORD_GUILD_ID",
+	"DISCORD_BOT_TOKEN",
 	"ADMIN_DISCORD_IDS",
 	"WORKER_HMAC_SECRET",
 	"BANK_ACCOUNT_NAME",
@@ -23,6 +24,7 @@ var Required = []string{
 type Config struct {
 	Port, BaseURL                                string
 	DiscordClientID, DiscordSecret, DiscordGuild string
+	DiscordBotToken                              string
 	Admins                                       map[string]bool
 	WorkerSecret, BankName, BankNumber           string
 	BotToken, BotChatID                          string
@@ -54,6 +56,7 @@ func Load(getenv func(string) string) (Config, error) {
 		DiscordClientID: getenv("DISCORD_CLIENT_ID"),
 		DiscordSecret:   getenv("DISCORD_CLIENT_SECRET"),
 		DiscordGuild:    getenv("DISCORD_GUILD_ID"),
+		DiscordBotToken: getenv("DISCORD_BOT_TOKEN"),
 		Admins:          admins,
 		WorkerSecret:    getenv("WORKER_HMAC_SECRET"),
 		BankName:        getenv("BANK_ACCOUNT_NAME"),
