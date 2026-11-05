@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"html/template"
 	"io/fs"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -45,7 +46,7 @@ func (s *Server) Routes(app *fiber.App) {
 
 func (s *Server) render(c fiber.Ctx, name string, data any) error {
 	s.parseOnce.Do(func() {
-		s.templates = template.Must(template.ParseFS(s.Templates, "templates/*.html"))
+		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money}).ParseFS(s.Templates, "templates/*.html"))
 	})
 	var page bytes.Buffer
 	if err := s.templates.ExecuteTemplate(&page, name, data); err != nil {
@@ -53,6 +54,18 @@ func (s *Server) render(c fiber.Ctx, name string, data any) error {
 	}
 	c.Type("html")
 	return c.Send(page.Bytes())
+}
+
+// money formats 40000 as "40,000".
+func money(n int64) string {
+	s, sign := strconv.FormatInt(n, 10), ""
+	if n < 0 {
+		s, sign = s[1:], "-"
+	}
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return sign + s
 }
 
 // loggedInLinks relabels the landing page's sign-up buttons for a logged-in player.

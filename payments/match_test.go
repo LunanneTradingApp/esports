@@ -46,17 +46,17 @@ func TestClassify(t *testing.T) {
 		want   Decision
 	}{
 		{"before open with code", 50000, rules.Open.Add(-time.Second), eligible, review(models.ReasonEarly)},
-		{"before open without code", 50000, rules.Open.Add(-time.Second), nil, Decision{Skip: true}},
+		{"before open without code", 50000, rules.Open.Add(-time.Second), nil, Decision{State: models.PaymentIgnored}},
 		{"match", 50000, tOK, eligible, Decision{State: models.PaymentMatched, MarkPaid: true}},
 		{"fee without code", 50000, tOK, nil, review(models.ReasonUnknownCode)},
-		{"unrelated", 12000, tOK, nil, Decision{Skip: true}},
+		{"unrelated", 12000, tOK, nil, Decision{State: models.PaymentIgnored}},
 		{"wrong amount", 12000, tOK, eligible, review(models.ReasonWrongAmount)},
 		{"ineligible with old code", 50000, tOK, &models.Player{Status: rules.StatusIneligible}, review(models.ReasonIneligible)},
 		{"fraction", 50000.5, tOK, eligible, review(models.ReasonWrongAmount)},
 		{"paid twice", 50000, tOK, paid, review(models.ReasonDuplicate)},
 		{"completed twice", 50000, tOK, completed, review(models.ReasonDuplicate)},
 		{"at close", 50000, rules.Close, eligible, review(models.ReasonLate)},
-		{"unrelated after close", 12000, rules.Close.Add(time.Hour), nil, Decision{Skip: true}},
+		{"unrelated after close", 12000, rules.Close.Add(time.Hour), nil, Decision{State: models.PaymentIgnored}},
 		{"fee after close", 50000, rules.Close.Add(time.Hour), nil, review(models.ReasonLate)},
 	}
 	for _, c := range cases {
@@ -135,16 +135,16 @@ func TestProcessSecondPaymentIsDuplicate(t *testing.T) {
 	}
 }
 
-func TestProcessIgnoresUnrelatedDeposit(t *testing.T) {
+func TestProcessKeepsUnrelatedDepositAsIgnored(t *testing.T) {
 	db := testDB(t)
 	saved, err := Process(db, []Transaction{tx("a", 12000, "trading deposit")})
-	if err != nil || saved != 0 {
+	if err != nil || saved != 1 {
 		t.Fatalf("saved %d, err %v", saved, err)
 	}
-	var count int64
-	db.Model(&models.Payment{}).Count(&count)
-	if count != 0 {
-		t.Fatalf("stored %d", count)
+	var pay models.Payment
+	db.First(&pay)
+	if pay.State != models.PaymentIgnored || pay.PlayerID != nil {
+		t.Fatalf("payment %+v", pay)
 	}
 }
 

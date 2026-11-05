@@ -18,13 +18,52 @@ const organizerKey = "organizer"
 
 var errConflict = errors.New("conflict")
 
+const tabAll = "all"
+
+// paymentTabs are the payment list filters, in display order; the first is the default.
+var paymentTabs = []paymentTab{
+	{Key: models.PaymentReview, Label: "Шалгах"},
+	{Key: models.PaymentIgnored, Label: "Бусад орлого"},
+	{Key: models.PaymentMatched, Label: "Таарсан"},
+	{Key: models.PaymentResolved, Label: "Шийдсэн"},
+	{Key: tabAll, Label: "Бүгд"},
+}
+
+type paymentTab struct {
+	Key, Label string
+	Count      int64
+}
+
+// paymentRow is a payment with the username of the player it is linked to, if any.
+type paymentRow struct {
+	models.Payment
+	Player string
+}
+
+// paymentTabKey returns key if it names a tab, else the default tab.
+func paymentTabKey(key string) string {
+	for _, tab := range paymentTabs {
+		if tab.Key == key {
+			return key
+		}
+	}
+	return paymentTabs[0].Key
+}
+
+// actionable reports whether organizers may still link or resolve a payment in this state.
+func actionable(state string) bool {
+	return state == models.PaymentReview || state == models.PaymentIgnored
+}
+
 type adminPage struct {
 	CSRF     string
 	Q        string
 	Status   string
 	Players  []models.Player
 	Unpaid   []models.Player
-	Queue    []models.Payment
+	Pay      string
+	Tabs     []paymentTab
+	Queue    []paymentRow
 	Regions  []rules.Region
 	Statuses []string
 }
@@ -63,6 +102,7 @@ func (s *Server) adminHome(c fiber.Ctx) error {
 		CSRF:     csrf,
 		Q:        strings.TrimSpace(c.Query("q")),
 		Status:   c.Query("status"),
+		Pay:      paymentTabKey(c.Query("pay")),
 		Regions:  rules.Regions,
 		Statuses: []string{rules.StatusIneligible, rules.StatusEligible, rules.StatusPaid, rules.StatusCompleted},
 	}
@@ -86,7 +126,35 @@ func (s *Server) adminHome(c fiber.Ctx) error {
 		return err
 	}
 
-	if err := s.DB.Where("state = ?", models.PaymentReview).Order("bank_time").Find(&page.Queue).Error; err != nil {
+	var counts []struct {
+		State string
+		N     int64
+	}
+	if err := s.DB.Model(&models.Payment{}).Select("state, count(*) AS n").Group("state").Scan(&counts).Error; err != nil {
+		return err
+	}
+	for _, tab := range paymentTabs {
+		for _, c := range counts {
+			if tab.Key == tabAll || tab.Key == c.State {
+				tab.Count += c.N
+			}
+		}
+		page.Tabs = append(page.Tabs, tab)
+	}
+
+	payments := s.DB.Table("payments").
+		Select("payments.*, players.discord_username AS player").
+		Joins("LEFT JOIN players ON players.id = payments.player_id")
+	switch page.Pay {
+	case tabAll:
+		payments = payments.Order("payments.bank_time DESC")
+	case models.PaymentReview:
+		// The review queue is worked oldest first.
+		payments = payments.Where("payments.state = ?", page.Pay).Order("payments.bank_time")
+	default:
+		payments = payments.Where("payments.state = ?", page.Pay).Order("payments.bank_time DESC")
+	}
+	if err := payments.Scan(&page.Queue).Error; err != nil {
 		return err
 	}
 
@@ -104,7 +172,7 @@ func (s *Server) adminLink(c fiber.Ctx) error {
 		if err := tx.First(&player, playerID).Error; err != nil {
 			return err
 		}
-		if payment.State != models.PaymentReview || player.Status == rules.StatusPaid || player.Status == rules.StatusCompleted {
+		if !actionable(payment.State) || player.Status == rules.StatusPaid || player.Status == rules.StatusCompleted {
 			return errConflict
 		}
 		updates := map[string]any{"state": models.PaymentMatched, "player_id": player.ID, "resolved_by": organizer(c)}
@@ -134,7 +202,7 @@ func (s *Server) adminResolve(c fiber.Ctx) error {
 		if err := tx.First(&payment, id).Error; err != nil {
 			return err
 		}
-		if payment.State != models.PaymentReview {
+		if !actionable(payment.State) {
 			return errConflict
 		}
 		return tx.Model(&payment).Updates(map[string]any{"state": models.PaymentResolved, "resolved_by": organizer(c), "resolved_note": note}).Error
@@ -237,7 +305,7 @@ func (s *Server) adminMarkPaid(c fiber.Ctx) error {
 func (s *Server) adminResult(c fiber.Ctx, err error) error {
 	switch {
 	case err == nil:
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/admin")
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/admin?pay=" + paymentTabKey(c.FormValue("pay")))
 	case errors.Is(err, errConflict):
 		return c.Status(fiber.StatusConflict).SendString("Энэ үйлдлийг хийх боломжгүй. Хуудсаа шинэчилнэ үү.")
 	case errors.Is(err, gorm.ErrRecordNotFound):
