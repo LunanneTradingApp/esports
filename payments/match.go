@@ -27,8 +27,8 @@ type Transaction struct {
 }
 
 type Decision struct {
-	Skip, MarkPaid bool
-	State, Reason  string
+	MarkPaid      bool
+	State, Reason string
 }
 
 // FindCodes returns the uppercase pay code candidates in a bank description.
@@ -52,7 +52,7 @@ func Classify(amount float64, bankTime time.Time, player *models.Player) Decisio
 	early := bankTime.Before(rules.Open)
 
 	if player == nil && (early || !isFee) {
-		return Decision{Skip: true}
+		return Decision{State: models.PaymentIgnored}
 	}
 	review := func(reason string) Decision {
 		return Decision{State: models.PaymentReview, Reason: reason}
@@ -87,6 +87,7 @@ func Process(db *gorm.DB, txs []Transaction) (int, error) {
 			ok, err = processOne(d, tx)
 			return err
 		})
+
 		if err != nil {
 			errs = append(errs, fmt.Errorf("transaction %s: %w", tx.UID, err))
 		} else if ok {
@@ -119,9 +120,6 @@ func processOne(db *gorm.DB, tx Transaction) (bool, error) {
 	}
 
 	decision := Classify(amount, bankTime, player)
-	if decision.Skip {
-		return false, nil
-	}
 
 	payment := models.Payment{
 		UID:          tx.UID,
@@ -148,7 +146,13 @@ func processOne(db *gorm.DB, tx Transaction) (bool, error) {
 		return true, nil
 	}
 
-	return true, db.Model(player).Updates(map[string]any{"status": rules.StatusPaid, "paid_at": bankTime}).Error
+	return true, db.
+		Model(player).
+		Updates(map[string]any{
+			"status":  rules.StatusPaid,
+			"paid_at": bankTime,
+		}).
+		Error
 }
 
 func findPlayer(db *gorm.DB, description string) (*models.Player, error) {

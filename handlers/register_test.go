@@ -19,6 +19,9 @@ func mustJoined() *time.Time {
 
 func code() *string { c := "EAB2C34"; return &c }
 
+// steam is a URL Steam login saved; the form's steam_url (validForm) must be ignored.
+func steam() *string { u := "https://steamcommunity.com/profiles/76561198000000001"; return &u }
+
 func validForm(csrf string) url.Values {
 	return url.Values{"csrf": {csrf}, "steam_url": {"https://steamcommunity.com/id/bat"}, "abroad": {"0"}}
 }
@@ -37,11 +40,11 @@ func TestRegisterSteps(t *testing.T) {
 		player models.Player
 		want   []string
 	}{
-		{"not member", models.Player{Status: rules.StatusIneligible}, []string{"LUNANNE Discord серверт элсээгүй"}},
+		{"not member", models.Player{Status: rules.StatusIneligible}, []string{"Angel Access авах", "«Гарах»"}},
 		{"no role", models.Player{Status: rules.StatusIneligible, JoinedAt: mustJoined()}, []string{"@Lunanne Angel"}},
-		{"eligible", models.Player{Status: rules.StatusEligible, PayCode: code()}, []string{"EAB2C34", "50,000 ₮", "5000123456", "LUNANNE", `hx-get="/register/status"`}},
-		{"paid", models.Player{Status: rules.StatusPaid}, []string{"Зөвхөн өөрийн Steam хаягийг оруулна уу", "Өмнөд Солонгос"}},
-		{"completed", models.Player{Status: rules.StatusCompleted}, []string{"11.16, 19:00"}},
+		{"eligible", models.Player{Status: rules.StatusEligible, PayCode: code()}, []string{"EAB2C34", "50,000 ₮", "5000123456", "LUNANNE", `hx-get="/register/status"`, "Хураамж төлөх", "500,000 ₮", "85588882", "Төлбөр шилжүүлсэн"}},
+		{"paid", models.Player{Status: rules.StatusPaid}, []string{"Зөвхөн өөрийн Steam хаягийн холбоосыг оруулна уу", "Өмнөд Солонгос", `id="region-field" hidden`}},
+		{"completed", models.Player{Status: rules.StatusCompleted}, []string{"11-р сарын 16, 19:00", "Draft-д хэрхэн нэгдэх"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -84,8 +87,11 @@ func TestStatusNoChange(t *testing.T) {
 	ts := newTestServer(t)
 	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible}))
 	res := ts.get(t, "/register/status", cookie)
-	if res.StatusCode != http.StatusNoContent || res.Header.Get("HX-Refresh") != "" {
+	if res.StatusCode != http.StatusOK || res.Header.Get("HX-Refresh") != "" {
 		t.Fatalf("status %d", res.StatusCode)
+	}
+	if page := body(t, res); !strings.Contains(page, "Төлбөр дахин шалгах") {
+		t.Fatalf("no recheck button: %s", page)
 	}
 }
 
@@ -133,24 +139,18 @@ func TestDetailsNeedsCSRF(t *testing.T) {
 	}
 }
 
-func TestDetailsInvalid(t *testing.T) {
+func TestDetailsNeedsSteamLogin(t *testing.T) {
 	ts := newTestServer(t)
 	cookie, csrf := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusPaid}))
-	form := validForm(csrf)
-	form.Set("steam_url", "https://evil.test/bat")
-	res := ts.post(t, "/register/details", form, cookie)
-	page := body(t, res)
-	if res.StatusCode != http.StatusUnprocessableEntity {
+	res := ts.post(t, "/register/details", validForm(csrf), cookie)
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body(t, res), "Эхлээд Steam-ээр нэвтэрнэ үү") {
 		t.Fatalf("status %d", res.StatusCode)
-	}
-	if !strings.Contains(page, "URL буруу") || !strings.Contains(page, "https://evil.test/bat") {
-		t.Fatal("message or input missing")
 	}
 }
 
 func TestDetailsSaved(t *testing.T) {
 	ts := newTestServer(t)
-	p := ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusPaid})
+	p := ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusPaid, SteamURL: steam()})
 	cookie, csrf := ts.login(t, p)
 	form := validForm(csrf)
 	form.Set("abroad", "1")
@@ -160,14 +160,14 @@ func TestDetailsSaved(t *testing.T) {
 		t.Fatalf("status %d", res.StatusCode)
 	}
 	ts.DB.First(p, p.ID)
-	if p.Status != rules.StatusCompleted || p.SteamURL == nil || !p.Abroad || p.Region != "Europe" {
+	if p.Status != rules.StatusCompleted || *p.SteamURL != *steam() || !p.Abroad || p.Region != "Europe" {
 		t.Fatalf("player %+v", p)
 	}
 }
 
 func TestDetailsDropsRegionWhenInMongolia(t *testing.T) {
 	ts := newTestServer(t)
-	p := ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusPaid})
+	p := ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusPaid, SteamURL: steam()})
 	cookie, csrf := ts.login(t, p)
 	form := validForm(csrf)
 	form.Set("region", "Europe")
@@ -190,23 +190,6 @@ func TestDetailsLocked(t *testing.T) {
 	ts.DB.First(p, p.ID)
 	if *p.SteamURL != saved {
 		t.Fatal("changed")
-	}
-}
-
-func TestDetailsSteamTaken(t *testing.T) {
-	ts := newTestServer(t)
-	taken := "https://steamcommunity.com/id/bat"
-	ts.addPlayer(t, models.Player{DiscordID: "200", Status: rules.StatusCompleted, SteamURL: &taken})
-	p := ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusPaid})
-	cookie, csrf := ts.login(t, p)
-	res := ts.post(t, "/register/details", validForm(csrf), cookie)
-	page := body(t, res)
-	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(page, "өөр тоглогч бүртгүүлсэн") {
-		t.Fatalf("status %d", res.StatusCode)
-	}
-	ts.DB.First(p, p.ID)
-	if p.Status != rules.StatusPaid {
-		t.Fatalf("status %s", p.Status)
 	}
 }
 
@@ -254,18 +237,6 @@ func TestOrganizerSeesStepsBeforeOpen(t *testing.T) {
 	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "900", Status: rules.StatusEligible, PayCode: code()}))
 	if !strings.Contains(body(t, ts.get(t, "/register", cookie)), "EAB2C34") {
 		t.Fatal("organizer can't test the flow")
-	}
-}
-
-func TestDetailsSteamTakenIgnoresCase(t *testing.T) {
-	ts := newTestServer(t)
-	taken := "https://steamcommunity.com/id/bat"
-	ts.addPlayer(t, models.Player{DiscordID: "200", Status: rules.StatusCompleted, SteamURL: &taken})
-	cookie, csrf := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusPaid}))
-	form := validForm(csrf)
-	form.Set("steam_url", "https://steamcommunity.com/id/BAT/")
-	if res := ts.post(t, "/register/details", form, cookie); res.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("status %d", res.StatusCode)
 	}
 }
 

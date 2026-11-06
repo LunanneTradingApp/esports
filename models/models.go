@@ -7,6 +7,8 @@ const (
 	PaymentMatched  = "matched"
 	PaymentReview   = "review"
 	PaymentResolved = "resolved"
+	// PaymentIgnored is a transfer with no known code and not the fee, kept so organizers can still find it.
+	PaymentIgnored = "ignored"
 
 	ReasonWrongAmount = "wrong_amount"
 	ReasonUnknownCode = "unknown_code"
@@ -26,6 +28,7 @@ type Player struct {
 	Status              string  `gorm:"index"`
 	PayCode             *string `gorm:"uniqueIndex"`
 	PaidAt              *time.Time
+	DraftRoleAt         *time.Time
 	SteamURL            *string `gorm:"uniqueIndex"`
 	Abroad              bool
 	Region              string

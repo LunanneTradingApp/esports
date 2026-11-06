@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.}} · LUNANNE CS2 Тэмцээн</title>
+<title>{{.}} · LUNANNE CS2 CUP</title>
 <meta name="theme-color" content="#070707">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
@@ -41,6 +41,9 @@
   .dim { color: var(--muted); font-weight: 400; font-size: .9rem; }
   @media (max-width: 480px) { .panel dl { grid-template-columns: 1fr; gap: 2px 0; } .panel dd { margin-bottom: 12px; } }
   .hint { font-size: .9rem; }
+  .warn { color: var(--text); font-weight: 600; border: 2px solid var(--red); background: rgba(227,18,58,.1); padding: 16px; margin: 24px 0 0; line-height: 1.7; }
+  #pay:not(:target), #info:has(~ #pay:target) { display: none; }
+  #pay-status .status { color: var(--text); font-weight: 600; margin-top: 24px; }
   label { display: block; font-weight: 600; margin: 24px 0 8px; }
   input[type=text], input[type=url], input[type=search], select, textarea { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 12px; font: inherit; }
   .choice { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 8px 0; min-height: 28px; }
@@ -57,12 +60,16 @@
   .scroll { overflow-x: auto; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .row input, .row select { width: auto; flex: 1 1 140px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px 24px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .tabs a { padding: 10px 0; color: var(--muted); font-weight: 600; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current] { color: var(--text); border-bottom-color: var(--red); }
   .small { margin: 0; padding: 8px 16px; font-size: .8rem; }
 </style>
 </head>
 {{end}}
 
-{{define "brand"}}<a class="logo" href="/"><img src="/logo.svg" width="28" height="28" alt="">LUNANNE</a>{{end}}
+{{define "brand"}}<a class="logo" href="/"><img src="/logo-full-white.svg" width="144" height="24" alt="LUNANNE"></a>{{end}}
 
 {{define "logout"}}<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.}}"><button class="link">Гарах</button></form>{{end}}
 

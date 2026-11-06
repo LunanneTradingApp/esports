@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LUNANNE CS2 Тэмцээн 2026</title>
+<title>LUNANNE CS2 CUP 2026</title>
 <meta name="description" content="LUNANNE-ийн онлайн Counter-Strike 2 тэмцээн — 2026.11.20–22. Бүртгэл 11.04-нд нээгдэж, 11.15-нд хаагдана. Хураамж 50,000 ₮.">
 <meta name="theme-color" content="#070707">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
@@ -111,6 +111,7 @@
   .prize b { display: block; font-size: clamp(2rem, 5vw, 3rem); font-weight: 900; font-style: italic; }
   .prize div:first-child b { color: var(--red); font-size: clamp(3rem, 7vw, 5rem); line-height: 1; }
   .prize div:last-child { background: var(--panel); } /* paid outside the pool */
+  .prize .bonus { font-weight: 800; color: var(--text); }
   .prize div:last-child b { font-size: clamp(1.5rem, 3vw, 2.2rem); } /* wider than the percentages */
 
   /* FAQ */
@@ -171,8 +172,7 @@
 <nav id="nav">
   <div class="wrap">
     <a href="#" class="logo" aria-label="LUNANNE нүүр хуудас">
-      <img src="/logo.svg" width="28" height="28" alt="">
-      LUNANNE
+      <img src="/logo-full-white.svg" width="144" height="24" alt="">
     </a>
     <ul>
       <li><a href="#games">Тоглоомууд</a></li>
@@ -188,7 +188,7 @@
   <div class="hero-bg" id="heroBg" role="img" aria-label="Цэнгэлдэх хүрээлэнгийн гэрлийн өмнө дүрс нь тодрох LUNANNE-ийн таван тоглогч"></div>
   <div class="grain"></div>
   <div class="hero-content wrap">
-    <h1><span class="l1">Э-Спортын</span><span class="l2">Тэмцээн</span></h1>
+    <h1><span class="l1">LUNANNE</span><span class="l2">CS2 CUP</span></h1>
     <p class="hero-date">Counter-Strike 2 · 2026.11.20–22</p>
     <p class="label draft-label">Draft хүртэл · 11.16, 19:00</p>
     <div class="countdown" id="countdown" role="timer" aria-label="Draft хүртэлх хугацаа">
@@ -230,7 +230,7 @@
     <div class="wrap">
       <h2>Тэмцээний <em>хуваарь</em></h2>
       <ol class="timeline">
-        <li><time datetime="2026-11-04">11.04</time><div><h3>Бүртгэл нээгдэнэ</h3><p>Discord-оор нэвтэрч, гишүүнчлэлээ шалгуулаад хураамжаа төлнө.</p></div></li>
+        <li><time datetime="2026-11-04">11.04</time><div><h3>Бүртгэл нээгдэнэ</h3><p>Discord-оор нэвтэрч, Angel Access-ээ шалгуулаад хураамжаа төлнө.</p></div></li>
         <li><time datetime="2026-11-15">11.15</time><div><h3>Бүртгэл хаагдана</h3><p>Өдрийг дуустал бүртгүүлж болно. Тоглогчдын шалгалт, ranking-ийг draft-аас өмнө дуусгана.</p></div></li>
         <li><time datetime="2026-11-16T19:00+08:00">11.16, 19:00</time><div><h3>Draft</h3><p>Discord өрөөнд шууд явагдана. Бүх оролцогч тухайн цагт өрөөнд орж ирнэ. Сонголт, багууд веб дээр харагдана.</p></div></li>
         <li><time datetime="2026-11-20">11.20–22</time><div><h3>Тэмцээн</h3><p>Draft-аар бүрдсэн багууд онлайнаар өрсөлдөнө.</p></div></li>
@@ -241,11 +241,11 @@
   <section id="prizes">
     <div class="wrap">
       <h2>Шагналын <em>сан</em></h2>
-      <p class="lede">Шагналын санг оролцогчдын хураамжид үндэслэн тооцно. MVP-ийн шагнал сангаас тусдаа.</p>
+      <p class="lede">Оролцогчдын хураамжаас бүрдсэн санг эхний гурван байрт 50%, 30%, 20%-аар хуваана. Lunanne Trading Community үүн дээр 2,000,000 ₮ нэмж олгоно: 1,500,000 ₮ нь эхний гурван байрт, 500,000 ₮ нь MVP-д. MVP-г түрүүлсэн багийн тоглогчдоос тодруулна.</p>
       <div class="prize">
-        <div><span class="label">1-р байр</span><b>50%</b></div>
-        <div><span class="label">2-р байр</span><b>30%</b></div>
-        <div><span class="label">3-р байр</span><b>20%</b></div>
+        <div><span class="label">1-р байр</span><b>50%</b><span class="bonus">+ 750,000 ₮</span></div>
+        <div><span class="label">2-р байр</span><b>30%</b><span class="bonus">+ 450,000 ₮</span></div>
+        <div><span class="label">3-р байр</span><b>20%</b><span class="bonus">+ 300,000 ₮</span></div>
         <div><span class="label">MVP</span><b>500,000 ₮</b></div>
       </div>
     </div>
@@ -255,15 +255,18 @@
     <div class="wrap faq">
       <h2>Түгээмэл <em>асуулт</em></h2>
       <div>
-      <details><summary>Хэн оролцож болох вэ?</summary><p>LUNANNE Discord серверт элссэн, <span class="role">@Lunanne Angel</span>🌙 role-той хүн оролцоно. Монголоос болон гадаадаас оролцож болно.</p></details>
+      <details><summary>Хэн оролцож болох вэ?</summary><p>Lunanne Trading Community-д Angel Access-тэй, LUNANNE Discord сервер дээр <span class="role">@Lunanne Angel</span>🌙 цолтой хүн оролцоно. Монголоос болон гадаадаас оролцож болно.</p></details>
       <details><summary>Хураамж хэд вэ?</summary><p>Нэг хүн 50,000 ₮.</p></details>
-      <details><summary>Хэрхэн бүртгүүлэх вэ?</summary><p>Discord-оор нэвтэрч, гишүүнчлэлээ шалгуулна. Шалгуур хангасан бол хураамжаа төлж, Steam profile URL болон байршлаа бөглөнө.</p></details>
+      <details><summary>Хэрхэн бүртгүүлэх вэ?</summary><p>Discord-оор нэвтэрч, Angel Access-ээ шалгуулна. Шалгуур хангасан бол хураамжаа төлж, Steam profile URL болон байршлаа бөглөнө.</p></details>
       <details><summary>Баг хэрхэн бүрдэх вэ?</summary><p>Хүн бүр дангаараа бүртгүүлнэ. Багууд 11.16-ны 19:00-д Discord өрөөнд болох draft-аар бүрдэнэ.</p></details>
-      <details><summary>Онлайн уу, эсвэл биечлэн үү?</summary><p>Тэмцээн онлайнаар явагдана.</p></details>
+      <details><summary>Онлайн уу, эсвэл биечлэн үү?</summary><p>Тэмцээн онлайнаар явагдана. Тоглох серверийг бүртгүүлсэн тоглогчдын бүс нутгийг харгалзан сонгоно. Зөвшөөрөх ping-ийн дээд хэмжээ 100 мс.</p></details>
+      <details><summary>Тоглолт ямар форматтай вэ?</summary><p>Хагас шигшээгийн өмнөх бүх тоглолт BO1 буюу нэг map-аар шийдэгдэнэ. Хагас шигшээгээс эхлэн BO3 буюу хоёр map түрүүлж хожсон баг ялна. Хагас шигшээд хожигдсон хоёр баг III байрын төлөө тоглоно. Тэмцээн эхлэх үед CS2-д хүчинтэй Active Duty map pool-ийг ашиглана.</p></details>
       <details><summary>Steam хаягийн дүрэм юу вэ?</summary><p>Зөвхөн өөрийн Steam хаягийг бүртгүүлж, тэр хаягаараа оролцоно. Өөр хүний эсвэл хуурамч хаяг өгвөл тэмцээнээс хасаж, ban хийнэ.</p></details>
       <details><summary>Rank хэрхэн тогтоох вэ?</summary><p>Зохион байгуулагчид CS2 тоглосон цаг, FACEIT rank, Premier rank-ийг харгалзан шалгаж тогтооно. Rank-гүй байгаа нь draft-аас хасагдах шалтгаан болохгүй.</p></details>
-      <details><summary>Cheat ашиглавал яах вэ?</summary><p>Cheat ашигласан нь батлагдвал багийг disband хийж, тэмцээнээс хасна. Төлбөр буцаахгүй. Cheat ашигласан тоглогч цаашдын LUNANNE тэмцээнд оролцох эрхгүй болно.</p></details>
-      <details><summary>Хоцорвол яах вэ?</summary><p>Товлосон цагаас 15 минутаас дээш хоцорвол ирсэн тоглогчдоор match эхэлнэ. Баг хамгийн багадаа 4 тоглогчтой бол эхэлж болно. 4-өөс цөөн бол тухайн match-д auto-loss өгнө. Огт ирээгүй багийг тухайн match-д хожигдсонд тооцно.</p></details>
+      <details><summary>Cheat ашиглавал яах вэ?</summary><p>Cheat ашигласан нь батлагдвал багийг disband хийж, тэмцээнээс хасна. Cheat ашигласан тоглогчийн хураамжийг буцаахгүй; багийн бусад тоглогчийг тус бүрээр шалгана. Cheat ашигласан тоглогч цаашдын LUNANNE тэмцээнд оролцох эрхгүй болно. Зохион байгуулагчид тоглолт бүрийн demo, stats-ийг хадгалж, маргаан гарвал түүгээр шалгана.</p></details>
+      <details><summary>Хураамжийг буцаах уу?</summary><p>Өөрийн буруугаас үл хамаарах шалтгаанаар оролцох боломжгүй болсон бол хураамжийг буцаана. Жишээлбэл, тоглогчийн тоо хүрэлцэхгүйгээс draft-аар баггүй үлдсэн бол. Багийн нэг гишүүн cheat ашигласнаас баг хасагдвал бусад тоглогчийг тус бүрээр шалгаж, зөрчлийг мэдээгүй, оролцоогүй тоглогчийн хураамжийг буцаана.</p></details>
+      <details><summary>Хоцорвол яах вэ?</summary><p>Тоглолтын товлосон цагаас 15 минут хүлээнэ. Хугацаа дуусахад 4 тоглогчтой багийн ахлагч 4v5-аар тоглох эсвэл бууж өгөх (auto-loss) хоёрын аль нэгийг сонгоно. 4-өөс цөөн тоглогчтой эсвэл огт ирээгүй багт тухайн тоглолтын auto-loss шууд өгнө. Хоёр баг хоёулаа 4 тоглогчтой бол ахлагч бүр тоглох эсвэл auto-loss авахыг сонгоно; хоёулаа тоглохоор шийдвэл 4v4-өөр эхэлнэ.</p></details>
+      <details><summary>Техникийн пауз гэж юу вэ?</summary><p>Баг бүр map тутам нийт 10 минутын техникийн пауз авах эрхтэй. Хугацаа дуусахад тасарсан тоглогч буцаж ороогүй, баг 4 тоглогчтой үлдвэл ахлагч 4v5-аар үргэлжлүүлэх эсвэл бууж өгөх (auto-loss) хоёрын аль нэгийг сонгоно. 4-өөс цөөн тоглогчтой үлдвэл тухайн тоглолтод шууд auto-loss өгнө.</p></details>
       </div>
     </div>
   </section>
@@ -271,8 +274,8 @@
   <section id="register" class="cta">
     <div class="wrap">
       <h2>Өрсөлдөхөд <em>бэлэн үү?</em></h2>
-      <p class="lede">LUNANNE Discord серверт элссэн, <span class="role">@Lunanne Angel</span>🌙 role-той хүн оролцоно. Хураамж нэг хүн 50,000 ₮. Бүртгэл 11.15-ны өдрийг дуустал нээлттэй.</p>
-      <p class="role-guide">Role байхгүй юу? <a href="https://lunannetrading.com/onboarding?intent=learn" target="_blank" rel="noopener">lunannetrading.com</a>-д бүртгүүлж onboarding-оо дуусгаад авна.</p>
+      <p class="lede">Lunanne Trading Community-д Angel Access-тэй, LUNANNE Discord сервер дээр <span class="role">@Lunanne Angel</span>🌙 цолтой хүн оролцоно. Хураамж нэг хүн 50,000 ₮. Бүртгэл 11.15-ны өдрийг дуустал нээлттэй.</p>
+      <p class="role-guide">Angel Access байхгүй бол <a href="https://lunannetrading.com/onboarding?intent=learn" target="_blank" rel="noopener">lunannetrading.com</a>-д бүртгүүлж onboarding-оо дуусгаад авна.</p>
       <a href="/register" class="btn">Бүртгүүлэх</a>
     </div>
   </section>

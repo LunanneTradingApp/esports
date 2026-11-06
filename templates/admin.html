@@ -4,19 +4,25 @@
 <main class="wide">
   <h1>Зохион <em>байгуулагч</em></h1>
 
-  <h2>Шалгах төлбөр ({{len .Queue}})</h2>
+  <h2>Төлбөр</h2>
+  <nav class="tabs" aria-label="Төлбөрийн шүүлтүүр">
+    {{range .Tabs}}<a href="/admin?pay={{.Key}}&amp;q={{$.Q}}&amp;status={{$.Status}}"{{if eq .Key $.Pay}} aria-current="page"{{end}}>{{.Label}} <span class="dim">{{.Count}}</span></a>{{end}}
+  </nav>
   <div class="scroll"><table>
-    <tr><th>Огноо</th><th>Дүн</th><th>Утга</th><th>Шалтгаан</th><th>Үйлдэл</th></tr>
-    {{$csrf := .CSRF}}{{$unpaid := .Unpaid}}
+    <tr><th>Огноо</th><th>Дүн</th><th>Утга</th><th>Тоглогч</th><th>Төлөв</th><th>Үйлдэл</th></tr>
+    {{$csrf := .CSRF}}{{$unpaid := .Unpaid}}{{$pay := .Pay}}
     {{range .Queue}}
     <tr>
       <td>{{.BankTime.Format "01.02 15:04"}}</td>
-      <td>{{.Amount}} ₮</td>
+      <td>{{money .Amount}} ₮</td>
       <td>{{.Description}}</td>
-      <td>{{.ReviewReason}}</td>
+      <td>{{.Player}}</td>
+      <td>{{.State}}{{with .ReviewReason}}<br><span class="dim">{{.}}</span>{{end}}{{with .ResolvedNote}}<br><span class="dim">{{.}}</span>{{end}}</td>
       <td>
+        {{if or (eq .State "review") (eq .State "ignored")}}
         <form class="row" method="post" action="/admin/payments/{{.ID}}/link">
           <input type="hidden" name="csrf" value="{{$csrf}}">
+          <input type="hidden" name="pay" value="{{$pay}}">
           <select name="player_id" required aria-label="Тоглогч"><option value="">Тоглогч сонгох</option>
             {{range $unpaid}}<option value="{{.ID}}">{{.DiscordUsername}} ({{with .PayCode}}{{.}}{{end}})</option>{{end}}
           </select>
@@ -24,16 +30,25 @@
         </form>
         <form class="row" method="post" action="/admin/payments/{{.ID}}/resolve">
           <input type="hidden" name="csrf" value="{{$csrf}}">
+          <input type="hidden" name="pay" value="{{$pay}}">
           <input type="text" name="note" required placeholder="Тайлбар, жишээ нь буцаасан" aria-label="Тайлбар">
           <button class="btn small">Шийдсэн</button>
         </form>
+        <form method="post" action="/admin/payments/{{.ID}}/resolve">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <input type="hidden" name="pay" value="{{$pay}}">
+          <input type="hidden" name="note" value="Буцаалт хийсэн">
+          <button class="btn small">Буцаалт хийсэн</button>
+        </form>
+        {{end}}
       </td>
     </tr>
-    {{else}}<tr><td colspan="5">Шалгах төлбөр алга.</td></tr>{{end}}
+    {{else}}<tr><td colspan="6">Төлбөр алга.</td></tr>{{end}}
   </table></div>
 
   <h2>Тоглогчид ({{len .Players}})</h2>
   <form class="row" method="get" action="/admin">
+    <input type="hidden" name="pay" value="{{.Pay}}">
     <input type="search" name="q" value="{{.Q}}" placeholder="Нэр, Discord ID, код" aria-label="Хайх">
     <select name="status" aria-label="Төлөв"><option value="">Бүх төлөв</option>
       {{$status := .Status}}{{range .Statuses}}<option value="{{.}}" {{if eq . $status}}selected{{end}}>{{.}}</option>{{end}}

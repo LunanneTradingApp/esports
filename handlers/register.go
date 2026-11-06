@@ -11,15 +11,17 @@ import (
 )
 
 type registerPage struct {
-	Step        string
-	Player      *models.Player
-	CSRF        string
-	BankName    string
-	BankPrefix  string
-	BankAccount string
-	Regions     []rules.Region
-	Form        rules.Details
-	Errors      map[string]string
+	Step                        string
+	Player                      *models.Player
+	CSRF                        string
+	BankName                    string
+	BankPrefix                  string
+	BankAccount                 string
+	Regions                     []rules.Region
+	Other                       string
+	DraftChannel, DraftEventURL string
+	Form                        rules.Details
+	Errors                      map[string]string
 }
 
 func (s *Server) step(p *models.Player) string {
@@ -41,13 +43,16 @@ func (s *Server) step(p *models.Player) string {
 func (s *Server) registerPage(p *models.Player, session *models.Session) registerPage {
 	prefix, account := splitAccount(s.BankNumber)
 	return registerPage{
-		Step:        s.step(p),
-		Player:      p,
-		CSRF:        session.CSRFToken,
-		BankName:    s.BankName,
-		BankPrefix:  prefix,
-		BankAccount: account,
-		Regions:     rules.Regions,
+		Step:          s.step(p),
+		Player:        p,
+		CSRF:          session.CSRFToken,
+		BankName:      s.BankName,
+		BankPrefix:    prefix,
+		BankAccount:   account,
+		Regions:       rules.Regions,
+		Other:         rules.RegionOther,
+		DraftChannel:  rules.DraftChannel,
+		DraftEventURL: rules.DraftEventURL,
 	}
 }
 
@@ -71,7 +76,12 @@ func (s *Server) register(c fiber.Ctx) error {
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/auth/discord")
 	}
 
-	return s.render(c, "register", s.registerPage(player, session))
+	page := s.registerPage(player, session)
+	page.Form.SteamURL = savedSteam(player)
+	if msg, ok := steamErrors[c.Query("steam")]; ok {
+		page.Errors = map[string]string{"SteamURL": msg}
+	}
+	return s.render(c, "register", page)
 }
 
 func (s *Server) registerStatus(c fiber.Ctx) error {
@@ -82,7 +92,7 @@ func (s *Server) registerStatus(c fiber.Ctx) error {
 	}
 
 	if player.Status == rules.StatusEligible {
-		return c.SendStatus(fiber.StatusNoContent)
+		return s.render(c, "paywait", nil)
 	}
 
 	c.Set("HX-Refresh", "true")
@@ -97,7 +107,11 @@ func (s *Server) registerDetails(c fiber.Ctx) error {
 	}
 
 	form := detailsFrom(c)
+	form.SteamURL = savedSteam(player) // only the URL Steam login verified counts
 	if errs := rules.ValidateDetails(form); len(errs) > 0 {
+		if _, ok := errs["SteamURL"]; ok {
+			errs["SteamURL"] = "Эхлээд Steam-ээр нэвтэрнэ үү."
+		}
 		return s.detailsFailed(c, player, session, form, errs)
 	}
 
@@ -127,11 +141,20 @@ func (s *Server) detailsFailed(c fiber.Ctx, p *models.Player, session *models.Se
 	return s.render(c, "register", page)
 }
 
-func detailsFrom(c fiber.Ctx) rules.Details {
-	form := rules.Details{
-		SteamURL: rules.NormalizeSteamURL(c.FormValue("steam_url")),
-		Abroad:   c.FormValue("abroad") == "1",
+var steamErrors = map[string]string{
+	"failed": "Steam-ээр нэвтэрч чадсангүй. Дахин оролдоно уу.",
+	"taken":  "Энэ Steam хаягаар өөр тоглогч бүртгүүлсэн байна.",
+}
+
+func savedSteam(p *models.Player) string {
+	if p.SteamURL == nil {
+		return ""
 	}
+	return *p.SteamURL
+}
+
+func detailsFrom(c fiber.Ctx) rules.Details {
+	form := rules.Details{Abroad: c.FormValue("abroad") == "1"}
 
 	if form.Abroad {
 		form.Region = c.FormValue("region")

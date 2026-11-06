@@ -23,6 +23,8 @@ type fakeDiscord struct {
 	joinedAt *time.Time
 	roles    []string
 	fail     bool
+	added    []string
+	addFail  bool
 }
 
 func (f *fakeDiscord) AuthURL(state string) string { return "https://discord.test/?state=" + state }
@@ -37,6 +39,14 @@ func (f *fakeDiscord) Exchange(string) (string, error) {
 func (f *fakeDiscord) User(string) (string, string, error) { return f.id, f.name, nil }
 
 func (f *fakeDiscord) Member(string) (*time.Time, []string, error) { return f.joinedAt, f.roles, nil }
+
+func (f *fakeDiscord) AddRole(userID, roleID string) error {
+	if f.addFail {
+		return errors.New("discord down")
+	}
+	f.added = append(f.added, userID+":"+roleID)
+	return nil
+}
 
 type testServer struct {
 	*Server

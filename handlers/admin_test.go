@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -77,6 +78,62 @@ func TestAdminQueue(t *testing.T) {
 	page := body(t, ts.get(t, "/admin", cookie))
 	if !strings.Contains(page, "needs-look") || strings.Contains(page, "already-fine") {
 		t.Fatal("queue wrong")
+	}
+	if !strings.Contains(page, "50,000 ₮") {
+		t.Fatal("amount not formatted")
+	}
+}
+
+func TestAdminPaymentTabs(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, _ := ts.organizer(t)
+	player := ts.addPlayer(t, models.Player{DiscordID: "1", DiscordUsername: "batbold", Status: rules.StatusPaid})
+	for state, desc := range map[string]string{models.PaymentReview: "needs-look", models.PaymentIgnored: "forty-k", models.PaymentMatched: "auto-ok"} {
+		p := ts.addPayment(t, state)
+		ts.DB.Model(p).Update("description", desc)
+		if state == models.PaymentMatched {
+			ts.DB.Model(p).Update("player_id", player.ID)
+		}
+	}
+
+	cases := map[string][]string{
+		"":        {"needs-look"},
+		"bogus":   {"needs-look"},
+		"ignored": {"forty-k"},
+		"matched": {"auto-ok", "batbold"},
+		"all":     {"needs-look", "forty-k", "auto-ok"},
+	}
+	all := []string{"needs-look", "forty-k", "auto-ok"}
+	for tab, want := range cases {
+		page := body(t, ts.get(t, "/admin?pay="+tab, cookie))
+		for _, desc := range all {
+			if strings.Contains(page, desc) != slices.Contains(want, desc) {
+				t.Fatalf("tab %q: %s shown=%v", tab, desc, !slices.Contains(want, desc))
+			}
+		}
+		for _, w := range want {
+			if !strings.Contains(page, w) {
+				t.Fatalf("tab %q missing %s", tab, w)
+			}
+		}
+	}
+	if page := body(t, ts.get(t, "/admin?pay=all", cookie)); !strings.Contains(page, `Бүгд <span class="dim">3</span>`) {
+		t.Fatal("all count")
+	}
+}
+
+func TestLinkIgnoredPaymentKeepsTab(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	pay := ts.addPayment(t, models.PaymentIgnored)
+	player := ts.addPlayer(t, models.Player{DiscordID: "1", Status: rules.StatusEligible})
+	res := ts.post(t, fmt.Sprintf("/admin/payments/%d/link", pay.ID), url.Values{"csrf": {csrf}, "player_id": {fmt.Sprint(player.ID)}, "pay": {"ignored"}}, cookie)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/admin?pay=ignored" {
+		t.Fatalf("status %d, location %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	ts.DB.First(player, player.ID)
+	if player.Status != rules.StatusPaid {
+		t.Fatalf("player %+v", player)
 	}
 }
 
@@ -262,5 +319,13 @@ func TestEditDetailsKeepsConcurrentStatus(t *testing.T) {
 	ts.DB.First(player, player.ID)
 	if player.Status != rules.StatusPaid {
 		t.Fatalf("status %s", player.Status)
+	}
+}
+
+func TestMoney(t *testing.T) {
+	for n, want := range map[int64]string{0: "0", 999: "999", 1000: "1,000", 40000: "40,000", 1234567: "1,234,567", -50000: "-50,000"} {
+		if got := money(n); got != want {
+			t.Errorf("money(%d) = %q, want %q", n, got, want)
+		}
 	}
 }
