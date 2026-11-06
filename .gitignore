@@ -5,3 +5,6 @@
 /backups
 /esports
 /.idea
+/deploy.sh
+/linux.sh
+/macos.sh
