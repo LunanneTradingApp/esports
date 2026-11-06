@@ -72,10 +72,11 @@
   <form method="post" action="/register/details" id="details">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <p class="warn">Зөвхөн өөрийн Steam хаягийн холбоосыг оруулна уу. Тэмцээнд бүртгүүлсэн хаягаараа тоглоно. Өөр хүний эсвэл хуурамч хаяг оруулбал тэмцээнээс хасаж, ban хийнэ.</p>
+    <a class="btn" href="/auth/steam">Steam-ээр нэвтрэх</a>
+    <p class="hint">Steam-ээр нэвтэрвэл URL автоматаар бөглөгдөнө.</p>
     <label for="steam">Steam profile URL</label>
-    <input id="steam" type="url" name="steam_url" value="{{.Form.SteamURL}}" required placeholder="https://steamcommunity.com/id/нэр">
+    <input id="steam" type="url" name="steam_url" value="{{.Form.SteamURL}}" readonly placeholder="Steam-ээр нэвтэрнэ үү">
     {{with .Errors.SteamURL}}<p class="error">{{.}}</p>{{end}}
-    <p class="hint">Steam дээр профайл руугаа ороод хаягийн мөрөөс URL-аа хуулна.</p>
     <fieldset>
       <legend>Хаанаас оролцох вэ?</legend>
       <label class="choice"><input type="radio" name="abroad" value="0" {{if not .Form.Abroad}}checked{{end}}> Монголоос</label>

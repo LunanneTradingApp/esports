@@ -33,6 +33,8 @@ type Server struct {
 func (s *Server) Routes(app *fiber.App) {
 	app.Get("/auth/discord", s.login)
 	app.Get("/auth/discord/callback", s.callback)
+	app.Get("/auth/steam", s.steamLogin)
+	app.Get("/auth/steam/callback", s.steamCallback)
 	app.Post("/auth/logout", s.logout)
 	app.Get("/register", s.register)
 	app.Get("/register/status", s.registerStatus)

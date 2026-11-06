@@ -239,6 +239,7 @@ func (s *Server) adminOverride(c fiber.Ctx) error {
 func (s *Server) adminDetails(c fiber.Ctx) error {
 	id := fiber.Params[uint](c, "id")
 	form := detailsFrom(c)
+	form.SteamURL = rules.NormalizeSteamURL(c.FormValue("steam_url")) // organizers still type it
 
 	if errs := rules.ValidateDetails(form); len(errs) > 0 {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString(firstMessage(errs))
