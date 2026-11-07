@@ -32,10 +32,10 @@ func TestUniqueDiscordID(t *testing.T) {
 
 func TestUniquePayCode(t *testing.T) {
 	db := testDB(t)
-	if err := db.Create(&Player{DiscordID: "1", PayCode: str("EAB2C34")}).Error; err != nil {
+	if err := db.Create(&Player{DiscordID: "1", PayCode: str("EAC2C34")}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if db.Create(&Player{DiscordID: "2", PayCode: str("EAB2C34")}).Error == nil {
+	if db.Create(&Player{DiscordID: "2", PayCode: str("EAC2C34")}).Error == nil {
 		t.Fatal("duplicate accepted")
 	}
 }

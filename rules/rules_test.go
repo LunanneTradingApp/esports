@@ -39,7 +39,7 @@ func TestIsEligible(t *testing.T) {
 }
 
 func TestNewPayCode(t *testing.T) {
-	format := regexp.MustCompile(`^E[ABCDEFGHJKLMNPQRSTUVWXYZ123456789]{6}$`)
+	format := regexp.MustCompile(`^E[ACDEFGHJKLMNPQRSTUVWXYZ123456789]{6}$`)
 	pattern := regexp.MustCompile("^" + CodePattern + "$")
 	for range 1000 {
 		code, err := NewPayCode()

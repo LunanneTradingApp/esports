@@ -19,7 +19,7 @@ const (
 	StatusCompleted  = "completed"
 
 	// CodePattern finds a pay code in a lowercased bank description; \b keeps words like "esports" from matching.
-	CodePattern = `\be[a-hj-np-z1-9]{6}\b`
+	CodePattern = `\be[ac-hj-np-z1-9]{6}\b`
 	RegionOther = "Other"
 
 	// RequiredRole is the Discord role a player must hold to register.
@@ -27,7 +27,8 @@ const (
 	// DraftRole opens the draft room; it is granted once the fee is paid.
 	DraftRole = "1567876557853171733"
 
-	codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ123456789"
+	// No B, so a code never starts "EB".
+	codeAlphabet = "ACDEFGHJKLMNPQRSTUVWXYZ123456789"
 
 	// DraftChannel and DraftEventURL come from the organizers; empty hides them on the success screen.
 	DraftChannel  = ""

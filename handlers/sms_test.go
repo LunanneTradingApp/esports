@@ -31,12 +31,12 @@ func signedSMS(secret string, at time.Time, body string) *http.Request {
 	return req
 }
 
-const smsBody = `{"transactions":[{"uid":"m1","text":"...","amount":50000,"description":"EAB2C34","update_at":"2026-11-05T03:00:00.123456Z"}]}`
+const smsBody = `{"transactions":[{"uid":"m1","text":"...","amount":50000,"description":"EAC2C34","update_at":"2026-11-05T03:00:00.123456Z"}]}`
 
 func TestSMSMarksPlayerPaid(t *testing.T) {
 	ts := newTestServer(t)
 	ts.WorkerSecret = "s3cret"
-	code := "EAB2C34"
+	code := "EAC2C34"
 	p := ts.addPlayer(t, models.Player{DiscordID: "1", PayCode: &code, Status: rules.StatusEligible})
 
 	res := ts.do(t, signedSMS("s3cret", ts.Now(), smsBody))

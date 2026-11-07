@@ -17,7 +17,7 @@ func mustJoined() *time.Time {
 	return &t
 }
 
-func code() *string { c := "EAB2C34"; return &c }
+func code() *string { c := "EAC2C34"; return &c }
 
 // steam is a URL Steam login saved; the form's steam_url (validForm) must be ignored.
 func steam() *string { u := "https://steamcommunity.com/profiles/76561198000000001"; return &u }
@@ -42,7 +42,7 @@ func TestRegisterSteps(t *testing.T) {
 	}{
 		{"not member", models.Player{Status: rules.StatusIneligible}, []string{"Angel Access авах", "«Гарах»"}},
 		{"no role", models.Player{Status: rules.StatusIneligible, JoinedAt: mustJoined()}, []string{"@Lunanne Angel"}},
-		{"eligible", models.Player{Status: rules.StatusEligible, PayCode: code()}, []string{"EAB2C34", "50,000 ₮", "5000123456", "LUNANNE", `hx-get="/register/status"`, "Хураамж төлөх", "500,000 ₮", "85588882", "Төлбөр шилжүүлсэн"}},
+		{"eligible", models.Player{Status: rules.StatusEligible, PayCode: code()}, []string{"EAC2C34", "50,000 ₮", "5000123456", "LUNANNE", `hx-get="/register/status"`, "Хураамж төлөх", "500,000 ₮", "85588882", "Төлбөр шилжүүлсэн"}},
 		{"paid", models.Player{Status: rules.StatusPaid}, []string{"Зөвхөн өөрийн Steam хаягийн холбоосыг оруулна уу", "Өмнөд Солонгос", `id="region-field" hidden`}},
 		{"completed", models.Player{Status: rules.StatusCompleted}, []string{"11-р сарын 16, 19:00", "Draft-д хэрхэн нэгдэх"}},
 	}
@@ -226,7 +226,7 @@ func TestRegisterNotOpen(t *testing.T) {
 	ts.Now = func() time.Time { return rules.Open.Add(-time.Hour) }
 	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible, PayCode: code()}))
 	page := body(t, ts.get(t, "/register", cookie))
-	if !strings.Contains(page, "11.04-нд нээгдэнэ") || strings.Contains(page, "EAB2C34") {
+	if !strings.Contains(page, "11.04-нд нээгдэнэ") || strings.Contains(page, "EAC2C34") {
 		t.Fatal("bank step shown before opening")
 	}
 }
@@ -235,7 +235,7 @@ func TestOrganizerSeesStepsBeforeOpen(t *testing.T) {
 	ts := newTestServer(t)
 	ts.Now = func() time.Time { return rules.Open.Add(-time.Hour) }
 	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "900", Status: rules.StatusEligible, PayCode: code()}))
-	if !strings.Contains(body(t, ts.get(t, "/register", cookie)), "EAB2C34") {
+	if !strings.Contains(body(t, ts.get(t, "/register", cookie)), "EAC2C34") {
 		t.Fatal("organizer can't test the flow")
 	}
 }
