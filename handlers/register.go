@@ -22,6 +22,8 @@ type registerPage struct {
 	DraftChannel, DraftEventURL string
 	Form                        rules.Details
 	Errors                      map[string]string
+	RoleRequired                bool
+	MonthsRequired              bool
 }
 
 func (s *Server) step(p *models.Player) string {
@@ -43,16 +45,18 @@ func (s *Server) step(p *models.Player) string {
 func (s *Server) registerPage(p *models.Player, session *models.Session) registerPage {
 	prefix, account := splitAccount(s.BankNumber)
 	return registerPage{
-		Step:          s.step(p),
-		Player:        p,
-		CSRF:          session.CSRFToken,
-		BankName:      s.BankName,
-		BankPrefix:    prefix,
-		BankAccount:   account,
-		Regions:       rules.Regions,
-		Other:         rules.RegionOther,
-		DraftChannel:  rules.DraftChannel,
-		DraftEventURL: rules.DraftEventURL,
+		Step:           s.step(p),
+		RoleRequired:   rules.RoleRequired,
+		MonthsRequired: rules.MonthsRequired,
+		Player:         p,
+		CSRF:           session.CSRFToken,
+		BankName:       s.BankName,
+		BankPrefix:     prefix,
+		BankAccount:    account,
+		Regions:        rules.Regions,
+		Other:          rules.RegionOther,
+		DraftChannel:   rules.DraftChannel,
+		DraftEventURL:  rules.DraftEventURL,
 	}
 }
 

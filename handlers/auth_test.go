@@ -119,12 +119,12 @@ func TestCallbackMissingRole(t *testing.T) {
 	}
 }
 
-func TestCallbackNewMemberEligible(t *testing.T) {
+func TestCallbackNewMemberIneligible(t *testing.T) {
 	ts := newTestServer(t)
-	joined := ts.Now().Add(-time.Hour)
+	joined := ts.Now().AddDate(0, -rules.MemberMonths, 0).Add(time.Second)
 	ts.discord.joinedAt = &joined
 	ts.callback(t)
-	if p := ts.player(t); p.Status != rules.StatusEligible || p.PayCode == nil {
+	if p := ts.player(t); p.Status != rules.StatusIneligible || p.PayCode != nil {
 		t.Fatalf("player %+v", p)
 	}
 }

@@ -2,9 +2,18 @@
 <body hx-headers='{"X-CSRF-Token":"{{.CSRF}}"}'>
 <header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
 <main>
-{{if eq .Step "ineligible"}}
+{{if and (eq .Step "ineligible") (or (not .RoleRequired) .Player.HasRole)}}
+  <h1>Discord <em>гишүүнчлэл</em></h1>
+  {{if .MonthsRequired}}
+  <p>Тэмцээнд оролцохын тулд LUNANNE Discord серверт дор хаяж 2 сарын өмнө элссэн байх шаардлагатай.{{if .Player.JoinedAt}} Таны энэ Discord хаяг серверт элсээд 2 сар болоогүй байна.{{else}} Таны энэ Discord хаяг серверт элсээгүй байна.{{end}}</p>
+  <p>Өөр Discord хаягаар серверт эрт элссэн бол баруун дээд булан дахь «Гарах» товчийг дарж, тэр хаягаараа дахин нэвтэрнэ үү.</p>
+  {{else}}
+  <p>Тэмцээнд оролцохын тулд LUNANNE Discord серверийн гишүүн байх шаардлагатай. Таны энэ Discord хаяг серверт элсээгүй байна.</p>
+  <p>Тэмцээний сайтад нэвтэрсэн Discord хаягаараа серверт элссэний дараа баруун дээд булан дахь «Гарах» товчийг дарж, «Бүртгүүлэх» товчоор дахин нэвтэрнэ үү.</p>
+  {{end}}
+{{else if eq .Step "ineligible"}}
   <h1>Angel Access <em>авах</em></h1>
-  <p>Тэмцээнд оролцохын тулд Lunanne Trading Community-д Angel Access-тэй байх шаардлагатай.</p>
+  <p>Тэмцээнд оролцохын тулд Lunanne Trading Community-д Angel Access-тэй байх шаардлагатай.{{if .MonthsRequired}} Мөн LUNANNE Discord серверт дор хаяж 2 сарын өмнө элссэн байх ёстой.{{end}}</p>
   <ol class="steps">
     <li><a href="https://lunannetrading.com/onboarding?intent=learn" target="_blank" rel="noopener">Angel Access авах хуудсыг</a> нээнэ үү. LUNANNE хаягтай бол нэвтэрнэ, хаяггүй бол шинээр бүртгүүлнэ.</li>
     <li>Дэлгэц дээрх эхлэх зааврыг (onboarding) дуустал дагана. Discord хаягаа холбохдоо тэмцээний сайтад нэвтэрсэн хаягаа ашиглана.</li>

@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"lunanne-esports/rules"
+
 	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
 )
@@ -73,16 +75,43 @@ func money(n int64) string {
 // loggedInLinks relabels the landing page's sign-up buttons for a logged-in player.
 var loggedInLinks = strings.NewReplacer("Бүртгүүлэх", "Миний бүртгэл")
 
+// noRoleCopy drops the Angel role from the landing page while rules.RoleRequired is off.
+// shortcut: matches exact index.html sentences; TestHomeWithoutRole fails if they drift.
+var noRoleCopy = strings.NewReplacer(
+	"Discord-оор нэвтэрч, Angel Access-ээ шалгуулаад хураамжаа төлнө.",
+	"Discord-оор нэвтэрч, хураамжаа төлнө.",
+	`Lunanne Trading Community-д Angel Access-тэй, LUNANNE Discord серверт дор хаяж 2 сарын өмнө элссэн, <span class="role">@Lunanne Angel</span>🌙 цолтой хүн оролцоно.`,
+	"LUNANNE Discord серверт дор хаяж 2 сарын өмнө элссэн хүн оролцоно.",
+	"Discord-оор нэвтэрч, Angel Access-ээ шалгуулна. Шалгуур хангасан бол хураамжаа төлж, Steam profile URL болон байршлаа бөглөнө.",
+	"Discord-оор нэвтэрч, хураамжаа төлөөд Steam profile URL болон байршлаа бөглөнө.",
+	`<p class="role-guide">Angel Access байхгүй бол <a href="https://lunannetrading.com/onboarding?intent=learn" target="_blank" rel="noopener">lunannetrading.com</a>-д бүртгүүлж onboarding-оо дуусгаад авна.</p>`,
+	"",
+)
+
+// noMonthsCopy drops the 2-month rule from the landing page; it runs after noRoleCopy.
+var noMonthsCopy = strings.NewReplacer(
+	"серверт дор хаяж 2 сарын өмнө элссэн, ", "сервер дээр ",
+	"серверт дор хаяж 2 сарын өмнө элссэн хүн оролцоно.", "серверийн гишүүн хүн бүр оролцоно.",
+)
+
 func (s *Server) home(c fiber.Ctx) error {
 	file, err := fs.ReadFile(s.Templates, "index.html")
 	if err != nil {
 		return err
 	}
+	// Share previews need absolute URLs.
+	page := strings.ReplaceAll(string(file), "%BASE_URL%", s.BaseURL)
+	if !rules.RoleRequired {
+		page = noRoleCopy.Replace(page)
+	}
+	if !rules.MonthsRequired {
+		page = noMonthsCopy.Replace(page)
+	}
 	c.Type("html")
 	if player, _ := s.Current(c); player != nil {
-		return c.SendString(loggedInLinks.Replace(string(file)))
+		page = loggedInLinks.Replace(page)
 	}
-	return c.Send(file)
+	return c.SendString(page)
 }
 
 func (s *Server) htmx(c fiber.Ctx) error {

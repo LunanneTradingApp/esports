@@ -80,7 +80,7 @@ func (s *Server) upsertPlayer(id, username string, joinedAt *time.Time, hasRole 
 		return nil, err
 	}
 	player.JoinedAt, player.HasRole = joinedAt, hasRole
-	if err := assignStatus(&player); err != nil {
+	if err := assignStatus(&player, s.Now()); err != nil {
 		return nil, err
 	}
 	return &player, s.DB.Model(&models.Player{}).
@@ -89,12 +89,12 @@ func (s *Server) upsertPlayer(id, username string, joinedAt *time.Time, hasRole 
 }
 
 // assignStatus refreshes eligibility; paid players never go back.
-func assignStatus(player *models.Player) error {
+func assignStatus(player *models.Player, now time.Time) error {
 	if player.Status == rules.StatusPaid || player.Status == rules.StatusCompleted {
 		return nil
 	}
 	player.Status = rules.StatusIneligible
-	if !rules.IsEligible(player.JoinedAt, player.HasRole, player.EligibilityOverride) {
+	if !rules.IsEligible(player.JoinedAt, player.HasRole, player.EligibilityOverride, now) {
 		return nil
 	}
 	player.Status = rules.StatusEligible

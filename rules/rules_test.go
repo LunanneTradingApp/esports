@@ -16,6 +16,7 @@ func at(s string) *time.Time {
 }
 
 func TestIsEligible(t *testing.T) {
+	now := *at("2026-11-05T12:00:00+08:00")
 	cases := []struct {
 		name     string
 		joined   *time.Time
@@ -24,14 +25,16 @@ func TestIsEligible(t *testing.T) {
 		want     bool
 	}{
 		{"not a member", nil, false, false, false},
-		{"member with role", at("2026-11-05T12:00:00+08:00"), true, false, true},
+		{"exactly two months", at("2026-09-05T12:00:00+08:00"), true, false, true},
+		{"one second short", at("2026-09-05T12:00:01+08:00"), true, false, false},
+		{"one second short in UTC", at("2026-09-05T04:00:01Z"), true, false, false},
 		{"no role", at("2026-09-05T12:00:00+08:00"), false, false, false},
 		{"late with override", at("2026-10-20T00:00:00+08:00"), false, true, true},
 		{"not a member with override", nil, false, true, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := IsEligible(c.joined, c.hasRole, c.override); got != c.want {
+			if got := IsEligible(c.joined, c.hasRole, c.override, now); got != c.want {
 				t.Fatalf("got %v, want %v", got, c.want)
 			}
 		})
@@ -98,5 +101,32 @@ func TestNormalizeSteamURL(t *testing.T) {
 		if got := NormalizeSteamURL(in); got != want {
 			t.Fatalf("%q: got %q", in, got)
 		}
+	}
+}
+
+func TestIsEligibleRoleNotRequired(t *testing.T) {
+	RoleRequired = false
+	defer func() { RoleRequired = true }()
+	now := *at("2026-11-05T12:00:00+08:00")
+	if !IsEligible(at("2026-09-05T12:00:00+08:00"), false, false, now) {
+		t.Fatal("member without role should pass")
+	}
+	if IsEligible(at("2026-10-05T12:00:00+08:00"), false, false, now) {
+		t.Fatal("new member should still fail")
+	}
+	if IsEligible(nil, false, false, now) {
+		t.Fatal("non-member should still fail")
+	}
+}
+
+func TestIsEligibleMonthsNotRequired(t *testing.T) {
+	MonthsRequired = false
+	defer func() { MonthsRequired = true }()
+	now := *at("2026-11-05T12:00:00+08:00")
+	if !IsEligible(at("2026-11-05T11:00:00+08:00"), true, false, now) {
+		t.Fatal("new member with role should pass")
+	}
+	if IsEligible(nil, true, false, now) {
+		t.Fatal("non-member should still fail")
 	}
 }

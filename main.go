@@ -11,6 +11,7 @@ import (
 	"lunanne-esports/configs"
 	"lunanne-esports/handlers"
 	"lunanne-esports/models"
+	"lunanne-esports/rules"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/helmet"
@@ -21,7 +22,7 @@ import (
 	"gorm.io/gorm"
 )
 
-//go:embed index.html hero.webp logo.svg logo-full-white.svg templates static
+//go:embed index.html hero.webp og.jpg logo.svg logo-full-white.svg templates static
 var assets embed.FS
 
 func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
@@ -62,6 +63,7 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 	go server.DraftRoleLoop()
 
 	app.Get("/hero.webp", serveAsset("hero.webp", "webp"))
+	app.Get("/og.jpg", serveAsset("og.jpg", "jpg"))
 	app.Get("/logo.svg", serveAsset("logo.svg", "svg"))
 	app.Get("/logo-full-white.svg", serveAsset("logo-full-white.svg", "svg"))
 
@@ -124,6 +126,9 @@ func main() {
 		log.Info().Msg("No .env file found")
 	}
 	cfg, err := configs.Load(os.Getenv)
+	// Unset keeps the Angel role required; only "false" turns it off.
+	rules.RoleRequired = os.Getenv("REQUIRE_ANGEL_ROLE") != "false"
+	rules.MonthsRequired = os.Getenv("REQUIRE_TWO_MONTH_MEMBERSHIP") != "false"
 
 	if err != nil {
 		log.Fatal().Err(err).Msg("Bad configuration")

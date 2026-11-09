@@ -11,6 +11,7 @@ import (
 
 	"lunanne-esports/configs"
 	"lunanne-esports/models"
+	"lunanne-esports/rules"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -63,10 +64,10 @@ func testApp(t *testing.T) func(path string) (int, string) {
 
 func TestEmbeddedAssets(t *testing.T) {
 	get := testApp(t)
-	if status, page := get("/"); status != 200 || !strings.Contains(page, "LUNANNE") {
+	if status, page := get("/"); status != 200 || !strings.Contains(page, "LUNANNE") || strings.Contains(page, "%BASE_URL%") {
 		t.Fatalf("index %d", status)
 	}
-	for _, path := range []string{"/hero.webp", "/static/htmx.min.js"} {
+	for _, path := range []string{"/hero.webp", "/og.jpg", "/static/htmx.min.js"} {
 		if status, _ := get(path); status != 200 {
 			t.Fatalf("%s %d", path, status)
 		}
@@ -113,5 +114,29 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 	if got := res.Header.Get("Cross-Origin-Embedder-Policy"); got != "unsafe-none" {
 		t.Fatalf("COEP = %q, would block Google Fonts", got)
+	}
+}
+
+func TestHomeWithoutRole(t *testing.T) {
+	rules.RoleRequired = false
+	defer func() { rules.RoleRequired = true }()
+	_, page := testApp(t)("/")
+	if strings.Contains(page, "Angel") || !strings.Contains(page, "дор хаяж 2 сарын өмнө элссэн хүн") {
+		t.Fatal("landing page still mentions the Angel role")
+	}
+}
+
+func TestHomeWithoutMonths(t *testing.T) {
+	rules.MonthsRequired = false
+	defer func() { rules.MonthsRequired = true }()
+	_, page := testApp(t)("/")
+	if strings.Contains(page, "2 сарын") || !strings.Contains(page, `LUNANNE Discord сервер дээр <span class="role">`) {
+		t.Fatal("landing page still mentions the 2-month rule")
+	}
+	rules.RoleRequired = false
+	defer func() { rules.RoleRequired = true }()
+	_, page = testApp(t)("/")
+	if strings.Contains(page, "2 сарын") || strings.Contains(page, "Angel") || !strings.Contains(page, "серверийн гишүүн хүн бүр") {
+		t.Fatal("landing page with both rules off is wrong")
 	}
 }

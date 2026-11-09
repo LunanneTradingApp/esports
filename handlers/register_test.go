@@ -41,6 +41,7 @@ func TestRegisterSteps(t *testing.T) {
 		want   []string
 	}{
 		{"not member", models.Player{Status: rules.StatusIneligible}, []string{"Angel Access авах", "«Гарах»"}},
+		{"too new with role", models.Player{Status: rules.StatusIneligible, JoinedAt: mustJoined(), HasRole: true}, []string{"2 сар болоогүй", "«Гарах»"}},
 		{"no role", models.Player{Status: rules.StatusIneligible, JoinedAt: mustJoined()}, []string{"@Lunanne Angel"}},
 		{"eligible", models.Player{Status: rules.StatusEligible, PayCode: code()}, []string{"EAC2C34", "50,000 ₮", "5000123456", "LUNANNE", `hx-get="/register/status"`, "Хураамж төлөх", "500,000 ₮", "85588882", "Төлбөр шилжүүлсэн"}},
 		{"paid", models.Player{Status: rules.StatusPaid}, []string{"Зөвхөн өөрийн Steam хаягийн холбоосыг оруулна уу", "Өмнөд Солонгос", `id="region-field" hidden`}},
@@ -250,5 +251,27 @@ func TestSplitAccount(t *testing.T) {
 		if p, a := splitAccount(in); p != want[0] || a != want[1] {
 			t.Fatalf("%q: got %q %q", in, p, a)
 		}
+	}
+}
+
+func TestRegisterIneligibleWithoutRole(t *testing.T) {
+	rules.RoleRequired = false
+	defer func() { rules.RoleRequired = true }()
+	ts := newTestServer(t)
+	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusIneligible}))
+	page := body(t, ts.get(t, "/register", cookie))
+	if strings.Contains(page, "Angel") || !strings.Contains(page, "элсээгүй байна") {
+		t.Fatal("ineligible step still mentions the Angel role")
+	}
+}
+
+func TestRegisterIneligibleWithoutMonths(t *testing.T) {
+	rules.MonthsRequired = false
+	defer func() { rules.MonthsRequired = true }()
+	ts := newTestServer(t)
+	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusIneligible, HasRole: true}))
+	page := body(t, ts.get(t, "/register", cookie))
+	if strings.Contains(page, "2 сар") || !strings.Contains(page, "серверийн гишүүн байх") {
+		t.Fatal("ineligible step still mentions the 2-month rule")
 	}
 }
