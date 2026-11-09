@@ -67,9 +67,45 @@ func TestEmbeddedAssets(t *testing.T) {
 	if status, page := get("/"); status != 200 || !strings.Contains(page, "LUNANNE") || strings.Contains(page, "%BASE_URL%") {
 		t.Fatalf("index %d", status)
 	}
-	for _, path := range []string{"/hero.webp", "/og.jpg", "/static/htmx.min.js"} {
+	for _, path := range []string{"/og.jpg", "/static/htmx.min.js", "/media/emblem.webp", "/media/trailer.webp", "/media/cs2.svg"} {
 		if status, _ := get(path); status != 200 {
 			t.Fatalf("%s %d", path, status)
+		}
+	}
+}
+
+func TestMediaTypesAndRanges(t *testing.T) {
+	db, err := models.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newApp(configs.Config{BaseURL: "http://localhost"}, db)
+	for path, want := range map[string]string{"/media/emblem.webp": "image/webp", "/media/cs2.svg": "image/svg+xml", "/media/trailer.mp4": "video/mp4"} {
+		res, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := res.Header.Get("Content-Type"); !strings.HasPrefix(got, want) {
+			t.Fatalf("%s type %q", path, got)
+		}
+	}
+	// Safari will not play an mp4 the server cannot serve in byte ranges.
+	req := httptest.NewRequest(http.MethodGet, "/media/trailer.mp4", nil)
+	req.Header.Set("Range", "bytes=0-99")
+	res, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := io.ReadAll(res.Body); res.StatusCode != 206 || len(b) != 100 {
+		t.Fatalf("range %d %d bytes", res.StatusCode, len(b))
+	}
+	for _, path := range []string{"/media/nope.png", "/media/..%2Fmain.go", "/media/%2E%2E%2Fgo.mod"} {
+		res, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != 404 {
+			t.Fatalf("%s %d", path, res.StatusCode)
 		}
 	}
 }

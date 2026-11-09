@@ -2,6 +2,13 @@
 <body hx-headers='{"X-CSRF-Token":"{{.CSRF}}"}'>
 <header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
 <main>
+{{if or (eq .Step "eligible") (eq .Step "paid") (eq .Step "completed")}}
+<ol class="progress" aria-label="Бүртгэлийн алхам">
+  <li {{if eq .Step "eligible"}}aria-current="step"{{else}}class="done"{{end}}>Хураамж</li>
+  <li {{if eq .Step "paid"}}aria-current="step"{{else if eq .Step "completed"}}class="done"{{end}}>Мэдээлэл</li>
+  <li {{if eq .Step "completed"}}aria-current="step"{{end}}>Draft</li>
+</ol>
+{{end}}
 {{if and (eq .Step "ineligible") (or (not .RoleRequired) .Player.HasRole)}}
   <h1>Discord <em>гишүүнчлэл</em></h1>
   {{if .MonthsRequired}}
@@ -109,6 +116,7 @@
     <button class="btn">Бүртгэл дуусгах</button>
   </form>
 {{else if eq .Step "completed"}}
+  <img class="done-emblem" src="/media/emblem.webp" width="1120" height="1120" alt="">
   <h1>Бүртгэл <em>амжилттай</em></h1>
   <p>Таны бүртгэл дууссан. Draft <strong class="date">11-р сарын 16, 19:00</strong>-д Discord дээр шууд явагдана.</p>
   <h2>Draft-д хэрхэн нэгдэх вэ?</h2>

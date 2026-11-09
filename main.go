@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"time"
 
@@ -22,7 +23,7 @@ import (
 	"gorm.io/gorm"
 )
 
-//go:embed index.html hero.webp og.jpg logo.svg logo-full-white.svg templates static
+//go:embed index.html og.jpg logo.svg logo-full-white.svg templates static media
 var assets embed.FS
 
 func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
@@ -62,8 +63,8 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 	server.Routes(app)
 	go server.DraftRoleLoop()
 
-	app.Get("/hero.webp", serveAsset("hero.webp", "webp"))
 	app.Get("/og.jpg", serveAsset("og.jpg", "jpg"))
+	app.Get("/media/:name", serveMedia)
 	app.Get("/logo.svg", serveAsset("logo.svg", "svg"))
 	app.Get("/logo-full-white.svg", serveAsset("logo-full-white.svg", "svg"))
 
@@ -101,6 +102,16 @@ func serveAsset(name, kind string) fiber.Handler {
 		c.Type(kind)
 		return c.Send(file)
 	}
+}
+
+// serveMedia serves the landing page's images and trailer from the embedded media folder.
+// Byte ranges let Safari stream the mp4; :name is one path segment, so it cannot leave media/.
+func serveMedia(c fiber.Ctx) error {
+	name := "media/" + c.Params("name")
+	if _, err := fs.Stat(assets, name); err != nil {
+		return fiber.ErrNotFound
+	}
+	return c.SendFile(name, fiber.SendFile{FS: assets, ByteRange: true, MaxAge: 86400})
 }
 
 func backups(ctx context.Context, db *gorm.DB, alert func(string)) {
