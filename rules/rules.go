@@ -34,7 +34,7 @@ const (
 
 	// DraftChannel and DraftEventURL come from the organizers; empty hides them on the success screen.
 	DraftChannel  = ""
-	DraftEventURL = ""
+	DraftEventURL = "https://discord.com/events/1039783402737516584/1568254667807264789"
 )
 
 var (

@@ -45,7 +45,7 @@ func TestRegisterSteps(t *testing.T) {
 		{"no role", models.Player{Status: rules.StatusIneligible, JoinedAt: mustJoined()}, []string{"@Lunanne Angel"}},
 		{"eligible", models.Player{Status: rules.StatusEligible, PayCode: code()}, []string{"EAC2C34", "50,000 ₮", "5000123456", "LUNANNE", `hx-get="/register/status"`, "Хураамж төлөх", "500,000 ₮", "85588882", "Төлбөр шилжүүлсэн"}},
 		{"paid", models.Player{Status: rules.StatusPaid}, []string{"Зөвхөн өөрийн Steam хаягийн холбоосыг оруулна уу", "Өмнөд Солонгос", `id="region-field" hidden`}},
-		{"completed", models.Player{Status: rules.StatusCompleted}, []string{"11-р сарын 16, 19:00", "Draft-д хэрхэн нэгдэх"}},
+		{"completed", models.Player{Status: rules.StatusCompleted}, []string{"11-р сарын 16, 19:00", "Draft-д хэрхэн нэгдэх", `href="https://discord.com/events/1039783402737516584/1568254667807264789"`, "Discord Event харах"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
