@@ -33,7 +33,7 @@ const (
 	codeAlphabet = "ACDEFGHJKLMNPQRSTUVWXYZ123456789"
 
 	// DraftChannel and DraftEventURL come from the organizers; empty hides them on the success screen.
-	DraftChannel  = ""
+	DraftChannel  = "🎯 │ CS2 CUP 2026 Draft"
 	DraftEventURL = "https://discord.com/events/1039783402737516584/1568254667807264789"
 )
 
