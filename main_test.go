@@ -80,7 +80,7 @@ func TestMediaTypesAndRanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := newApp(configs.Config{BaseURL: "http://localhost"}, db)
-	for path, want := range map[string]string{"/media/emblem.webp": "image/webp", "/media/cs2.svg": "image/svg+xml", "/media/trailer.mp4": "video/mp4"} {
+	for path, want := range map[string]string{"/media/emblem.webp": "image/webp", "/media/cs2.svg": "image/svg+xml", "/media/trailer.mp4": "video/mp4", "/media/stripes-red.svg": "image/svg+xml", "/media/montserrat-digits-outline.woff": "font/woff"} {
 		res, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
 		if err != nil {
 			t.Fatal(err)
