@@ -1,0 +1,223 @@
+{{define "adminnav"}}<nav class="tabs" aria-label="Зохион байгуулагч">
+    <a href="/admin"{{if eq . "players"}} aria-current="page"{{end}}>Тоглогч, төлбөр</a>
+    <a href="/admin/draft"{{if eq . "draft"}} aria-current="page"{{end}}>Draft</a>
+    <a href="/admin/bracket"{{if eq . "bracket"}} aria-current="page"{{end}}>Bracket</a>
+  </nav>{{end}}
+
+{{/* Level badge: a gauge ring that fills with the level, coloured by band like the FACEIT levels players know. */}}
+{{define "lvl"}}{{if .}}<svg class="lvl-ring b{{band .}}" viewBox="0 0 36 36" role="img" aria-label="Түвшин {{deref .}}"><circle class="disc" cx="18" cy="18" r="17"></circle><circle class="track" cx="18" cy="18" r="12.5" pathLength="100" stroke-dasharray="80 100"></circle><circle class="arc" cx="18" cy="18" r="12.5" pathLength="100" stroke-dasharray="{{arc .}} 100"></circle><text x="18" y="18.5">{{deref .}}</text></svg>{{else}}<span class="lvl none">–</span>{{end}}{{end}}
+
+{{/* A player as boards show them: avatar (Discord's, else Steam's, else the initial) and Discord display name.
+     Pointing at them, or tapping on a phone, opens a card with the Discord username, the Steam name and
+     links to their Steam and FACEIT profiles. */}}
+{{define "ava"}}{{if .Avatar}}<img class="ava" src="{{.Avatar}}" alt="" width="64" height="64" loading="lazy" referrerpolicy="no-referrer">{{else}}<span class="ava none" aria-hidden="true">{{initial .Name}}</span>{{end}}{{end}}
+{{define "links"}}{{if or .SteamURL .Faceit}}<span class="who-links">{{with .SteamURL}}<a href="{{.}}" target="_blank" rel="noopener" title="Steam профайл" aria-label="Steam профайл">{{template "steamicon"}}</a>{{end}}{{with .Faceit}}<a href="{{.}}" target="_blank" rel="noopener" title="FACEIT профайл" aria-label="FACEIT профайл">{{template "faceiticon"}}</a>{{end}}</span>{{end}}{{end}}
+{{/* Steam's round logo (Simple Icons, CC0): the white piston mark shows through the navy disc. */}}
+{{define "steamicon"}}<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="11.6" fill="#fff"></circle><path fill="#1b2838" d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"></path></svg>{{end}}
+{{/* FACEIT's own app icon, as on faceit.com's favicon: the dark pheasant mark centred on an orange square. */}}
+{{define "faceiticon"}}<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect width="24" height="24" rx="2" fill="#ff5500"></rect><path fill="#121214" transform="translate(4.6 4.9) scale(0.6)" d="M22 4.143c0-.153-.189-.191-.265-.076-2.419 3.79-3.817 5.934-5.027 7.924H2.194c-.19 0-.265.23-.114.307 6.01 2.297 14.704 5.78 19.58 7.694.113.039.34-.076.34-.153z"></path></svg>{{end}}
+{{define "who"}}<span class="who-cell" tabindex="0">{{template "ava" .}}<span class="who-name">{{.Name}}</span><span class="who-card" role="tooltip">{{template "ava" .}}<span><b>{{.Name}}</b><span>Discord · @{{.Username}}</span>{{with .Steam}}<span>Steam · {{.}}</span>{{end}}{{template "links" .}}</span></span></span>{{end}}
+{{/* Two lines for tables, where a pop-up card would be clipped: name, then Discord username and Steam name. */}}
+{{define "wholine"}}<span class="who-line">{{template "ava" .}}<span><b>{{.Name}}</b><small>@{{.Username}}{{with .Steam}} · Steam: {{.}}{{end}}</small></span>{{template "links" .}}</span>{{end}}
+
+{{define "teamcard"}}<section class="team{{if .Turn}} turn{{end}}">
+  <header><span class="order">{{.Team.Order}}</span><h2>{{.Team.Label}}</h2></header>
+  <div class="power" title="Багийн нийт түвшин"><span style="--p: {{.Power}}%"></span><b>{{.Team.Total}}</b></div>
+  <ol>
+    {{range .Team.Members}}<li class="{{if eq .Round 0}}cap{{end}}{{if and $.Fresh (eq .Pick $.Fresh)}} fresh{{end}}">{{template "lvl" .Level}}{{template "who" .}}{{if eq .Round 0}}<abbr class="c" title="Ахлагч">C</abbr>{{else if .Pick}}<span class="no">#{{.Pick}}</span>{{end}}</li>{{end}}
+    {{range .Team.Upcoming}}<li class="slot{{if eq . $.PickNo}} next{{end}}"><span class="no">#{{.}}</span></li>{{end}}
+    {{range .Empty}}<li class="slot"></li>{{end}}
+  </ol>
+</section>{{end}}
+
+{{define "clock"}}<section class="clock{{if .Done}} done{{end}}">
+  {{if .Done}}
+  <p class="clock-now"><span>Draft дууслаа</span> <strong>Багууд бүрдлээ</strong></p>
+  {{else if .Spinning}}
+  <p class="clock-now"><span>Хүрд эргэж байна</span> <strong>{{.Wheel.Order}}-р ээлж</strong> <small>{{.Round}}-р тойрог · {{.PickNo}}-р сонголт</small></p>
+  {{else if .NeedSpin}}
+  <p class="clock-now"><span>Хүрд</span> <strong>{{add .Spun 1}}-р ээлжийг тодруулна</strong> <small>Зохион байгуулагч хүрдийг эргүүлнэ</small></p>
+  {{else}}{{with .TurnTeam}}
+  <p class="clock-now"><span>Сонгож байна</span> <strong>{{.Label}}</strong> <small>{{$.Round}}-р тойрог · {{$.PickNo}}-р сонголт</small></p>
+  {{end}}
+  {{if .Queue}}<ol class="clock-next">{{range $i, $q := .Queue}}<li><span>{{if eq $i 0}}Дараа нь{{else}}Түүний дараа{{end}}</span> {{$q}}</li>{{end}}</ol>{{end}}
+  {{end}}
+  <p class="clock-count" aria-label="{{.Picks}} / {{.Total}} сонголт"><b>{{.Picks}}</b> / {{.Total}}</p>
+</section>{{end}}
+
+{{define "rail"}}<ol class="rail" aria-label="Сонголтын дараалал">{{range .Rail}}<li class="{{.State}}{{if .RoundStart}} round-start{{end}}" title="#{{.No}} · {{.Team}}">{{if .Order}}{{.Order}}{{else}}?{{end}}</li>{{end}}</ol>{{end}}
+
+{{/* The captains' wheel. Every viewer gets the same slices and the same stopping turn, so it lands on the
+     same captain everywhere; the result line and the winning slice light up only once it has stopped. */}}
+{{define "wheel"}}{{with .Wheel}}<section id="wheel" class="wheel-wrap{{if .Animate}} spinning{{end}}"{{with .SpinID}} data-spin="{{.}}"{{end}} aria-label="Ахлагчдын хүрд">
+  <div class="wheel">
+    <svg viewBox="0 0 400 400" role="img" aria-label="{{len .Segs}} ахлагчтай хүрд">
+      <g class="wheel-rot{{if .Animate}} turn{{end}}" style="--end: {{.End}}deg">
+        {{range .Segs}}<g class="seg{{if .Alternate}} alt{{end}}{{if .Win}} win{{end}}">{{if .Whole}}<circle cx="200" cy="200" r="190"></circle>{{else}}<path d="{{.Path}}"></path>{{end}}<text x="{{.TX}}" y="{{.TY}}" transform="rotate({{.Rot}} {{.TX}} {{.TY}})" font-size="{{.FontSize}}">{{.Label}}</text></g>{{end}}
+      </g>
+      <circle class="hub" cx="200" cy="200" r="24"></circle>
+      <path class="pointer" d="M184 0 L216 0 L200 34 Z"></path>
+    </svg>
+  </div>
+  <div class="wheel-side">
+    {{if .SpinID}}<p class="wheel-result"><span>{{.Order}}-р ээлж</span> <strong>{{.Winner}}</strong></p>
+    {{else}}<p class="wheel-result waiting"><span>Хүрд дээр</span> <strong>{{len .Segs}} ахлагч</strong></p>{{end}}
+    {{with $.Placed}}<ol class="placed" aria-label="Тодорсон дараалал">{{range .}}<li><b>{{.Order}}</b> {{.Label}}</li>{{end}}</ol>{{end}}
+  </div>
+</section>{{end}}{{end}}
+
+{{define "board"}}{{template "clock" .}}
+  {{template "rail" .}}
+  {{template "wheel" .}}
+  <div class="cols" style="--n: {{len .Teams}}">{{range $i, $t := .Teams}}{{template "teamcard" (teamCard $ $i)}}{{end}}</div>{{end}}
+
+{{define "admindraft"}}{{template "top" "Draft"}}
+<body>
+<header class="bar">{{template "brand"}}<div class="bar-actions">{{template "soundtoggle"}}{{template "logout" .CSRF}}</div></header>
+<main class="wide" id="admin-main">
+  <h1>Live <em>draft</em></h1>
+  {{template "adminnav" "draft"}}
+  {{$csrf := .CSRF}}{{$d := .Draft}}
+
+  {{if not $d.Started}}
+  <h2>Ахлагчид</h2>
+  <p>Ахлагч болох тоглогчдыг сонгоно. Дарааллыг сайт дээрх хүрд тогтооно: хүрд нэг ахлагч дээр зогсоход тэр ахлагч шууд эхний тоглогчоо сонгоно, дараа нь дахин эргүүлнэ. Дараалал тойрог бүрт эргэнэ (A-B-C, C-B-A). Хүрдийг эргүүлэх хүртэл ахлагчдыг өөрчилж болно.</p>
+  <p class="dim">{{len .Candidates}} тоглогч draft-д бэлэн. Ахлагчийн тоо = баг. <a href="/admin/draft?n={{add (len .Captains) 1}}">Мөр нэмэх</a>{{if gt (len .Captains) 2}} · <a href="/admin/draft?n={{add (len .Captains) -1}}">Мөр хасах</a>{{end}}</p>
+  <form method="post" action="/admin/draft/captains" class="captains">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    {{$cands := .Candidates}}
+    {{range $i, $id := .Captains}}
+    <label class="row"><span class="order">{{add $i 1}}</span>
+      <select name="captain">
+        <option value="">—</option>
+        {{range $cands}}<option value="{{.PlayerID}}"{{if eq .PlayerID $id}} selected{{end}}>{{.Name}} · {{with .Level}}{{deref .}}{{end}}</option>{{end}}
+      </select>
+    </label>
+    {{end}}
+    <button class="btn">{{if $d.Teams}}Ахлагчдыг шинэчлэх{{else}}Багуудыг үүсгэх{{end}}</button>
+  </form>
+  {{end}}
+
+  {{if $d.Teams}}
+  <h2>Багууд <span class="dim">хүчний зөрүү {{$d.Spread}}</span></h2>
+  <div id="draft-board">
+  {{if $d.NeedSpin}}
+  <form method="post" action="/admin/draft/spin" class="spin-form" hx-post="/admin/draft/spin" hx-target="#admin-main" hx-select="#admin-main" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="spun" value="{{$d.Spun}}">
+    <button class="btn">Хүрд эргүүлэх · {{add $d.Spun 1}}-р ээлж</button>
+    <span class="dim">Хүрд бүх үзэгчийн дэлгэц дээр зэрэг эргэнэ.</span>
+  </form>
+  {{end}}
+  <div class="board admin-board">
+    {{template "board" $d}}
+  </div>
+  </div>
+  {{if $d.Picks}}
+  <form method="post" action="/admin/draft/undo" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="pick" value="{{$d.Picks}}">
+    <input type="hidden" name="lvl" value="{{.Level}}"><input type="hidden" name="loc" value="{{.Location}}">
+    <button class="btn small">{{$d.Picks}}-р сонголтыг буцаах</button>
+  </form>
+  {{end}}
+  <details>
+    <summary>Багийн нэр солих</summary>
+    <p class="dim">Ахлагч нэрээ өөрөө «Миний бүртгэл» хуудаснаас өгнө. Энд зохион байгуулагч хэзээ ч сольж болно.</p>
+    {{range $d.Teams}}
+    <form class="row" method="post" action="/admin/teams/{{.ID}}/name">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <span class="order">{{.Order}}</span>
+      <input type="text" name="name" value="{{.Name}}" placeholder="{{.Label}}" minlength="2" maxlength="24" required aria-label="{{.Captain}}-ийн багийн нэр">
+      <button class="btn small">Хадгалах</button>
+    </form>
+    {{end}}
+  </details>
+
+  {{if not $d.Done}}
+  <section id="pool" class="pick-pool">
+    <h2>Сонгогдоогүй <em>тоглогчид</em> <span class="dim">{{len $d.Pool}}</span></h2>
+    {{with $d.TurnTeam}}<p class="pick-for">Сонголт {{$d.PickNo}} → <strong>{{.Label}}</strong> <span>Ахлагч өөрөө /draft хуудаснаас сонгоно. Шаардлагатай бол энд сонгож өгнө.</span></p>{{else}}<p class="pick-for wait">Эхлээд хүрдийг эргүүлнэ</p>{{end}}
+    <form method="get" action="/admin/draft#pool" class="row filters">
+      <input type="search" id="pool-search" placeholder="Нэрээр хайх" aria-label="Нэрээр хайх" autocomplete="off">
+      <select name="lvl" aria-label="Түвшин"><option value="">Бүх түвшин</option>{{range .Levels}}<option{{if eq (print .) $.Level}} selected{{end}}>{{.}}</option>{{end}}</select>
+      <select name="loc" aria-label="Байршил"><option value="">Бүх байршил</option>{{range .Locations}}<option{{if eq . $.Location}} selected{{end}}>{{.}}</option>{{end}}</select>
+      <button class="btn small">Шүүх</button>
+    </form>
+    <div class="scroll"><table class="pool">
+      <tr><th>Түвшин</th><th>Тоглогч</th><th>Байршил</th><th></th></tr>
+      {{range .Pool}}
+      <tr data-name="{{.Name}}">
+        <td>{{template "lvl" .Level}}</td>
+        <td class="name">{{template "wholine" .}}</td>
+        <td>{{.Location}}</td>
+        <td>{{if $d.TurnTeam}}<form method="post" action="/admin/draft/pick">
+          <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="pick" value="{{$d.PickNo}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
+          <input type="hidden" name="lvl" value="{{$.Level}}"><input type="hidden" name="loc" value="{{$.Location}}">
+          <button class="btn small" aria-label="{{.Name}}-г сонгох">Сонгох</button>
+        </form>{{end}}</td>
+      </tr>
+      {{else}}
+      <tr><td colspan="4" class="dim">Шүүлтүүрт таарах тоглогч алга.</td></tr>
+      {{end}}
+    </table></div>
+  </section>
+  <script>
+    // Typing filters the pool rows in place; nothing is sent.
+    document.getElementById('pool-search').addEventListener('input', e => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('#pool tr[data-name]').forEach(r => { r.hidden = q !== '' && !r.dataset.name.toLowerCase().includes(q); });
+    });
+  </script>
+  {{end}}
+  {{end}}
+  <p class="dim">Нийтийн самбар: <a href="/draft">/draft</a> · OBS (1920×1080): <a href="/draft?obs=1">/draft?obs=1</a></p>
+  {{/* Once the wheel stops, reload to show the result and the pick buttons. */}}{{if $d.Spinning}}<script>setTimeout(() => htmx.ajax('GET', '/admin/draft', { target: '#admin-main', select: '#admin-main', swap: 'outerHTML' }), 7000);</script>{{end}}
+</main>
+<script src="/static/htmx.min.js"></script>
+{{template "sfx"}}
+</body>
+</html>
+{{end}}
+
+{{define "draft"}}{{template "top" "Draft"}}
+<body{{if .OBS}} class="obs"{{end}}>
+{{if not .OBS}}<header class="bar">{{template "brand"}}<nav>{{template "soundtoggle"}}<a href="/players">Тоглогчид</a><a href="/bracket">Bracket</a></nav></header>{{end}}
+<main class="wide">
+  {{if not .OBS}}<h1>Live <em>draft</em></h1>{{end}}
+  {{template "draftboard" .}}
+</main>
+<script src="/static/htmx.min.js"></script>
+{{template "sfx"}}
+</body>
+</html>
+{{end}}
+
+{{define "draftboard"}}{{$d := .Draft}}<div id="board" class="board" hx-get="/draft/board?v={{.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every 3s" hx-swap="outerHTML">
+  {{if .OBS}}<header class="obs-band"><img src="/logo-full-white.svg" width="192" height="32" alt="LUNANNE"><span>CS2 Cup 2026 · Live draft</span></header>{{end}}
+  {{if not $d.Teams}}
+  <section class="clock idle">
+    <p class="clock-now"><span>Draft эхлэх</span> <strong>11.16 · 19:00</strong> <small>LUNANNE Discord · draft өрөө</small></p>
+  </section>
+  {{if $d.Pool}}
+  <h2>Оролцох <em>тоглогчид</em> <span class="dim">{{len $d.Pool}}</span></h2>
+  <ul class="chips">{{range $d.Pool}}<li>{{template "lvl" .Level}} {{template "who" .}}</li>{{end}}</ul>
+  {{end}}
+  {{else}}
+  {{if .MyTurn}}
+  <section class="my-turn" aria-labelledby="my-turn">
+    <h2 id="my-turn">Таны <em>ээлж</em></h2>
+    <p>{{$d.PickNo}}-р сонголт. Багтаа авах тоглогчоо дарж сонгоно уу. Сонгосны дараа буцаах бол зохион байгуулагчид хэлнэ.</p>
+    <ul class="pick-grid">{{range $d.Pool}}<li><form method="post" action="/draft/pick" data-top onsubmit="return confirm('{{.Name}}-г сонгох уу?')">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="pick" value="{{$d.PickNo}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
+      <button>{{template "lvl" .Level}}{{template "ava" .}}<span class="who"><b>{{.Name}}</b><small>{{with .Steam}}Steam: {{.}} · {{end}}{{.Location}}</small></span></button>
+    </form></li>{{end}}</ul>
+  </section>
+  {{end}}
+  {{template "board" $d}}
+  {{if $d.Recent}}<ol class="ticker" aria-label="Сүүлийн сонголтууд">{{range $d.Recent}}<li{{if eq .PickNo $d.FreshPick}} class="fresh"{{end}}><b>#{{.PickNo}}</b> {{.Team}} → <strong>{{.Player}}</strong> {{template "lvl" .Level}}</li>{{end}}</ol>{{end}}
+  {{if and $d.Pool (not .MyTurn)}}
+  <h2>{{if $d.Done}}Багт <em>ороогүй</em>{{else}}Сонгогдоогүй <em>тоглогчид</em>{{end}} <span class="dim">{{len $d.Pool}}</span></h2>
+  <ul class="chips">{{range $d.Pool}}<li>{{template "lvl" .Level}} {{template "who" .}}</li>{{end}}</ul>
+  {{end}}
+  {{if and .OBS $d.FreshPick}}{{with index $d.Recent 0}}<div class="reveal" aria-hidden="true"><span>#{{.PickNo}} · {{.Team}}</span><strong>{{.Player}}</strong>{{template "lvl" .Level}}</div>{{end}}{{end}}
+  {{end}}
+</div>{{end}}

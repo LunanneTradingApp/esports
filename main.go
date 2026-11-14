@@ -58,6 +58,8 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 		BankNumber:   cfg.BankNumber,
 		WorkerSecret: cfg.WorkerSecret,
 		SteamKey:     cfg.SteamKey,
+		DraftChannel: cfg.DraftChannelID,
+		FaceitKey:    cfg.FaceitKey,
 		Templates:    assets,
 	}
 
@@ -66,6 +68,7 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 	server.AssignMissingPayCodes()
 	go server.DraftRoleLoop()
 	go server.RefreshSteam()
+	go server.ProfileLoop()
 
 	app.Get("/og.jpg", serveAsset("og.jpg", "jpg"))
 	app.Get("/media/:name", serveMedia)

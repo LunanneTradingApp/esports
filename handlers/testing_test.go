@@ -25,6 +25,8 @@ type fakeDiscord struct {
 	fail     bool
 	added    []string
 	addFail  bool
+	posts    []string
+	profiles map[string][2]string // Discord ID → name, avatar
 }
 
 func (f *fakeDiscord) AuthURL(state string) string { return "https://discord.test/?state=" + state }
@@ -45,6 +47,18 @@ func (f *fakeDiscord) AddRole(userID, roleID string) error {
 		return errors.New("discord down")
 	}
 	f.added = append(f.added, userID+":"+roleID)
+	return nil
+}
+
+func (f *fakeDiscord) Profile(userID string) (string, string, error) {
+	if p, ok := f.profiles[userID]; ok {
+		return p[0], p[1], nil
+	}
+	return "", "", errNotMember
+}
+
+func (f *fakeDiscord) PostMessage(channelID, content string) error {
+	f.posts = append(f.posts, channelID+":"+content)
 	return nil
 }
 
@@ -69,6 +83,7 @@ func newTestServer(t *testing.T) *testServer {
 		BaseURL:  "http://localhost",
 		Admins:   map[string]bool{"900": true},
 		BankName: "LUNANNE", BankNumber: "5000123456", Templates: os.DirFS(".."),
+		Random: func(int) int { return 0 }, // the wheel lands on the first captain left, in the order they were entered
 	}
 	app := fiber.New()
 	s.Routes(app)

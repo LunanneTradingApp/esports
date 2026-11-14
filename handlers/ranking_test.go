@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -26,7 +27,7 @@ func TestAdminRankSaves(t *testing.T) {
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("status %d: %s", res.StatusCode, body(t, res))
 	}
-	if loc := res.Header.Get("Location"); !strings.Contains(loc, "q=ba") || !strings.Contains(loc, "rank=unrated") || !strings.HasSuffix(loc, fmt.Sprintf("#p%d", p.ID)) {
+	if loc := res.Header.Get("Location"); !strings.Contains(loc, "q=ba") || !strings.Contains(loc, "rank=unrated") || strings.Contains(loc, "#") {
 		t.Fatalf("location %q", loc)
 	}
 
@@ -167,10 +168,11 @@ func TestPlayersPool(t *testing.T) {
 	if top < 0 || top > low || low > shady {
 		t.Fatal("checked levels first, high to low")
 	}
-	if strings.Contains(page, `<span class="lvl">10</span>`) || !strings.Contains(page, `<span class="lvl">9</span>`) {
+	if strings.Contains(page, `aria-label="Түвшин 10"`) || !strings.Contains(page, `aria-label="Түвшин 9"`) {
 		t.Fatal("a suspect player's level must stay hidden")
 	}
-	for _, private := range []string{"steamcommunity", "Сэжигтэй", "suspect"} {
+	// Steam profiles are linked on purpose (the owner asked for it); review results stay private.
+	for _, private := range []string{"Сэжигтэй", "suspect"} {
 		if strings.Contains(page, private) {
 			t.Errorf("leaks %q", private)
 		}
@@ -180,7 +182,7 @@ func TestPlayersPool(t *testing.T) {
 	}
 
 	cookie, _ := ts.login(t, me)
-	if page := body(t, ts.get(t, "/players", cookie)); !strings.Contains(page, `me<span class="tag me">Та</span>`) || !strings.Contains(page, "Миний бүртгэл") {
+	if page := body(t, ts.get(t, "/players", cookie)); !strings.Contains(page, `<b>me</b><small>@me</small></span></span><span class="tag me">Та</span>`) || !strings.Contains(page, "Миний бүртгэл") {
 		t.Error("logged-in player should find themself")
 	}
 }
@@ -191,13 +193,13 @@ func TestRegisterShowsLevel(t *testing.T) {
 	cookie, _ := ts.login(t, p)
 
 	page := body(t, ts.get(t, "/register", cookie))
-	if strings.Contains(page, `<span class="lvl">6</span>`) || !strings.Contains(page, "draft-аас өмнө тогтооно") {
+	if strings.Contains(page, `aria-label="Түвшин 6"`) || !strings.Contains(page, "draft-аас өмнө тогтооно") {
 		t.Fatal("unchecked level shown")
 	}
 
 	ts.DB.Model(p).Updates(map[string]any{"review": rules.ReviewOK, "captain": true})
 	page = body(t, ts.get(t, "/register", cookie))
-	if !strings.Contains(page, `<span class="lvl">6</span>`) || !strings.Contains(page, "Та багийн ахлагч") || !strings.Contains(page, `href="/players"`) {
+	if !strings.Contains(page, `aria-label="Түвшин 6"`) || !strings.Contains(page, "Та багийн ахлагч") || !strings.Contains(page, `href="/players"`) {
 		t.Fatal("checked level, captain and pool link")
 	}
 }
@@ -242,5 +244,93 @@ func TestAdminLinksStatsSites(t *testing.T) {
 	}
 	if strings.Contains(page, "csstats.gg/player/vanity") || !strings.Contains(page, `href="https://steamcommunity.com/id/vanity"`) {
 		t.Fatal("a vanity URL only links Steam")
+	}
+}
+
+func TestProfilesShowOnBoards(t *testing.T) {
+	ts := newTestServer(t)
+	p := ts.addPlayer(t, models.Player{DiscordID: "1", DiscordUsername: "bat_01", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(7), SteamName: "BaT", SteamAvatar: "https://avatars.steamstatic.com/a_medium.jpg"})
+	other := ts.addPlayer(t, models.Player{DiscordID: "2", DiscordUsername: "dorj", Status: rules.StatusPaid})
+	ts.addPlayer(t, models.Player{DiscordID: "3", DiscordUsername: "unpaid", Status: rules.StatusEligible})
+	ts.discord.profiles = map[string][2]string{"1": {"Бат-Эрдэнэ", "https://cdn.discordapp.com/avatars/1/x.png?size=64"}, "2": {"Dorj", ""}, "3": {"Should not", ""}}
+	profilePause = 0
+	ts.RefreshProfiles()
+
+	var got models.Player
+	ts.DB.First(&got, p.ID)
+	if got.DiscordName != "Бат-Эрдэнэ" || got.DiscordAvatar == "" || got.DiscordCheckedAt == nil {
+		t.Fatalf("profile %+v", got)
+	}
+	var unpaid models.Player
+	ts.DB.Where("discord_id = ?", "3").First(&unpaid)
+	if unpaid.DiscordName != "" {
+		t.Fatal("refreshed an unpaid player")
+	}
+	var paid models.Player
+	ts.DB.First(&paid, other.ID)
+	if paid.DiscordName != "Dorj" {
+		t.Fatalf("paid player %+v", paid)
+	}
+
+	page := body(t, ts.get(t, "/players"))
+	// The Discord name leads, the Discord username and Steam name follow, and the Discord avatar wins over Steam's.
+	if !strings.Contains(page, "<b>Бат-Эрдэнэ</b>") || !strings.Contains(page, "@bat_01 · Steam: BaT") || !strings.Contains(page, "avatars/1/x.png") || strings.Contains(page, "a_medium.jpg") {
+		t.Fatal("players page")
+	}
+	// Dorj has no Discord avatar of his own, so nothing shows for him but his initial.
+	if memberName(nil, "u") != "u" || memberName(strPtr(" G "), "u") != "G" || shownAvatar("", "steam.jpg") != "steam.jpg" || shownAvatar("d.png", "steam.jpg") != "d.png" {
+		t.Fatal("name and avatar order")
+	}
+	if initial("_bat") != "B" || initial("") != "?" {
+		t.Fatal("initial")
+	}
+}
+
+func strPtr(s string) *string { return &s }
+
+func TestFaceitLookupAndLinks(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer key" || r.URL.Query().Get("game") != "cs2" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Query().Get("game_player_id") {
+		case "76561198000000001":
+			fmt.Fprint(w, `{"nickname":"S1CK"}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer api.Close()
+	faceitAPI, profilePause = api.URL, 0
+
+	ts := newTestServer(t)
+	ts.FaceitKey = "key"
+	found := ts.addPlayer(t, models.Player{DiscordID: "1", DiscordUsername: "a", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(9), SteamID: "76561198000000001", SteamURL: steamAt("https://steamcommunity.com/profiles/76561198000000001")})
+	none := ts.addPlayer(t, models.Player{DiscordID: "2", DiscordUsername: "b", Status: rules.StatusCompleted, SteamID: "76561198000000002"})
+	ts.RefreshProfiles()
+
+	var got, missing models.Player
+	ts.DB.First(&got, found.ID)
+	ts.DB.First(&missing, none.ID)
+	if got.FaceitNick != "S1CK" || missing.FaceitNick != "" || missing.FaceitCheckedAt == nil {
+		t.Fatalf("lookups %q %q %v", got.FaceitNick, missing.FaceitNick, missing.FaceitCheckedAt)
+	}
+	page := body(t, ts.get(t, "/players"))
+	if !strings.Contains(page, "https://www.faceit.com/en/players/S1CK") || !strings.Contains(page, "steamcommunity.com/profiles/76561198000000001") {
+		t.Fatal("profile links missing")
+	}
+
+	// An organizer can set the nickname by hand; a bad one is refused, and a rank form without the field keeps it.
+	cookie, csrf := ts.organizer(t)
+	if res := ts.post(t, fmt.Sprintf("/admin/players/%d/rank", none.ID), url.Values{"csrf": {csrf}, "faceit": {"bad/nick"}}, cookie); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("bad nickname: %d", res.StatusCode)
+	}
+	ts.post(t, fmt.Sprintf("/admin/players/%d/rank", none.ID), url.Values{"csrf": {csrf}, "faceit": {" b_faceit "}}, cookie)
+	ts.post(t, fmt.Sprintf("/admin/players/%d/rank", none.ID), url.Values{"csrf": {csrf}, "level": {"4"}}, cookie)
+	missing = models.Player{}
+	ts.DB.First(&missing, none.ID)
+	if missing.FaceitNick != "b_faceit" {
+		t.Fatalf("hand-set nickname %q", missing.FaceitNick)
 	}
 }

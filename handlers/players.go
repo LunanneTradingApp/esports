@@ -9,7 +9,12 @@ import (
 
 // poolRow is what the public pool shows of a player: no Discord ID, Steam or payment data.
 type poolRow struct {
-	Name     string
+	Name     string // server name, else Discord username
+	Username string // Discord username
+	Steam    string // Steam name
+	Avatar   string
+	SteamURL string
+	Faceit   string
 	Level    *int
 	Captain  bool
 	Location string
@@ -37,7 +42,12 @@ func (s *Server) players(c fiber.Ctx) error {
 	page := poolPage{LoggedIn: me != nil, Closed: !s.Now().Before(rules.Close)}
 	for _, p := range players {
 		row := poolRow{
-			Name:     p.DiscordUsername,
+			Name:     shownName(p.DiscordName, p.DiscordUsername),
+			Username: p.DiscordUsername,
+			Steam:    p.SteamName,
+			Avatar:   shownAvatar(p.DiscordAvatar, p.SteamAvatar),
+			SteamURL: savedSteam(&p),
+			Faceit:   faceitURL(p.FaceitNick),
 			Captain:  p.Captain,
 			Location: rules.RegionLabel(p.Abroad, p.Region, p.Country),
 			Me:       me != nil && me.ID == p.ID,

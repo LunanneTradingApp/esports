@@ -10,6 +10,31 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,600;0,800;1,800;1,900&display=swap" rel="stylesheet">
+<script>
+  // Forms post and the server redirects back, which would land at the top of the page. Remember where the
+  // submitting form sat and put the same block back at the same height when that page loads again.
+  (() => {
+    const key = 'lunanne-scroll';
+    window.keepScroll = el => {
+      try {
+        sessionStorage.setItem(key, JSON.stringify({ p: location.pathname, id: el ? el.id : '', top: el ? el.getBoundingClientRect().top : 0, y: scrollY, t: Date.now() }));
+      } catch (e) { /* storage blocked: the page just opens at the top */ }
+    };
+    document.addEventListener('submit', e => {
+      const f = e.target;
+      if (f.method !== 'post' || f.hasAttribute('data-top')) return;
+      keepScroll(f.closest('[id]'));
+    });
+    addEventListener('DOMContentLoaded', () => {
+      let s;
+      try { s = JSON.parse(sessionStorage.getItem(key)); sessionStorage.removeItem(key); } catch (e) { return; }
+      if (!s || s.p !== location.pathname || Date.now() - s.t > 15000) return;
+      const el = s.id && document.getElementById(s.id);
+      window.scrollTo({ top: el ? el.getBoundingClientRect().top + scrollY - s.top : s.y, behavior: 'instant' });
+      if (el && el.tagName === 'TR') el.classList.add('saved');
+    });
+  })();
+</script>
 <style>
   :root {
     --ink: #121214; --panel: #1b1b1f; --line: #2e2e35; --field: #1b1b1f; --text: #f4f4f5; --muted: #9a9aa2;
@@ -120,7 +145,7 @@
   .rank select, .rank input[type=text] { min-height: 40px; padding: 8px 10px; }
   .rank input[type=text], .rank .btn, .rank .dim { grid-column: 1 / -1; }
   .rank .choice { margin: 0; grid-column: 1 / -1; }
-  tr:target td { background: rgba(233,2,50,.1); }
+  tr:target td, tr.saved td { background: rgba(233,2,50,.1); }
   .links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .links a { color: var(--text); font-weight: 700; text-underline-offset: 3px; }
   .links a:hover { color: var(--red-text); }
@@ -139,10 +164,263 @@
   .bar nav { display: flex; align-items: center; gap: 20px; }
   .bar nav a { color: #fff; font-weight: 800; text-decoration: none; text-underline-offset: 4px; }
   .bar nav a:hover { text-decoration: underline; }
+
+  /* draft board. Red means "now" and nothing else: the team on the clock, the slot it fills, the newest pick. */
+  .board { display: grid; gap: 14px; margin-top: 8px; }
+  .clock { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 36px; padding: 18px 28px 18px 24px; background: var(--bg-red); color: #fff; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
+  .clock.done, .clock.idle { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); clip-path: none; }
+  .clock p { margin: 0; max-width: none; color: inherit; line-height: 1.2; }
+  .clock-now { flex: 1 1 320px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+  .clock-now span { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; }
+  .clock-now strong { font-size: clamp(1.5rem, 3.6vw, 2.4rem); font-weight: 900; font-style: italic; text-transform: uppercase; line-height: 1; letter-spacing: -.01em; }
+  .clock-now small { font-size: .85rem; font-weight: 600; }
+  .clock-next { list-style: none; display: flex; gap: 28px; }
+  .clock-next li { font-weight: 900; font-style: italic; text-transform: uppercase; line-height: 1.15; }
+  .clock-next li span { display: block; font-size: .7rem; font-weight: 700; font-style: normal; letter-spacing: .12em; }
+  .clock-count { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .clock-count b { font-size: 2rem; font-weight: 900; font-style: italic; }
+  .rail { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; }
+  .rail li { min-width: 30px; height: 26px; display: grid; place-items: center; font-size: .75rem; font-weight: 800; color: #8a8a93; box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
+  .rail li.done { background: #26262c; color: var(--text); box-shadow: none; }
+  .rail li.now { background: var(--red); color: #fff; box-shadow: none; }
+  .rail li.round-start { margin-left: 12px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  body.obs .cols { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+  @media (max-width: 900px) { .cols { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); } .cols .turn { order: -1; } }
+  .team { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; min-width: 0; }
+  .team header { display: flex; align-items: baseline; gap: 10px; padding: 14px 16px 12px; }
+  .team.turn header { background: var(--red); }
+  .team h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; line-height: 1.15; overflow-wrap: normal; hyphens: none; }
+  .team .order, .captains .order { font-weight: 900; font-style: italic; color: #8a8a93; min-width: 1.2em; }
+  .team.turn .order { color: #fff; }
+  .power { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
+  .power span { position: relative; flex: 1; height: 4px; background: #2a2a30; }
+  .power span::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p); background: #c9c9cf; transition: width .6s var(--ease-out); }
+  .power b { font-size: .9rem; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+  .team ol { list-style: none; display: grid; gap: 4px; padding: 0 8px 10px; }
+  .team li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; font-weight: 600; }
+  .team li .who { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .team li .no { font-size: .75rem; font-weight: 700; color: #8a8a93; font-variant-numeric: tabular-nums; }
+  .team li .c { display: grid; place-items: center; width: 20px; height: 20px; font-size: .68rem; font-weight: 900; text-decoration: none; box-shadow: inset 0 0 0 1.5px #fff; cursor: help; }
+  .team li.slot { justify-content: flex-end; background: repeating-linear-gradient(-55deg, rgba(255,255,255,.04) 0 6px, transparent 6px 12px); box-shadow: inset 0 0 0 1px #29292f; }
+  .team li.slot.next { box-shadow: inset 0 0 0 1.5px var(--red); }
+  .team li.slot.next .no { color: var(--red-text); }
+  .team li.fresh { animation: pick-in 1.4s var(--ease-out) both; }
+  @keyframes pick-in {
+    0% { clip-path: inset(0 100% 0 0); background: var(--red); }
+    35% { clip-path: inset(0 0 0 0); background: var(--red); }
+    100% { clip-path: inset(0 0 0 0); background: transparent; }
+  }
+  /* level badge: dark disc, a gauge with its gap at the bottom, filled by level and coloured by band */
+  .lvl-ring { --c: #eeeeef; width: 32px; height: 32px; flex: none; display: inline-block; vertical-align: middle; }
+  .lvl-ring.b2 { --c: #2bd94a; }
+  .lvl-ring.b3 { --c: #ffc800; }
+  .lvl-ring.b4 { --c: #ff6b1a; }
+  .lvl-ring.b5 { --c: #ff2a2a; }
+  .lvl-ring .disc { fill: #0c0c0e; stroke: #2a2a30; stroke-width: 1; }
+  .lvl-ring .track, .lvl-ring .arc { fill: none; stroke-width: 3.6; transform: rotate(126deg); transform-origin: 18px 18px; }
+  .lvl-ring .track { stroke: #2c2c33; }
+  .lvl-ring .arc { stroke: var(--c); stroke-linecap: round; }
+  .lvl-ring text { fill: var(--c); font: 900 15px Montserrat, system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+  body.obs .lvl-ring, .pool .lvl-ring, .wheel-side .lvl-ring { width: 36px; height: 36px; }
+  .ticker { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 12px 16px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); font-size: .9rem; }
+  .ticker li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .ticker li b { font-variant-numeric: tabular-nums; }
+  .ticker li strong { color: var(--text); }
+  .ticker li.fresh strong { color: var(--red-text); }
+  .chips { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+  .chips li { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .board h2 { margin: 18px 0 0; font-size: 1rem; }
+  .teams.one { display: grid; grid-template-columns: minmax(0, 360px); margin: 16px 0 8px; }
+  /* stays in view while the organizer scrolls the pool, so every pick shows whose turn it is */
+  .pick-for { position: sticky; top: 0; z-index: 2; max-width: none; margin: 0 0 10px; padding: 12px 18px; background: var(--red); color: #fff; font-weight: 700; }
+  .pick-for strong { font-weight: 900; font-style: italic; text-transform: uppercase; }
+  .pick-for span { display: block; font-size: .8rem; font-weight: 600; }
+  .pick-for.wait { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .spin-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 8px; }
+  .spin-form .btn { margin: 0; }
+
+  /* the captains' wheel: ink slices, white names, the red pointer marks where it stops */
+  .wheel-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 40px; padding: 20px 24px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+  .wheel { flex: 0 1 380px; min-width: 240px; }
+  .wheel svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .wheel-rot { transform-box: view-box; transform-origin: 200px 200px; transform: rotate(var(--end)); }
+  .wheel-rot.turn { animation: wheel-turn 6.5s cubic-bezier(.12, .62, .08, 1) both; }
+  @keyframes wheel-turn { from { transform: rotate(0deg); } to { transform: rotate(var(--end)); } }
+  .seg path, .seg circle { fill: #232329; stroke: var(--ink); stroke-width: 2; }
+  .seg.alt path, .seg.alt circle { fill: #2f2f37; }
+  .seg text { fill: #f4f4f5; font-family: Montserrat, system-ui, sans-serif; font-weight: 800; text-anchor: middle; dominant-baseline: middle; }
+  .seg.win path, .seg.win circle { fill: var(--red); }
+  .spinning .seg.win path, .spinning .seg.win circle { animation: win-light .5s 6.4s both; fill: #232329; }
+  .spinning .seg.alt.win path, .spinning .seg.alt.win circle { fill: #2f2f37; }
+  @keyframes win-light { to { fill: var(--red); } }
+  .wheel .hub { fill: var(--ink); stroke: #3a3a42; stroke-width: 2; }
+  .wheel .pointer { fill: var(--red); stroke: var(--ink); stroke-width: 3; }
+  .wheel-side { flex: 1 1 260px; display: grid; gap: 16px; }
+  .wheel-result { margin: 0; max-width: none; color: var(--text); display: grid; gap: 4px; }
+  .wheel-result span { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+  .wheel-result strong { font-size: clamp(1.5rem, 3.4vw, 2.2rem); font-weight: 900; font-style: italic; text-transform: uppercase; line-height: 1.05; }
+  .spinning .wheel-result:not(.waiting) { animation: appear .4s 6.4s both; }
+  @keyframes appear { from { opacity: 0; transform: translateY(6px); } }
+  .placed { list-style: none; display: grid; gap: 4px; }
+  .placed li { display: flex; align-items: baseline; gap: 10px; font-weight: 700; }
+  .placed b { min-width: 1.4em; font-weight: 900; font-style: italic; color: #8a8a93; }
+  body.obs .wheel-wrap { position: fixed; inset: 0; z-index: 5; justify-content: center; padding: 60px; background: rgba(18,18,20,.94); box-shadow: none; }
+  body.obs .wheel { flex-basis: 560px; }
+
+  /* the captain whose turn it is picks here */
+  .my-turn { padding: 20px 24px; background: var(--panel); box-shadow: inset 0 0 0 2px var(--red); }
+  .my-turn h2 { margin: 0 0 6px; font-size: 1.4rem; }
+  .my-turn p { color: var(--text); }
+  .pick-grid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 12px; }
+  .pick-grid form { margin: 0; }
+  .pick-grid button { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--ink); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px #3a3a42; font: inherit; font-weight: 700; text-align: left; cursor: pointer; transition: box-shadow .15s, background .15s; }
+  .pick-grid button:hover, .pick-grid button:focus-visible { box-shadow: inset 0 0 0 2px var(--red); background: #1f1f24; }
+  .pick-grid .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pick-grid small { color: var(--muted); font-weight: 600; font-size: .75rem; }
+  .captains .row { max-width: 420px; }
+  .captains select { flex: 1; }
+  form.inline { display: inline-block; margin: 12px 0 8px; }
+  .filters { max-width: 680px; margin: 0 0 8px; }
+  .filters input[type=search] { flex: 2 1 200px; }
+
+  /* the stream overlay: a fixed 1920×1080 frame, the 1280 px board scaled up 1.5× */
+  body.obs { width: 1920px; height: 1080px; overflow: hidden; background: var(--ink); }
+  body.obs main { width: 1280px; margin: 0; padding: 22px 28px; zoom: 1.5; }
+  body.obs .board > h2, body.obs .board > .chips { display: none; }
+  /* a full bracket is taller than the draft board, so its overlay scales up less */
+  body.obs-bracket main { width: 1477px; zoom: 1.3; }
+  body.obs .ticker { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  .obs-band { display: flex; align-items: center; gap: 18px; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .04em; }
+  .obs-band img { height: 26px; width: auto; }
+  body.obs .reveal { position: fixed; left: 0; bottom: 34px; display: flex; align-items: center; gap: 18px; padding: 16px 40px 16px 28px; background: var(--bg-red); color: #fff; clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%); animation: reveal 7s var(--ease-out) both; }
+  .reveal span { font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
+  .reveal strong { font-size: 2rem; font-weight: 900; font-style: italic; text-transform: uppercase; line-height: 1; }
+  @keyframes reveal {
+    0% { transform: translateX(-105%); }
+    8%, 86% { transform: translateX(0); }
+    100% { transform: translateX(-105%); }
+  }
+
+  /* bracket: a tree with right-angle connectors; each pair's winners meet in the next round */
+  .tree { display: grid; grid-template-columns: repeat(var(--rounds), 272px); column-gap: 56px; overflow-x: auto; padding: 8px 0 16px; }
+  .t-round { display: flex; flex-direction: column; min-width: 0; }
+  .t-round h2 { margin: 0 0 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 1rem; letter-spacing: .06em; color: var(--text); text-align: center; }
+  .t-body, .t-pair { flex: 1; display: flex; flex-direction: column; justify-content: space-around; }
+  .t-pair { position: relative; }
+  /* the label line sits above each card; equal room below keeps the card at the slot's centre for the connectors */
+  .t-slot { position: relative; padding: 8px 0 32px; }
+  .t-round:not(:last-child) .t-pair::after { content: ""; position: absolute; top: 25%; bottom: 25%; right: -28px; width: 28px; border: 2px solid #3a3a42; border-left: 0; }
+  .t-round:not(:first-child) .t-slot::before { content: ""; position: absolute; top: 50%; left: -28px; width: 28px; border-top: 2px solid #3a3a42; }
+  /* the cup sits over the grand final */
+  .t-final .t-slot::after { content: ""; position: absolute; left: 50%; bottom: calc(100% - 4px); width: 168px; height: 168px; transform: translateX(-50%); background: url("/media/emblem.webp") center / contain no-repeat; filter: drop-shadow(0 16px 26px rgba(0,0,0,.55)); pointer-events: none; }
+  .t-final .m { box-shadow: inset 0 0 0 1px #4a4a52, 0 18px 40px -18px rgba(0,0,0,.8); }
+  .t-final .m-side { padding-top: 12px; padding-bottom: 12px; font-size: 1.05rem; }
+  .m-wrap { display: grid; }
+  .m-label { display: flex; align-items: baseline; gap: 10px; height: 24px; margin: 0; max-width: none; color: #8a8a93; font-size: .74rem; font-weight: 700; line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+  .m-label .mcode { color: var(--text); font-weight: 900; font-style: italic; }
+  .m-label b { color: var(--red-text); text-transform: uppercase; letter-spacing: .08em; }
+  .m-label .maps { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .m { background: #18181c; box-shadow: inset 0 0 0 1px #2c2c33; }
+  .m.next { box-shadow: inset 0 0 0 2px var(--red); }
+  .m.bye { opacity: .5; }
+  .m-side { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 0 8px 10px; font-weight: 600; transition: background .2s; }
+  .m-side + .m-side { border-top: 1px solid #2c2c33; }
+  .m-side .tn { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-side .sc { align-self: stretch; display: grid; place-items: center; width: 44px; margin: -8px 0; background: #222228; font-size: 1.05rem; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; color: #8a8a93; }
+  .m-side.win { color: #fff; font-weight: 800; }
+  .m-side.win .sc { background: #2e2e36; color: #fff; }
+  .m-side.lost .tn, .m-side.lost .mono { opacity: .5; }
+  .m-side.tbd .tn { color: #8a8a93; font-weight: 400; font-style: italic; }
+  /* monogram: two letters on the team's colour stand in for a logo */
+  .mono { --h: 0; flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; background: hsl(var(--h) 65% 48%); color: #fff; clip-path: polygon(18% 0, 100% 0, 82% 100%, 0 100%); }
+  .mono::before { content: attr(data-mono); font-size: .68rem; font-weight: 900; font-style: italic; letter-spacing: .02em; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  .mono.empty { background: #26262c; }
+  .rolling-row .mono { background: #3a3a42; }
+  .rolling-row .mono::before { content: "?"; }
+  .team-cell { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+  .m-side.path, tr.path td, .places li.path { background: rgba(255,255,255,.1); }
+  /* the shuffle draw: names spin through the teams, then each team locks in with a short flash */
+  .rolling { color: #8a8a93 !important; }
+  .locked { animation: lock-in .6s var(--ease-out); }
+  @keyframes lock-in { from { background: var(--red); color: #fff; } }
+  .g-matches { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-top: 12px; }
+  .group { margin-top: 8px; }
+  .standings td, .standings th { padding: 10px; }
+  .clock-now strong i { font-style: normal; font-weight: 600; font-size: .6em; margin: 0 .3em; vertical-align: .15em; }
+  @media (max-width: 700px) {
+    .tree { grid-template-columns: minmax(0, 1fr); row-gap: 24px; overflow: visible; }
+    .t-round .t-pair::after, .t-round .t-slot::before { display: none; }
+    .t-slot { padding: 5px 0; }
+    .t-final .t-slot { padding-top: 150px; }
+    .t-final .t-slot::after { top: 0; bottom: auto; width: 140px; height: 140px; }
+  }
+  .match-admin { display: grid; gap: 8px; align-content: start; }
+  .match-admin details { padding: 0 4px; }
+  .result .game input { flex: 1 1 60px; }
+  .result .game input[name^=map] { flex: 2 1 110px; }
+  .result select, .result input[name=note] { margin: 4px 0; }
+  .when-form input { flex: 1 1 160px; }
+  .setup .row label { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; }
+  .setup .row select { width: auto; flex: 0 0 auto; }
+  /* the champion: the team name as large as the page allows, the roster under it */
+  .champ { padding: 8px 0 16px; }
+  .champ-head { display: flex; align-items: center; gap: 20px; }
+  .champ-head .mono { width: clamp(56px, 10vw, 88px); height: clamp(56px, 10vw, 88px); }
+  .champ-head .mono::before { font-size: clamp(1.2rem, 3vw, 1.9rem); }
+  .champ h2 { margin: 0; font-size: clamp(2.6rem, 9vw, 5.5rem); line-height: .92; letter-spacing: -.02em; text-wrap: balance; }
+  .champ h2::after { content: ""; display: block; width: 96px; height: 8px; margin-top: 18px; background: var(--red); transform: skewX(-20deg); }
+  .champ-line { margin: 14px 0 16px; color: var(--text); font-weight: 700; text-transform: uppercase; letter-spacing: .1em; font-size: .85rem; }
+  .champ .c { display: inline-grid; place-items: center; width: 20px; height: 20px; font-size: .68rem; font-weight: 900; text-decoration: none; box-shadow: inset 0 0 0 1.5px #fff; }
+  .places { list-style: none; display: grid; gap: 2px; margin-top: 12px; }
+  .places li { display: grid; grid-template-columns: 4.5ch minmax(0, 20ch) 1fr; align-items: baseline; gap: 16px; padding: 10px 12px; background: var(--panel); }
+  .places .tn { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .places .who { color: var(--muted); font-size: .88rem; }
+  @media (max-width: 560px) { .places li { grid-template-columns: 4.5ch 1fr; } .places .who { grid-column: 2; } }
+  .place { color: var(--text) !important; font-weight: 900; font-style: italic; white-space: nowrap; }
+  /* players: avatar, name, and a card with their Discord and Steam names */
+  .ava { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: #26262c; box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
+  .ava.none { display: inline-grid; place-items: center; color: #c9c9cf; font-size: .75rem; font-weight: 900; }
+  .who-cell { position: relative; display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; outline-offset: 2px; cursor: default; }
+  .who-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who-card { position: absolute; left: -6px; top: calc(100% + 8px); z-index: 20; display: none; align-items: center; gap: 12px; min-width: 220px; padding: 12px 14px; background: #0c0c0e; box-shadow: inset 0 0 0 1px #3a3a42, 0 16px 34px -12px rgba(0,0,0,.9); white-space: nowrap; font-size: .8rem; font-weight: 600; color: var(--muted); }
+  .who-card .ava { width: 44px; height: 44px; }
+  .who-card > span { display: grid; gap: 2px; }
+  .who-card b { color: var(--text); font-size: .95rem; font-weight: 800; }
+  .who-cell:hover .who-card, .who-cell:focus-within .who-card { display: flex; }
+  /* an invisible strip over the gap, so the pointer can move from the name into the card to reach a link */
+  .who-card::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
+  .who-links { display: flex; gap: 8px; margin-top: 6px; }
+  .who-links a { display: inline-flex; border-radius: 4px; transition: transform .15s var(--ease-out), box-shadow .15s; }
+  .who-links a:hover, .who-links a:focus-visible { transform: translateY(-1px); box-shadow: 0 0 0 2px #fff; }
+  .who-line .who-links { margin: 0 0 0 4px; }
+  body.obs .who-card { display: none !important; }
+  .team li .who-cell { flex: 1; }
+  .team li .no, .team li .c, .team li .lvl-ring { flex: none; }
+  .team ol { grid-template-columns: minmax(0, 1fr); }
+  .team li { min-width: 0; }
+  .who-line { display: inline-flex; align-items: center; gap: 12px; min-width: 0; vertical-align: middle; }
+  .who-line .ava { width: 36px; height: 36px; }
+  .who-line > span:not(.who-links) { display: grid; min-width: 0; }
+  .who-line b { font-weight: 700; overflow-wrap: anywhere; }
+  .who-line small { color: var(--muted); font-size: .78rem; font-weight: 600; overflow-wrap: anywhere; }
+  .pick-grid .who { display: grid; }
+  .pick-grid .who b, .pick-grid .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sound-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; background: none; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.6); color: #fff; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; }
+  .sound-toggle:hover { box-shadow: inset 0 0 0 1.5px #fff; }
+  .sound-toggle .waves { display: none; }
+  .sound-toggle[aria-pressed="true"] .waves { display: inline; }
+  .sound-toggle[aria-pressed="true"] .mute { display: none; }
+  .bar-actions { display: flex; align-items: center; gap: 12px; }
   @media (prefers-reduced-motion: reduce) {
     .btn, .copy, input, select { transition: none; }
     .btn:active { scale: none; }
     #pay-status .status::before { animation: none; }
+    .team li.fresh { animation: none; background: rgba(233,2,50,.18); }
+    .wheel-rot.turn { animation-duration: .01s; animation-delay: 6.4s; }
+    .power span::after { transition: none; }
+    body.obs .reveal { animation-name: reveal-fade; }
+    @keyframes reveal-fade { 0%, 100% { opacity: 0; } 4%, 90% { opacity: 1; } }
   }
 </style>
 </head>
@@ -163,3 +441,104 @@
 </body>
 </html>
 {{end}}
+
+{{/* Sound on/off for the draft and bracket pages. Browsers only play sound after a click on the page, so
+     viewers turn it on here; the stream overlay (?obs=1) plays sound without it. */}}
+{{define "soundtoggle"}}<button type="button" class="sound-toggle" data-sound aria-pressed="false" title="Хүрд, сугалааны дуу">
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"></path><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path><path class="mute" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
+  <span>Дуу</span>
+</button>{{end}}
+
+{{/* Sound effects, made with Web Audio so there are no audio files: wheel ticks as the pointer passes each
+     slice and a chime when it stops; slot-roll ticks, a clack as each team locks in, and a finish. */}}
+{{define "sfx"}}<script>
+  window.sfx = (() => {
+    const KEY = 'lunanne-sound';
+    let ctx = null, master = null;
+    const obs = () => document.body.classList.contains('obs');
+    const on = () => {
+      if (obs()) return true;
+      try { return localStorage.getItem(KEY) === 'on'; } catch (e) { return false; }
+    };
+    const audio = () => {
+      if (!on()) return null;
+      if (!ctx) {
+        const C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        ctx = new C();
+        master = ctx.createGain();
+        master.gain.value = 0.8;
+        master.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    };
+    // One short tone with a fast attack and an exponential fall; f2 bends the pitch over its length.
+    const voice = (at, f, dur, type, gain, f2) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f, at);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + dur);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(gain, at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g).connect(master);
+      o.start(at);
+      o.stop(at + dur + 0.03);
+    };
+    const sounds = {
+      tick: t => voice(t, 2300, 0.022, 'square', 0.03, 1500),
+      roll: t => voice(t, 1600, 0.012, 'square', 0.015),
+      land: t => { voice(t, 196, 0.18, 'triangle', 0.18, 98); voice(t + 0.06, 784, 0.5, 'sine', 0.12); voice(t + 0.14, 1175, 0.7, 'sine', 0.09); },
+      lock: t => { voice(t, 520, 0.08, 'triangle', 0.14, 200); voice(t, 3000, 0.01, 'square', 0.03); },
+      done: t => [523, 659, 784, 1047].forEach((f, i) => voice(t + i * 0.07, f, 0.45, 'sine', 0.09)),
+    };
+    // play(name, delay) schedules a sound delay seconds from now.
+    const play = (name, delay = 0) => {
+      if (!audio()) return;
+      sounds[name](ctx.currentTime + delay);
+    };
+
+    // The wheel turns along cubic-bezier(.12,.62,.08,1) for 6.5 s; tick each time a slice edge passes the pointer.
+    const turn = 6.5, handled = new Set();
+    const wheel = root => {
+      root.querySelectorAll('.wheel-rot.turn').forEach(g => {
+        const id = g.closest('[data-spin]') ? g.closest('[data-spin]').dataset.spin : '';
+        if (!id || handled.has(id) || !audio()) return;
+        handled.add(id);
+        const end = parseFloat(g.style.getPropertyValue('--end'));
+        const slices = g.querySelectorAll('.seg').length;
+        if (!end || !slices) return;
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const seg = 360 / slices, b = (a, c, u) => 3 * a * u * (1 - u) * (1 - u) + 3 * c * u * u * (1 - u) + u * u * u;
+          let edge = seg, last = -1;
+          for (let i = 1; i <= 3000; i++) {
+            const u = i / 3000, x = b(0.12, 0.08, u) * turn, angle = b(0.62, 1, u) * end;
+            while (angle >= edge) {
+              if (x - last > 0.03) { play('tick', x); last = x; }
+              edge += seg;
+            }
+          }
+        }
+        play('land', turn - 0.1);
+      });
+    };
+
+    const button = () => document.querySelectorAll('[data-sound]').forEach(b => b.setAttribute('aria-pressed', on() ? 'true' : 'false'));
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-sound]');
+      if (b) {
+        try { localStorage.setItem(KEY, on() ? 'off' : 'on'); } catch (err) { /* storage blocked: stays off */ }
+        button();
+        if (on()) play('tick');
+        return;
+      }
+      audio(); // any click lets the browser start sound that is turned on
+    });
+    // Buttons that post without leaving the page show the server's refusal, as a normal post would.
+    document.addEventListener('htmx:responseError', e => alert(e.detail.xhr.responseText || 'Алдаа гарлаа. Дахин оролдоно уу.'));
+    addEventListener('DOMContentLoaded', () => { button(); wheel(document); });
+    document.addEventListener('htmx:afterSettle', e => { button(); wheel(e.target); });
+    return { play };
+  })();
+</script>{{end}}

@@ -106,6 +106,14 @@ func (s *Server) adminRank(c fiber.Ctx) error {
 		"ranked_by": organizer(c),
 		"ranked_at": s.Now(),
 	}
+	// The FACEIT nickname field is on the rank form; a form without it leaves the nickname alone.
+	if c.Request().PostArgs().Has("faceit") {
+		nick := strings.TrimSpace(c.FormValue("faceit"))
+		if len(nick) > 40 || strings.ContainsAny(nick, "/?# ") {
+			return c.Status(fiber.StatusUnprocessableEntity).SendString("FACEIT nickname буруу байна.")
+		}
+		updates["faceit_nick"] = nick
+	}
 	if raw := c.FormValue("level"); raw != "" {
 		level, err := strconv.Atoi(raw)
 		if err != nil || level < rules.LevelMin || level > rules.LevelMax {
@@ -144,7 +152,7 @@ func (s *Server) adminRank(c fiber.Ctx) error {
 			back.Set(key, v)
 		}
 	}
-	return c.Redirect().Status(fiber.StatusSeeOther).To(fmt.Sprintf("/admin?%s#p%d", back.Encode(), id))
+	return c.Redirect().Status(fiber.StatusSeeOther).To("/admin?" + back.Encode()) // the page puts the row back where it was
 }
 
 // adminExport downloads every paid player with their draft data, for spreadsheets.

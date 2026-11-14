@@ -18,10 +18,138 @@ const (
 	ReasonIneligible  = "ineligible"
 )
 
+// Tournament is one event the site runs. Every new table for teams, the draft or matches
+// carries a TournamentID, so the site can host more than one tournament later.
+type Tournament struct {
+	ID       uint   `gorm:"primaryKey"`
+	Slug     string `gorm:"uniqueIndex;not null"`
+	Name     string `gorm:"not null"`
+	Game     string `gorm:"not null"`
+	TeamSize int    `gorm:"not null"`
+	Fee      int64  `gorm:"not null"`
+	OpenAt   time.Time
+	CloseAt  time.Time // exclusive
+	// BracketDrawnAt is when the bracket was made by a shuffle draw; the bracket pages play the draw
+	// for viewers in the first minute after it. Nil for a bracket seeded by level total.
+	BracketDrawnAt *time.Time
+
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Team is one team in one tournament. A drafted team starts with its captain and fills up pick by pick.
+type Team struct {
+	ID           uint   `gorm:"primaryKey"`
+	TournamentID uint   `gorm:"not null;uniqueIndex:idx_team_captain;uniqueIndex:idx_team_order"`
+	Name         string `gorm:"not null;default:''"`
+	// CaptainPlayerID is unique per tournament: one player captains at most one team.
+	CaptainPlayerID uint `gorm:"not null;uniqueIndex:idx_team_captain"`
+	// DraftOrder is the team's place in the first draft round, from 1, set when the wheel lands on its
+	// captain; nil until then. SQLite lets many teams share NULL under the unique index.
+	DraftOrder *int `gorm:"uniqueIndex:idx_team_order"`
+	// Seed is the team's bracket position; nil until the bracket is made.
+	Seed *int
+
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// TeamMember puts one player on one team. The unique index keeps a player on at most one team per tournament.
+type TeamMember struct {
+	ID           uint `gorm:"primaryKey"`
+	TournamentID uint `gorm:"not null;uniqueIndex:idx_member_player"`
+	TeamID       uint `gorm:"not null;index"`
+	PlayerID     uint `gorm:"not null;uniqueIndex:idx_member_player"`
+	// PickedRound is the draft round the player was picked in; 0 is the captain.
+	PickedRound int `gorm:"not null;default:0"`
+
+	CreatedAt time.Time
+}
+
+// WheelSpin is one spin of the captains' wheel: which team it landed on and which teams were on it,
+// in the order drawn, so every viewer's wheel shows the same segments and stops on the same one.
+type WheelSpin struct {
+	ID           uint   `gorm:"primaryKey"`
+	TournamentID uint   `gorm:"not null;index"`
+	TeamID       uint   `gorm:"not null"`
+	Order        int    `gorm:"not null"`
+	Candidates   string `gorm:"not null"` // team IDs, comma-separated
+	SpunBy       string
+	SpunAt       time.Time
+}
+
+// DraftPick is one pick of the live draft, in order. An undone pick keeps its row with UndoneAt set,
+// so the next pick reuses its number and the history stays.
+type DraftPick struct {
+	ID           uint `gorm:"primaryKey"`
+	TournamentID uint `gorm:"not null;index"`
+	Round        int  `gorm:"not null"`
+	PickNo       int  `gorm:"not null"`
+	TeamID       uint `gorm:"not null"`
+	PlayerID     uint `gorm:"not null"`
+	MadeBy       string
+	MadeAt       time.Time
+	UndoneAt     *time.Time
+}
+
+// Match states: pending waits for a team from an earlier match, ready can be played, done has a
+// winner, and bye is a first-round slot with one team, who goes through without playing.
+const (
+	MatchPending = "pending"
+	MatchReady   = "ready"
+	MatchDone    = "done"
+	MatchBye     = "bye"
+
+	StageGroup   = "group"
+	StagePlayoff = "playoff"
+)
+
+// Match is one series between two teams. Playoff matches name the match their winner goes to.
+type Match struct {
+	ID           uint   `gorm:"primaryKey"`
+	TournamentID uint   `gorm:"not null;index"`
+	Stage        string `gorm:"not null"`
+	GroupNo      int    `gorm:"not null;default:0"` // 1, 2… in the group stage; 0 in the playoff
+	Round        int    `gorm:"not null"`
+	Position     int    `gorm:"not null"`
+	Team1ID      *uint
+	Team2ID      *uint
+	NextMatchID  *uint
+	NextSlot     int    `gorm:"not null;default:0"` // 1 or 2: which side of the next match the winner takes
+	BestOf       int    `gorm:"not null"`
+	Status       string `gorm:"not null"`
+	WinnerTeamID *uint
+	ScheduledAt  *time.Time
+	ReportedBy   string `gorm:"not null;default:''"`
+	Note         string `gorm:"not null;default:''"` // why a result was changed or cleared
+
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// MatchGame is one map of a match, with each side's rounds.
+type MatchGame struct {
+	ID      uint `gorm:"primaryKey"`
+	MatchID uint `gorm:"not null;index"`
+	N       int  `gorm:"not null"`
+	Map     string
+	Score1  int
+	Score2  int
+}
+
 type Player struct {
-	ID                  uint   `gorm:"primaryKey"`
-	DiscordID           string `gorm:"uniqueIndex;not null"`
-	DiscordUsername     string
+	ID              uint   `gorm:"primaryKey"`
+	DiscordID       string `gorm:"uniqueIndex;not null"`
+	DiscordUsername string
+	// DiscordName is the player's Discord display name;
+	// DiscordAvatar is the avatar image URL. The bot refreshes both; empty until it has.
+	DiscordName      string `gorm:"not null;default:''"`
+	DiscordAvatar    string `gorm:"not null;default:''"`
+	DiscordCheckedAt *time.Time
+	// FaceitNick is the player's FACEIT nickname, found from their Steam ID with the FACEIT API or
+	// typed by an organizer; it links their FACEIT profile. FaceitCheckedAt stops repeat lookups.
+	FaceitNick          string `gorm:"not null;default:''"`
+	FaceitCheckedAt     *time.Time
 	JoinedAt            *time.Time
 	HasRole             bool
 	EligibilityOverride bool

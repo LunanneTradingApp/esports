@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"lunanne-esports/rules"
+
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -28,11 +30,37 @@ func Open(path string) (*gorm.DB, error) {
 
 	sqlDB.SetMaxOpenConns(1)
 
-	if err := db.AutoMigrate(&Player{}, &Payment{}, &Session{}); err != nil {
+	if err := db.AutoMigrate(&Tournament{}, &Team{}, &TeamMember{}, &DraftPick{}, &WheelSpin{}, &Match{}, &MatchGame{}, &Player{}, &Payment{}, &Session{}); err != nil {
+		return nil, err
+	}
+
+	if err := seedTournament(db); err != nil {
 		return nil, err
 	}
 
 	return db, nil
+}
+
+// seedTournament adds the current cup's row from the rules package the first time; a later
+// edit to the row is kept, since the rules constants only describe where it started.
+func seedTournament(db *gorm.DB) error {
+	cup := Tournament{
+		Slug:     rules.TournamentSlug,
+		Name:     rules.TournamentName,
+		Game:     rules.GameCS2,
+		TeamSize: rules.TeamSize,
+		Fee:      rules.Fee,
+		OpenAt:   rules.Open,
+		CloseAt:  rules.Close,
+	}
+	return db.Where(Tournament{Slug: cup.Slug}).Attrs(cup).FirstOrCreate(&Tournament{}).Error
+}
+
+// CurrentTournament is the cup the site runs now.
+func CurrentTournament(db *gorm.DB) (Tournament, error) {
+	var cup Tournament
+	err := db.Where("slug = ?", rules.TournamentSlug).First(&cup).Error
+	return cup, err
 }
 
 // Backup writes one dated copy to dir and keeps the newest keep copies.
