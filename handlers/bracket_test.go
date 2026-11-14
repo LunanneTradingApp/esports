@@ -412,3 +412,14 @@ func TestShuffleDraw(t *testing.T) {
 		t.Fatal("seeding by total")
 	}
 }
+
+func TestMonogramAndCodes(t *testing.T) {
+	for label, want := range map[string]string{"Steppe Wolves": "SW", "Temuujin-ийн баг": "TE", "nomad_awp-ийн баг": "NA", "Хан": "ХА", "!!": "?"} {
+		if got := monogram(label); got != want {
+			t.Errorf("%q: %q, want %q", label, got, want)
+		}
+	}
+	if matchCode(0) != "A" || matchCode(25) != "Z" || matchCode(26) != "AA" {
+		t.Fatal("codes")
+	}
+}

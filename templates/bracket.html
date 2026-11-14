@@ -1,33 +1,37 @@
-{{define "side"}}{{if .T}}<div class="m-side{{if .Won}} win{{else if .Lost}} lost{{end}}" data-team="{{.T.ID}}"><span class="seed">{{.T.Seed}}</span><span class="tn" title="{{.T.Label}}" data-roll>{{.T.Label}}</span><b class="sc">{{.Score}}</b></div>{{else}}<div class="m-side tbd"><span class="seed"></span><span class="tn">{{if .Bye}}Тоглолтгүй{{else}}Тодроогүй{{end}}</span><b class="sc"></b></div>{{end}}{{end}}
+{{define "mono"}}<span class="mono" data-mono="{{.Mono}}" style="--h: {{.Hue}}" aria-hidden="true"></span>{{end}}
 
-{{define "matchcard"}}<article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
-  <header class="m-meta">{{if .Next}}<b>Дараагийн тоглолт</b>{{end}}<span>{{with .ScheduledAt}}{{(ub .).Format "01.02 15:04"}}{{else}}{{if eq $.Status "done"}}Дууссан{{else if eq $.Status "bye"}}Bye{{else}}BO{{$.BestOf}}{{end}}{{end}}</span></header>
-  {{template "side" (side . 1)}}
-  {{template "side" (side . 2)}}
-  {{if .Games}}<p class="m-maps">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</p>{{else if eq .Status "done"}}<p class="m-maps">Техникийн ялалт</p>{{else if eq .Status "bye"}}<p class="m-maps">Шууд дараагийн шатанд</p>{{else}}<p class="m-maps" aria-hidden="true">&nbsp;</p>{{end}}
-</article>{{end}}
+{{define "side"}}{{if .T}}<div class="m-side{{if .Won}} win{{else if .Lost}} lost{{end}}" data-team="{{.T.ID}}">{{template "mono" .T}}<span class="tn" title="{{.T.Label}}" data-roll>{{.T.Label}}</span><b class="sc">{{.Score}}</b></div>{{else}}<div class="m-side tbd"><span class="mono empty" aria-hidden="true"></span><span class="tn">{{if .Bye}}Bye{{else}}Тодроогүй{{end}}</span><b class="sc"></b></div>{{end}}{{end}}
+
+{{/* A match: a label line above the card (code, time or format, maps once played), then the two teams. */}}
+{{define "matchcard"}}<div class="m-wrap">
+  <p class="m-label">{{if .Next}}<b>Дараагийн</b>{{end}}<span class="mcode">{{.Code}}</span><span>{{with .ScheduledAt}}{{(ub .).Format "01.02 · 15:04"}}{{else}}BO{{$.BestOf}}{{end}}</span>{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
+  <article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
+    {{template "side" (side . 1)}}
+    {{template "side" (side . 2)}}
+  </article>
+</div>{{end}}
 
 {{define "standings"}}<div class="scroll"><table class="pool standings">
   <tr><th>#</th><th>Баг</th><th title="Тоглосон">Т</th><th title="Хожсон">Х</th><th title="Хожигдсон">Я</th><th title="Round-ын зөрүү">+/−</th></tr>
-  {{range .}}<tr data-team="{{.Team.ID}}"><td class="n place">{{.Place}}</td><td class="name" data-roll>{{.Team.Label}}</td><td>{{.Played}}</td><td>{{.Wins}}</td><td>{{.Losses}}</td><td>{{if gt .Diff 0}}+{{end}}{{.Diff}}</td></tr>{{end}}
+  {{range .}}<tr data-team="{{.Team.ID}}"><td class="n place">{{.Place}}</td><td class="name"><span class="team-cell">{{template "mono" .Team}}<span data-roll>{{.Team.Label}}</span></span></td><td>{{.Played}}</td><td>{{.Wins}}</td><td>{{.Losses}}</td><td>{{if gt .Diff 0}}+{{end}}{{.Diff}}</td></tr>{{end}}
 </table></div>{{end}}
 
 {{define "results"}}{{with .Champion}}<section class="champ">
-  <h2>{{.Label}}</h2>
+  <div class="champ-head">{{template "mono" .}}<h2>{{.Label}}</h2></div>
   <p class="champ-line">LUNANNE CS2 Cup 2026-ийн аварга</p>
   <ul class="chips">{{range .Members}}<li>{{template "lvl" .Level}} {{.Name}}{{if eq .Round 0}} <abbr class="c" title="Ахлагч">C</abbr>{{end}}</li>{{end}}</ul>
 </section>{{end}}
 {{if .Placements}}<h2>Эцсийн <em>байр</em></h2>
 <ol class="places">
-  {{range .Placements}}<li data-team="{{.Team.ID}}"><b class="place">{{.Place}}</b><span class="tn">{{.Team.Label}}</span><span class="who">{{range $i, $m := .Team.Members}}{{if $i}}, {{end}}{{$m.Name}}{{end}}</span></li>{{end}}
+  {{range .Placements}}<li data-team="{{.Team.ID}}"><b class="place">{{.Place}}</b><span class="team-cell">{{template "mono" .Team}}<span class="tn">{{.Team.Label}}</span></span><span class="who">{{range $i, $m := .Team.Members}}{{if $i}}, {{end}}{{$m.Name}}{{end}}</span></li>{{end}}
 </ol>{{end}}{{end}}
 
 {{define "nextplate"}}{{with .Next}}<section class="clock">
   <p class="clock-now"><span>Дараагийн тоглолт</span> <strong><span data-roll>{{.Team1.Label}}</span> <i>vs</i> <span data-roll>{{.Team2.Label}}</span></strong> <small>{{$.NextStage}} · BO{{.BestOf}}{{with .ScheduledAt}} · {{(ub .).Format "01.02 15:04"}}{{end}}</small></p>
 </section>{{end}}{{end}}
 
-{{define "tree"}}<div class="tree" style="--rounds: {{len .}}">{{range $r := .}}<section class="t-round">
-  <h2>{{.Name}} <span>BO{{.BestOf}}</span></h2>
+{{define "tree"}}{{$last := len .}}<div class="tree" style="--rounds: {{len .}}">{{range $r := .}}<section class="t-round{{if eq .Round $last}} t-final{{end}}">
+  <h2>{{.Name}}</h2>
   <div class="t-body">{{range pairs .Matches}}<div class="t-pair">{{range .}}<div class="t-slot">{{template "matchcard" .}}</div>{{end}}</div>{{end}}</div>
 </section>{{end}}</div>{{end}}
 
@@ -216,7 +220,8 @@
       const slots = [...root.querySelectorAll('[data-roll]')];
       const finals = slots.map(s => s.textContent);
       const names = [...new Set(finals)];
-      slots.forEach(s => s.classList.add('rolling'));
+      const row = s => s.closest('.m-side, tr, li, .clock-now') || s;
+      slots.forEach(s => { s.classList.add('rolling'); row(s).classList.add('rolling-row'); });
       const tick = setInterval(() => slots.forEach(s => {
         if (s.classList.contains('rolling')) s.textContent = names[Math.floor(Math.random() * names.length)];
       }), 70);
@@ -225,6 +230,7 @@
           if (finals[k] !== name) return;
           s.textContent = name;
           s.classList.replace('rolling', 'locked');
+          row(s).classList.remove('rolling-row');
         });
         if (i === names.length - 1) clearInterval(tick);
       }, 1200 + i * 550));

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"lunanne-esports/models"
 
@@ -36,6 +37,29 @@ type bracketTeam struct {
 	Seed    int
 	Total   int
 	Members []draftMember
+	Mono    string // two letters standing in for a logo
+	Hue     int    // the team's colour on its monogram
+}
+
+// teamHues are well-separated colours for monograms; a team keeps its colour on every page.
+var teamHues = []int{190, 140, 45, 270, 25, 210, 320, 95, 0, 165, 235, 60}
+
+// monogram takes two letters from a team's name, dropping the "-ийн баг" of an unnamed team:
+// the first letters of two words, or the first two letters of one.
+func monogram(label string) string {
+	name := strings.TrimSuffix(label, "-ийн баг")
+	words := strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	var out []rune
+	switch {
+	case len(words) >= 2:
+		out = []rune{[]rune(words[0])[0], []rune(words[1])[0]}
+	case len(words) == 1:
+		out = []rune(words[0])
+		out = out[:min(2, len(out))]
+	default:
+		return "?"
+	}
+	return strings.ToUpper(string(out))
 }
 
 type matchView struct {
@@ -43,7 +67,8 @@ type matchView struct {
 	Team1, Team2 *bracketTeam
 	Games        []models.MatchGame
 	Wins1, Wins2 int
-	Next         bool // the next match to be played
+	Next         bool   // the next match to be played
+	Code         string // a short name for the match, like A or B in the playoff and A·2 in a group
 }
 
 // earlier orders ready matches for "next match": a set start time first, then groups before the playoff, then bracket order.
@@ -198,7 +223,7 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		return byTotal(a, b)
 	})
 	for i, t := range ordered {
-		bt := &bracketTeam{ID: t.ID, Label: t.Label(), Seed: i + 1, Total: t.Total, Members: t.Members}
+		bt := &bracketTeam{ID: t.ID, Label: t.Label(), Seed: i + 1, Total: t.Total, Members: t.Members, Mono: monogram(t.Label()), Hue: teamHues[int(t.ID)%len(teamHues)]}
 		teams[t.ID] = bt
 		state.Seeded = append(state.Seeded, bt)
 	}
@@ -289,6 +314,18 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		g.Standings = groupStandings(g.Matches)
 		state.Groups = append(state.Groups, *g)
 	}
+	code := 0
+	for r := range state.Playoff {
+		for m := range state.Playoff[r].Matches {
+			state.Playoff[r].Matches[m].Code = matchCode(code)
+			code++
+		}
+	}
+	for g := range state.Groups {
+		for m := range state.Groups[g].Matches {
+			state.Groups[g].Matches[m].Code = fmt.Sprintf("%s·%d", state.Groups[g].Name, m+1)
+		}
+	}
 	for i := range state.Playoff {
 		state.Playoff[i].Name = roundName(i+1, playoffRounds)
 		state.Playoff[i].BestOf = state.Playoff[i].Matches[0].BestOf
@@ -316,6 +353,14 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		}
 	}
 	return state, nil
+}
+
+// matchCode names playoff matches A, B, C … in bracket order, then AA, AB … if a bracket ever has more.
+func matchCode(i int) string {
+	if i < 26 {
+		return string(rune('A' + i))
+	}
+	return string(rune('A'+i/26-1)) + string(rune('A'+i%26))
 }
 
 func roundName(round, rounds int) string {
