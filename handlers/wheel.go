@@ -243,5 +243,8 @@ func (s *Server) adminDraftSpin(c fiber.Ctx) error {
 			s.postDraft(fmt.Sprintf("🎡 Хүрд: **%d-р ээлж** → %s", spin.Order, discordEscape(label)))
 		}()
 	}
+	if err == nil {
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/admin/draft#wheel") // back to the wheel to watch it turn
+	}
 	return s.draftResult(c, err)
 }

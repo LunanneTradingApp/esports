@@ -316,6 +316,8 @@ func (s *Server) adminDraft(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	// The organizer watches the wheel turn here too; the page reloads itself once it stops.
+	state.applySpin(s.Now())
 	page := adminDraftPage{CSRF: csrf, Draft: state, Level: c.Query("lvl"), Location: c.Query("loc")}
 	for level := rules.LevelMax; level >= rules.LevelMin; level-- {
 		page.Levels = append(page.Levels, level)

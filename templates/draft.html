@@ -35,7 +35,7 @@
 
 {{/* The captains' wheel. Every viewer gets the same slices and the same stopping turn, so it lands on the
      same captain everywhere; the result line and the winning slice light up only once it has stopped. */}}
-{{define "wheel"}}{{with .Wheel}}<section class="wheel-wrap{{if .Animate}} spinning{{end}}" aria-label="Ахлагчдын хүрд">
+{{define "wheel"}}{{with .Wheel}}<section id="wheel" class="wheel-wrap{{if .Animate}} spinning{{end}}" aria-label="Ахлагчдын хүрд">
   <div class="wheel">
     <svg viewBox="0 0 400 400" role="img" aria-label="{{len .Segs}} ахлагчтай хүрд">
       <g class="wheel-rot{{if .Animate}} turn{{end}}" style="--end: {{.End}}deg">
@@ -154,6 +154,7 @@
   {{end}}
   {{end}}
   <p class="dim">Нийтийн самбар: <a href="/draft">/draft</a> · OBS (1920×1080): <a href="/draft?obs=1">/draft?obs=1</a></p>
+  {{/* Once the wheel stops, reload to show the result and the pick buttons. */}}{{if $d.Spinning}}<script>setTimeout(() => location.replace('/admin/draft#wheel'), 7000);</script>{{end}}
 </main>
 </body>
 </html>
