@@ -227,8 +227,9 @@ func TestDraftPagesAccess(t *testing.T) {
 		if res.StatusCode != http.StatusOK || !strings.Contains(page, "p1-ийн баг") || !strings.Contains(page, "p3") {
 			t.Errorf("%s: status %d", path, res.StatusCode)
 		}
-		if strings.Contains(page, "1001") || strings.Contains(page, "76561198000000001") {
-			t.Errorf("%s shows Discord or Steam IDs", path)
+		// The Steam profile is linked on purpose; Discord IDs stay off public pages.
+		if strings.Contains(page, ">1001<") || strings.Contains(page, `"1001"`) || !strings.Contains(page, "steamcommunity.com/profiles/76561198000000001") {
+			t.Errorf("%s: Discord ID shown or Steam link missing", path)
 		}
 	}
 	if strings.Contains(body(t, ts.get(t, "/draft?obs=1")), `class="bar"`) {

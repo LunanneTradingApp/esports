@@ -28,7 +28,9 @@ type draftMember struct {
 	Pick     int    // overall pick number; 0 for captains and the pool
 	Username string // Discord username
 	Steam    string // Steam name
-	Avatar   string // image URL, Steam's first; "" shows the initial
+	Avatar   string // image URL, Discord's first; "" shows the initial
+	SteamURL string // Steam profile link
+	Faceit   string // FACEIT profile link; "" when unknown
 }
 
 // memberOf builds a board entry from a player's stored names and pictures.
@@ -36,7 +38,8 @@ func memberOf(p models.Player, round int) draftMember {
 	return draftMember{
 		PlayerID: p.ID, Name: shownName(p.DiscordName, p.DiscordUsername), Level: p.Level, Round: round,
 		Location: rules.RegionLabel(p.Abroad, p.Region, p.Country),
-		Username: p.DiscordUsername, Steam: p.SteamName, Avatar: shownAvatar(p.SteamAvatar, p.DiscordAvatar),
+		Username: p.DiscordUsername, Steam: p.SteamName, Avatar: shownAvatar(p.DiscordAvatar, p.SteamAvatar),
+		SteamURL: savedSteam(&p), Faceit: faceitURL(p.FaceitNick),
 	}
 }
 
@@ -154,12 +157,14 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 		PickedRound                             int
 		DiscordUsername, DiscordName, SteamName string
 		DiscordAvatar, SteamAvatar              string
+		SteamURL                                *string
+		FaceitNick                              string
 		Level                                   *int
 		Abroad                                  bool
 		Region, Country                         string
 	}
 	err = db.Table("team_members").
-		Select("team_members.team_id, team_members.player_id, team_members.picked_round, players.discord_username, players.discord_name, players.steam_name, players.discord_avatar, players.steam_avatar, players.level, players.abroad, players.region, players.country").
+		Select("team_members.team_id, team_members.player_id, team_members.picked_round, players.discord_username, players.discord_name, players.steam_name, players.discord_avatar, players.steam_avatar, players.steam_url, players.faceit_nick, players.level, players.abroad, players.region, players.country").
 		Joins("JOIN players ON players.id = team_members.player_id").
 		Where("team_members.tournament_id = ?", cup.ID).
 		Order("team_members.picked_round, team_members.id").
@@ -176,7 +181,7 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 			}
 			team.Members = append(team.Members, memberOf(models.Player{
 				ID: m.PlayerID, DiscordUsername: m.DiscordUsername, DiscordName: m.DiscordName, DiscordAvatar: m.DiscordAvatar,
-				SteamName: m.SteamName, SteamAvatar: m.SteamAvatar, Level: m.Level, Abroad: m.Abroad, Region: m.Region, Country: m.Country,
+				SteamName: m.SteamName, SteamAvatar: m.SteamAvatar, SteamURL: m.SteamURL, FaceitNick: m.FaceitNick, Level: m.Level, Abroad: m.Abroad, Region: m.Region, Country: m.Country,
 			}, m.PickedRound))
 			if m.Level != nil {
 				team.Total += *m.Level

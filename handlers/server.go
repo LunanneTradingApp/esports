@@ -33,6 +33,8 @@ type Server struct {
 	SteamKey string
 	// DraftChannel is the Discord text channel ID draft picks are posted to; empty posts nothing.
 	DraftChannel string
+	// FaceitKey is the FACEIT Data API key used to find players' FACEIT nicknames; empty turns it off.
+	FaceitKey string
 	// Random picks a number in [0, n) for the captains' wheel; nil uses crypto/rand.
 	Random func(n int) int
 

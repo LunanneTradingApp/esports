@@ -100,6 +100,7 @@
           </select>
           <label class="choice"><input type="checkbox" name="captain" value="1" {{if .Captain}}checked{{end}}> Ахлагч</label>
           <input type="text" name="note" value="{{.RankNote}}" maxlength="500" placeholder="FACEIT, Premier, цаг" aria-label="Rank тэмдэглэл">
+          <input type="text" name="faceit" value="{{.FaceitNick}}" maxlength="40" placeholder="FACEIT nickname" aria-label="FACEIT nickname">
           <button class="btn small">Хадгалах</button>
           {{with .RankedAt}}<span class="dim">{{.Format "01.02 15:04"}}</span>{{end}}
         </form>

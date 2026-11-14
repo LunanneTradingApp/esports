@@ -28,8 +28,8 @@ type Discord interface {
 // errNotMember is Profile's answer for someone who has left the server.
 var errNotMember = errors.New("not a server member")
 
-// Profile reads how a member appears in the server with the bot: server nickname, else display name,
-// else username, and the avatar image (the server one if set).
+// Profile reads a member with the bot: their Discord display name, else username, and the avatar image
+// (the server one if set). A member on Discord's default picture has no avatar, so "" comes back.
 func (d *DiscordClient) Profile(userID string) (string, string, error) {
 	req, err := http.NewRequest(http.MethodGet, discordAPI+"/guilds/"+d.guildID+"/members/"+userID, nil)
 	if err != nil {
@@ -57,14 +57,12 @@ func (d *DiscordClient) Profile(userID string) (string, string, error) {
 	if err := decode(res, &out); err != nil {
 		return "", "", err
 	}
-	return memberName(out.Nick, out.User.GlobalName, out.User.Username), memberAvatar(d.guildID, userID, out.Avatar, out.User.Avatar), nil
+	return memberName(out.User.GlobalName, out.User.Username), memberAvatar(d.guildID, userID, out.Avatar, out.User.Avatar), nil
 }
 
-func memberName(nick, global *string, username string) string {
-	for _, n := range []*string{nick, global} {
-		if n != nil && strings.TrimSpace(*n) != "" {
-			return strings.TrimSpace(*n)
-		}
+func memberName(global *string, username string) string {
+	if global != nil && strings.TrimSpace(*global) != "" {
+		return strings.TrimSpace(*global)
 	}
 	return username
 }

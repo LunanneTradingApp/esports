@@ -387,7 +387,13 @@
   .who-card .ava { width: 44px; height: 44px; }
   .who-card > span { display: grid; gap: 2px; }
   .who-card b { color: var(--text); font-size: .95rem; font-weight: 800; }
-  .who-cell:hover .who-card, .who-cell:focus .who-card { display: flex; }
+  .who-cell:hover .who-card, .who-cell:focus-within .who-card { display: flex; }
+  /* an invisible strip over the gap, so the pointer can move from the name into the card to reach a link */
+  .who-card::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
+  .who-links { display: flex; gap: 8px; margin-top: 6px; }
+  .who-links a { display: inline-flex; border-radius: 50%; transition: transform .15s var(--ease-out), box-shadow .15s; }
+  .who-links a:hover, .who-links a:focus-visible { transform: translateY(-1px); box-shadow: 0 0 0 2px #fff; }
+  .who-line .who-links { margin: 0 0 0 4px; }
   body.obs .who-card { display: none !important; }
   .team li .who-cell { flex: 1; }
   .team li .no, .team li .c, .team li .lvl-ring { flex: none; }

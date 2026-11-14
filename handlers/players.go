@@ -13,6 +13,8 @@ type poolRow struct {
 	Username string // Discord username
 	Steam    string // Steam name
 	Avatar   string
+	SteamURL string
+	Faceit   string
 	Level    *int
 	Captain  bool
 	Location string
@@ -43,7 +45,9 @@ func (s *Server) players(c fiber.Ctx) error {
 			Name:     shownName(p.DiscordName, p.DiscordUsername),
 			Username: p.DiscordUsername,
 			Steam:    p.SteamName,
-			Avatar:   shownAvatar(p.SteamAvatar, p.DiscordAvatar),
+			Avatar:   shownAvatar(p.DiscordAvatar, p.SteamAvatar),
+			SteamURL: savedSteam(&p),
+			Faceit:   faceitURL(p.FaceitNick),
 			Captain:  p.Captain,
 			Location: rules.RegionLabel(p.Abroad, p.Region, p.Country),
 			Me:       me != nil && me.ID == p.ID,

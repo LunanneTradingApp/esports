@@ -1,7 +1,11 @@
 package handlers
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -23,7 +27,8 @@ func (s *Server) ProfileLoop() {
 	}
 }
 
-// RefreshProfiles reads every paid player's server name and avatar with the bot.
+// RefreshProfiles reads every paid player's Discord name and avatar with the bot, and looks up the
+// FACEIT nickname of anyone with a Steam ID who has none yet.
 func (s *Server) RefreshProfiles() {
 	var players []models.Player
 	if err := s.DB.Where("status IN ?", []string{rules.StatusPaid, rules.StatusCompleted}).Find(&players).Error; err != nil {
@@ -38,6 +43,60 @@ func (s *Server) RefreshProfiles() {
 		time.Sleep(profilePause)
 	}
 	log.Info().Int("players", len(players)).Int("updated", updated).Msg("Discord profiles refreshed")
+
+	if s.FaceitKey == "" {
+		return
+	}
+	found := 0
+	for _, p := range players {
+		if p.SteamID == "" || p.FaceitNick != "" || p.FaceitCheckedAt != nil {
+			continue
+		}
+		nick, err := s.faceitNick(p.SteamID)
+		if err != nil {
+			log.Warn().Err(err).Str("steam_id", p.SteamID).Msg("FACEIT lookup failed")
+			continue
+		}
+		if nick != "" {
+			found++
+		}
+		// A player with no FACEIT account is marked checked too, so they are not asked about again.
+		s.DB.Model(&models.Player{}).Where("id = ?", p.ID).Updates(map[string]any{"faceit_nick": nick, "faceit_checked_at": s.Now()})
+		time.Sleep(profilePause)
+	}
+	log.Info().Int("found", found).Msg("FACEIT nicknames looked up")
+}
+
+// faceitAPI is the FACEIT Data API; tests point it at a fake server.
+var faceitAPI = "https://open.faceit.com/data/v4"
+
+// faceitNick finds the CS2 FACEIT nickname linked to a Steam ID; "" when there is none.
+func (s *Server) faceitNick(steamID string) (string, error) {
+	req, err := http.NewRequest(http.MethodGet, faceitAPI+"/players?game=cs2&game_player_id="+url.QueryEscape(steamID), nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+s.FaceitKey)
+	client := &http.Client{Timeout: 10 * time.Second}
+	res, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	switch res.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return "", nil
+	default:
+		return "", fmt.Errorf("faceit returned %d", res.StatusCode)
+	}
+	var out struct {
+		Nickname string `json:"nickname"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		return "", err
+	}
+	return out.Nickname, nil
 }
 
 func (s *Server) refreshProfile(p models.Player) bool {
@@ -66,12 +125,21 @@ func shownName(discordName, username string) string {
 	return username
 }
 
-// shownAvatar prefers the Steam avatar, as players are known by it in game, then the Discord one.
-func shownAvatar(steamAvatar, discordAvatar string) string {
-	if steamAvatar != "" {
-		return steamAvatar
+// shownAvatar prefers the Discord avatar, as the community knows players by it; someone on Discord's
+// default picture shows their Steam avatar instead.
+func shownAvatar(discordAvatar, steamAvatar string) string {
+	if discordAvatar != "" {
+		return discordAvatar
 	}
-	return discordAvatar
+	return steamAvatar
+}
+
+// faceitURL is a FACEIT profile link, or "" without a nickname.
+func faceitURL(nick string) string {
+	if nick == "" {
+		return ""
+	}
+	return "https://www.faceit.com/en/players/" + url.PathEscape(nick)
 }
 
 // initial is the letter a missing avatar shows.

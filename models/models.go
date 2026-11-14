@@ -141,11 +141,15 @@ type Player struct {
 	ID              uint   `gorm:"primaryKey"`
 	DiscordID       string `gorm:"uniqueIndex;not null"`
 	DiscordUsername string
-	// DiscordName is the name people see in the LUNANNE server (server nickname, else display name);
+	// DiscordName is the player's Discord display name;
 	// DiscordAvatar is the avatar image URL. The bot refreshes both; empty until it has.
-	DiscordName         string `gorm:"not null;default:''"`
-	DiscordAvatar       string `gorm:"not null;default:''"`
-	DiscordCheckedAt    *time.Time
+	DiscordName      string `gorm:"not null;default:''"`
+	DiscordAvatar    string `gorm:"not null;default:''"`
+	DiscordCheckedAt *time.Time
+	// FaceitNick is the player's FACEIT nickname, found from their Steam ID with the FACEIT API or
+	// typed by an organizer; it links their FACEIT profile. FaceitCheckedAt stops repeat lookups.
+	FaceitNick          string `gorm:"not null;default:''"`
+	FaceitCheckedAt     *time.Time
 	JoinedAt            *time.Time
 	HasRole             bool
 	EligibilityOverride bool
