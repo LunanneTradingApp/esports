@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -114,13 +115,13 @@ func TestAdminDraftSummaryAndFilter(t *testing.T) {
 	}
 
 	unrated := body(t, ts.get(t, "/admin?rank=unrated", cookie))
-	if !strings.Contains(unrated, "halfway") || strings.Contains(unrated, "ready0") || strings.Contains(unrated, "org<br>") {
+	if !strings.Contains(unrated, "halfway") || strings.Contains(unrated, "ready0") || strings.Contains(unrated, "<span>@org</span>") {
 		t.Error("unrated filter")
 	}
-	if page := body(t, ts.get(t, "/admin?rank=suspect", cookie)); !strings.Contains(page, "sus<br>") || strings.Contains(page, "ready0") {
+	if page := body(t, ts.get(t, "/admin?rank=suspect", cookie)); !strings.Contains(page, "<span>@sus</span>") || strings.Contains(page, "ready0") {
 		t.Error("suspect filter")
 	}
-	if page := body(t, ts.get(t, "/admin?rank=ready", cookie)); !strings.Contains(page, "ready5") || strings.Contains(page, "sus<br>") {
+	if page := body(t, ts.get(t, "/admin?rank=ready", cookie)); !strings.Contains(page, "ready5") || strings.Contains(page, "<span>@sus</span>") {
 		t.Error("ready filter")
 	}
 }
@@ -252,7 +253,8 @@ func TestProfilesShowOnBoards(t *testing.T) {
 	p := ts.addPlayer(t, models.Player{DiscordID: "1", DiscordUsername: "bat_01", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(7), SteamName: "BaT", SteamAvatar: "https://avatars.steamstatic.com/a_medium.jpg"})
 	other := ts.addPlayer(t, models.Player{DiscordID: "2", DiscordUsername: "dorj", Status: rules.StatusPaid})
 	ts.addPlayer(t, models.Player{DiscordID: "3", DiscordUsername: "unpaid", Status: rules.StatusEligible})
-	ts.discord.profiles = map[string][2]string{"1": {"Бат-Эрдэнэ", "https://cdn.discordapp.com/avatars/1/x.png?size=64"}, "2": {"Dorj", ""}, "3": {"Should not", ""}}
+	gone := ts.addPlayer(t, models.Player{DiscordID: "4", DiscordUsername: "gone", Status: rules.StatusPaid, DiscordName: "Old", DiscordAvatar: "old.png"})
+	ts.discord.profiles = map[string][2]string{"1": {"Бат-Эрдэнэ", "https://cdn.discordapp.com/avatars/1/x.png?size=64"}, "2": {"Dorj", ""}, "3": {"Unpaid", "u.png"}}
 	profilePause = 0
 	ts.RefreshProfiles()
 
@@ -263,8 +265,14 @@ func TestProfilesShowOnBoards(t *testing.T) {
 	}
 	var unpaid models.Player
 	ts.DB.Where("discord_id = ?", "3").First(&unpaid)
-	if unpaid.DiscordName != "" {
-		t.Fatal("refreshed an unpaid player")
+	if unpaid.DiscordName != "Unpaid" || unpaid.DiscordAvatar != "u.png" {
+		t.Fatalf("unpaid player not refreshed %+v", unpaid)
+	}
+	// An account Discord no longer has keeps what we had.
+	var kept models.Player
+	ts.DB.First(&kept, gone.ID)
+	if kept.DiscordName != "Old" || kept.DiscordAvatar != "old.png" || kept.DiscordCheckedAt != nil {
+		t.Fatalf("lost account %+v", kept)
 	}
 	var paid models.Player
 	ts.DB.First(&paid, other.ID)
@@ -277,6 +285,12 @@ func TestProfilesShowOnBoards(t *testing.T) {
 	if !strings.Contains(page, "<b>Бат-Эрдэнэ</b>") || !strings.Contains(page, "@bat_01 · Steam: BaT") || !strings.Contains(page, "avatars/1/x.png") || strings.Contains(page, "a_medium.jpg") {
 		t.Fatal("players page")
 	}
+	// The organizer's table shows the Discord avatar and name too, and the initial for someone without one.
+	cookie, _ := ts.organizer(t)
+	admin := body(t, ts.get(t, "/admin", cookie))
+	if !strings.Contains(admin, `<img class="ava" src="https://cdn.discordapp.com/avatars/1/x.png?size=64"`) || !strings.Contains(admin, "<b>Бат-Эрдэнэ</b><span>@bat_01</span>") || !strings.Contains(admin, `<span class="ava none" aria-hidden="true">D</span>`) {
+		t.Fatal("admin table lacks Discord avatars and names")
+	}
 	// Dorj has no Discord avatar of his own, so nothing shows for him but his initial.
 	if memberName(nil, "u") != "u" || memberName(strPtr(" G "), "u") != "G" || shownAvatar("", "steam.jpg") != "steam.jpg" || shownAvatar("d.png", "steam.jpg") != "d.png" {
 		t.Fatal("name and avatar order")
@@ -287,6 +301,39 @@ func TestProfilesShowOnBoards(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
+
+func TestDiscordProfileFallsBackToUser(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bot bot" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/guilds/g/members/1":
+			fmt.Fprint(w, `{"avatar":"srv","user":{"id":"1","username":"in","global_name":"Inside","avatar":"acc"}}`)
+		case "/users/2":
+			fmt.Fprint(w, `{"id":"2","username":"left","global_name":null,"avatar":"acc2"}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer api.Close()
+	old := discordAPI
+	discordAPI = api.URL
+	defer func() { discordAPI = old }()
+	d := NewDiscordClient("", "", "g", "", "bot")
+
+	if name, avatar, err := d.Profile("1"); err != nil || name != "Inside" || avatar != "https://cdn.discordapp.com/guilds/g/users/1/avatars/srv.png?size=64" {
+		t.Fatalf("member: %q %q %v", name, avatar, err)
+	}
+	// Someone who left the server is still read, as a plain user.
+	if name, avatar, err := d.Profile("2"); err != nil || name != "left" || avatar != "https://cdn.discordapp.com/avatars/2/acc2.png?size=64" {
+		t.Fatalf("left the server: %q %q %v", name, avatar, err)
+	}
+	if _, _, err := d.Profile("3"); !errors.Is(err, errNotMember) {
+		t.Fatalf("unknown user: %v", err)
+	}
+}
 
 func TestFaceitLookupAndLinks(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

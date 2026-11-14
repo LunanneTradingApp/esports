@@ -12,7 +12,8 @@ import (
 	"time"
 )
 
-const discordAPI = "https://discord.com/api/v10"
+// discordAPI is Discord's REST API; tests point it at a fake server.
+var discordAPI = "https://discord.com/api/v10"
 
 // Discord is the part of Discord's API the login flow needs.
 type Discord interface {
@@ -25,39 +26,59 @@ type Discord interface {
 	Profile(userID string) (name, avatar string, err error)
 }
 
-// errNotMember is Profile's answer for someone who has left the server.
-var errNotMember = errors.New("not a server member")
+// errNotMember is Profile's answer for an account Discord no longer has.
+var errNotMember = errors.New("no such discord user")
+
+type discordUser struct {
+	ID         string  `json:"id"`
+	Username   string  `json:"username"`
+	GlobalName *string `json:"global_name"`
+	Avatar     *string `json:"avatar"`
+}
 
 // Profile reads a member with the bot: their Discord display name, else username, and the avatar image
-// (the server one if set). A member on Discord's default picture has no avatar, so "" comes back.
+// (the server one if set). Someone not in the server is read as a plain user, with their account avatar.
+// A member on Discord's default picture has no avatar, so "" comes back.
 func (d *DiscordClient) Profile(userID string) (string, string, error) {
-	req, err := http.NewRequest(http.MethodGet, discordAPI+"/guilds/"+d.guildID+"/members/"+userID, nil)
+	var member struct {
+		Avatar *string     `json:"avatar"`
+		User   discordUser `json:"user"`
+	}
+	found, err := d.botGet("/guilds/"+d.guildID+"/members/"+userID, &member)
 	if err != nil {
 		return "", "", err
+	}
+	if found {
+		return memberName(member.User.GlobalName, member.User.Username), memberAvatar(d.guildID, userID, member.Avatar, member.User.Avatar), nil
+	}
+
+	var user discordUser
+	found, err = d.botGet("/users/"+userID, &user)
+	if err != nil {
+		return "", "", err
+	}
+	if !found {
+		return "", "", errNotMember
+	}
+	return memberName(user.GlobalName, user.Username), memberAvatar(d.guildID, userID, nil, user.Avatar), nil
+}
+
+// botGet reads path with the bot into out; false means Discord answered 404.
+func (d *DiscordClient) botGet(path string, out any) (bool, error) {
+	req, err := http.NewRequest(http.MethodGet, discordAPI+path, nil)
+	if err != nil {
+		return false, err
 	}
 	req.Header.Set("Authorization", "Bot "+d.botToken)
 	res, err := d.http.Do(req)
 	if err != nil {
-		return "", "", err
+		return false, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusNotFound {
-		return "", "", errNotMember
+		return false, nil
 	}
-	var out struct {
-		Nick   *string `json:"nick"`
-		Avatar *string `json:"avatar"`
-		User   struct {
-			ID         string  `json:"id"`
-			Username   string  `json:"username"`
-			GlobalName *string `json:"global_name"`
-			Avatar     *string `json:"avatar"`
-		} `json:"user"`
-	}
-	if err := decode(res, &out); err != nil {
-		return "", "", err
-	}
-	return memberName(out.User.GlobalName, out.User.Username), memberAvatar(d.guildID, userID, out.Avatar, out.User.Avatar), nil
+	return true, decode(res, out)
 }
 
 func memberName(global *string, username string) string {

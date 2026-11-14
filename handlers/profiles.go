@@ -19,7 +19,7 @@ import (
 // profilePause spaces the bot's calls so a refresh stays inside Discord's rate limits.
 var profilePause = 300 * time.Millisecond
 
-// ProfileLoop keeps paid players' Discord names and avatars current, as people change them.
+// ProfileLoop keeps every player's Discord name and avatar current, as people change them.
 func (s *Server) ProfileLoop() {
 	s.RefreshProfiles()
 	for range time.Tick(30 * time.Minute) {
@@ -27,11 +27,11 @@ func (s *Server) ProfileLoop() {
 	}
 }
 
-// RefreshProfiles reads every paid player's Discord name and avatar with the bot, and looks up the
-// FACEIT nickname of anyone with a Steam ID who has none yet.
+// RefreshProfiles reads every player's Discord name and avatar with the bot, paid or not, and looks
+// up the FACEIT nickname of any paid player with a Steam ID who has none yet.
 func (s *Server) RefreshProfiles() {
 	var players []models.Player
-	if err := s.DB.Where("status IN ?", []string{rules.StatusPaid, rules.StatusCompleted}).Find(&players).Error; err != nil {
+	if err := s.DB.Find(&players).Error; err != nil {
 		log.Error().Err(err).Msg("Profile refresh query failed")
 		return
 	}
@@ -49,6 +49,9 @@ func (s *Server) RefreshProfiles() {
 	}
 	found := 0
 	for _, p := range players {
+		if p.Status != rules.StatusPaid && p.Status != rules.StatusCompleted {
+			continue
+		}
 		if p.SteamID == "" || p.FaceitNick != "" || p.FaceitCheckedAt != nil {
 			continue
 		}
@@ -102,7 +105,7 @@ func (s *Server) faceitNick(steamID string) (string, error) {
 func (s *Server) refreshProfile(p models.Player) bool {
 	name, avatar, err := s.Discord.Profile(p.DiscordID)
 	if errors.Is(err, errNotMember) {
-		return false // left the server: keep what we had
+		return false // Discord no longer knows the account: keep what we had
 	}
 	if err != nil {
 		log.Warn().Err(err).Str("discord_id", p.DiscordID).Msg("Discord profile failed")
