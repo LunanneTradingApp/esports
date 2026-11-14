@@ -26,6 +26,7 @@ type fakeDiscord struct {
 	added    []string
 	addFail  bool
 	posts    []string
+	profiles map[string][2]string // Discord ID → name, avatar
 }
 
 func (f *fakeDiscord) AuthURL(state string) string { return "https://discord.test/?state=" + state }
@@ -47,6 +48,13 @@ func (f *fakeDiscord) AddRole(userID, roleID string) error {
 	}
 	f.added = append(f.added, userID+":"+roleID)
 	return nil
+}
+
+func (f *fakeDiscord) Profile(userID string) (string, string, error) {
+	if p, ok := f.profiles[userID]; ok {
+		return p[0], p[1], nil
+	}
+	return "", "", errNotMember
 }
 
 func (f *fakeDiscord) PostMessage(channelID, content string) error {

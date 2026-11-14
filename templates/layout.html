@@ -378,6 +378,28 @@
   .places .who { color: var(--muted); font-size: .88rem; }
   @media (max-width: 560px) { .places li { grid-template-columns: 4.5ch 1fr; } .places .who { grid-column: 2; } }
   .place { color: var(--text) !important; font-weight: 900; font-style: italic; white-space: nowrap; }
+  /* players: avatar, name, and a card with their Discord and Steam names */
+  .ava { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: #26262c; box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
+  .ava.none { display: inline-grid; place-items: center; color: #c9c9cf; font-size: .75rem; font-weight: 900; }
+  .who-cell { position: relative; display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; outline-offset: 2px; cursor: default; }
+  .who-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who-card { position: absolute; left: -6px; top: calc(100% + 8px); z-index: 20; display: none; align-items: center; gap: 12px; min-width: 220px; padding: 12px 14px; background: #0c0c0e; box-shadow: inset 0 0 0 1px #3a3a42, 0 16px 34px -12px rgba(0,0,0,.9); white-space: nowrap; font-size: .8rem; font-weight: 600; color: var(--muted); }
+  .who-card .ava { width: 44px; height: 44px; }
+  .who-card > span { display: grid; gap: 2px; }
+  .who-card b { color: var(--text); font-size: .95rem; font-weight: 800; }
+  .who-cell:hover .who-card, .who-cell:focus .who-card { display: flex; }
+  body.obs .who-card { display: none !important; }
+  .team li .who-cell { flex: 1; }
+  .team li .no, .team li .c, .team li .lvl-ring { flex: none; }
+  .team ol { grid-template-columns: minmax(0, 1fr); }
+  .team li { min-width: 0; }
+  .who-line { display: inline-flex; align-items: center; gap: 12px; min-width: 0; vertical-align: middle; }
+  .who-line .ava { width: 36px; height: 36px; }
+  .who-line > span { display: grid; min-width: 0; }
+  .who-line b { font-weight: 700; overflow-wrap: anywhere; }
+  .who-line small { color: var(--muted); font-size: .78rem; font-weight: 600; overflow-wrap: anywhere; }
+  .pick-grid .who { display: grid; }
+  .pick-grid .who b, .pick-grid .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sound-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; background: none; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.6); color: #fff; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; }
   .sound-toggle:hover { box-shadow: inset 0 0 0 1.5px #fff; }
   .sound-toggle .waves { display: none; }

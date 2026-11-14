@@ -55,6 +55,7 @@ func (s *Server) callback(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	go s.refreshProfile(*player) // pick up a name or avatar changed since the last refresh
 	cookie, _, err := s.newSession(player.ID)
 	if err != nil {
 		return err

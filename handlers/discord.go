@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,6 +22,61 @@ type Discord interface {
 	Member(token string) (joinedAt *time.Time, roles []string, err error)
 	AddRole(userID, roleID string) error
 	PostMessage(channelID, content string) error
+	Profile(userID string) (name, avatar string, err error)
+}
+
+// errNotMember is Profile's answer for someone who has left the server.
+var errNotMember = errors.New("not a server member")
+
+// Profile reads how a member appears in the server with the bot: server nickname, else display name,
+// else username, and the avatar image (the server one if set).
+func (d *DiscordClient) Profile(userID string) (string, string, error) {
+	req, err := http.NewRequest(http.MethodGet, discordAPI+"/guilds/"+d.guildID+"/members/"+userID, nil)
+	if err != nil {
+		return "", "", err
+	}
+	req.Header.Set("Authorization", "Bot "+d.botToken)
+	res, err := d.http.Do(req)
+	if err != nil {
+		return "", "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusNotFound {
+		return "", "", errNotMember
+	}
+	var out struct {
+		Nick   *string `json:"nick"`
+		Avatar *string `json:"avatar"`
+		User   struct {
+			ID         string  `json:"id"`
+			Username   string  `json:"username"`
+			GlobalName *string `json:"global_name"`
+			Avatar     *string `json:"avatar"`
+		} `json:"user"`
+	}
+	if err := decode(res, &out); err != nil {
+		return "", "", err
+	}
+	return memberName(out.Nick, out.User.GlobalName, out.User.Username), memberAvatar(d.guildID, userID, out.Avatar, out.User.Avatar), nil
+}
+
+func memberName(nick, global *string, username string) string {
+	for _, n := range []*string{nick, global} {
+		if n != nil && strings.TrimSpace(*n) != "" {
+			return strings.TrimSpace(*n)
+		}
+	}
+	return username
+}
+
+func memberAvatar(guildID, userID string, guildHash, userHash *string) string {
+	switch {
+	case guildHash != nil && *guildHash != "":
+		return "https://cdn.discordapp.com/guilds/" + guildID + "/users/" + userID + "/avatars/" + *guildHash + ".png?size=64"
+	case userHash != nil && *userHash != "":
+		return "https://cdn.discordapp.com/avatars/" + userID + "/" + *userHash + ".png?size=64"
+	}
+	return ""
 }
 
 type DiscordClient struct {

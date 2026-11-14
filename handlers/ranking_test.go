@@ -180,7 +180,7 @@ func TestPlayersPool(t *testing.T) {
 	}
 
 	cookie, _ := ts.login(t, me)
-	if page := body(t, ts.get(t, "/players", cookie)); !strings.Contains(page, `me<span class="tag me">Та</span>`) || !strings.Contains(page, "Миний бүртгэл") {
+	if page := body(t, ts.get(t, "/players", cookie)); !strings.Contains(page, `<b>me</b><small>@me</small></span></span><span class="tag me">Та</span>`) || !strings.Contains(page, "Миний бүртгэл") {
 		t.Error("logged-in player should find themself")
 	}
 }
@@ -244,3 +244,43 @@ func TestAdminLinksStatsSites(t *testing.T) {
 		t.Fatal("a vanity URL only links Steam")
 	}
 }
+
+func TestProfilesShowOnBoards(t *testing.T) {
+	ts := newTestServer(t)
+	p := ts.addPlayer(t, models.Player{DiscordID: "1", DiscordUsername: "bat_01", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(7), SteamName: "BaT", SteamAvatar: "https://avatars.steamstatic.com/a_medium.jpg"})
+	other := ts.addPlayer(t, models.Player{DiscordID: "2", DiscordUsername: "dorj", Status: rules.StatusPaid})
+	ts.addPlayer(t, models.Player{DiscordID: "3", DiscordUsername: "unpaid", Status: rules.StatusEligible})
+	ts.discord.profiles = map[string][2]string{"1": {"Бат-Эрдэнэ", "https://cdn.discordapp.com/avatars/1/x.png?size=64"}, "2": {"Dorj", ""}, "3": {"Should not", ""}}
+	profilePause = 0
+	ts.RefreshProfiles()
+
+	var got models.Player
+	ts.DB.First(&got, p.ID)
+	if got.DiscordName != "Бат-Эрдэнэ" || got.DiscordAvatar == "" || got.DiscordCheckedAt == nil {
+		t.Fatalf("profile %+v", got)
+	}
+	var unpaid models.Player
+	ts.DB.Where("discord_id = ?", "3").First(&unpaid)
+	if unpaid.DiscordName != "" {
+		t.Fatal("refreshed an unpaid player")
+	}
+	var paid models.Player
+	ts.DB.First(&paid, other.ID)
+	if paid.DiscordName != "Dorj" {
+		t.Fatalf("paid player %+v", paid)
+	}
+
+	page := body(t, ts.get(t, "/players"))
+	// The server name leads, the Discord username and Steam name follow, and the Steam avatar wins over Discord's.
+	if !strings.Contains(page, "<b>Бат-Эрдэнэ</b>") || !strings.Contains(page, "@bat_01 · Steam: BaT") || !strings.Contains(page, "a_medium.jpg") || strings.Contains(page, "avatars/1/x.png") {
+		t.Fatal("players page")
+	}
+	if memberName(nil, nil, "u") != "u" || memberName(nil, strPtr("G"), "u") != "G" || memberName(strPtr("N"), strPtr("G"), "u") != "N" {
+		t.Fatal("member name order")
+	}
+	if initial("_bat") != "B" || initial("") != "?" {
+		t.Fatal("initial")
+	}
+}
+
+func strPtr(s string) *string { return &s }

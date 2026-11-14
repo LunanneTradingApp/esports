@@ -138,9 +138,14 @@ type MatchGame struct {
 }
 
 type Player struct {
-	ID                  uint   `gorm:"primaryKey"`
-	DiscordID           string `gorm:"uniqueIndex;not null"`
-	DiscordUsername     string
+	ID              uint   `gorm:"primaryKey"`
+	DiscordID       string `gorm:"uniqueIndex;not null"`
+	DiscordUsername string
+	// DiscordName is the name people see in the LUNANNE server (server nickname, else display name);
+	// DiscordAvatar is the avatar image URL. The bot refreshes both; empty until it has.
+	DiscordName         string `gorm:"not null;default:''"`
+	DiscordAvatar       string `gorm:"not null;default:''"`
+	DiscordCheckedAt    *time.Time
 	JoinedAt            *time.Time
 	HasRole             bool
 	EligibilityOverride bool
