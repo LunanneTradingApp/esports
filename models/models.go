@@ -18,6 +18,50 @@ const (
 	ReasonIneligible  = "ineligible"
 )
 
+// Tournament is one event the site runs. Every new table for teams, the draft or matches
+// carries a TournamentID, so the site can host more than one tournament later.
+type Tournament struct {
+	ID       uint   `gorm:"primaryKey"`
+	Slug     string `gorm:"uniqueIndex;not null"`
+	Name     string `gorm:"not null"`
+	Game     string `gorm:"not null"`
+	TeamSize int    `gorm:"not null"`
+	Fee      int64  `gorm:"not null"`
+	OpenAt   time.Time
+	CloseAt  time.Time // exclusive
+
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Team is one team in one tournament. A drafted team starts with its captain and fills up pick by pick.
+type Team struct {
+	ID           uint   `gorm:"primaryKey"`
+	TournamentID uint   `gorm:"not null;uniqueIndex:idx_team_captain;uniqueIndex:idx_team_order"`
+	Name         string `gorm:"not null;default:''"`
+	// CaptainPlayerID is unique per tournament: one player captains at most one team.
+	CaptainPlayerID uint `gorm:"not null;uniqueIndex:idx_team_captain"`
+	// DraftOrder is the team's place in the first draft round, from the captains' wheel spin, starting at 1.
+	DraftOrder int `gorm:"not null;uniqueIndex:idx_team_order"`
+	// Seed is the team's bracket position; nil until the bracket is made.
+	Seed *int
+
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// TeamMember puts one player on one team. The unique index keeps a player on at most one team per tournament.
+type TeamMember struct {
+	ID           uint `gorm:"primaryKey"`
+	TournamentID uint `gorm:"not null;uniqueIndex:idx_member_player"`
+	TeamID       uint `gorm:"not null;index"`
+	PlayerID     uint `gorm:"not null;uniqueIndex:idx_member_player"`
+	// PickedRound is the draft round the player was picked in; 0 is the captain.
+	PickedRound int `gorm:"not null;default:0"`
+
+	CreatedAt time.Time
+}
+
 type Player struct {
 	ID                  uint   `gorm:"primaryKey"`
 	DiscordID           string `gorm:"uniqueIndex;not null"`

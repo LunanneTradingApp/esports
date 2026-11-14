@@ -11,6 +11,11 @@ import (
 )
 
 const (
+	// TournamentSlug names this cup's row in the tournaments table; new tournament-scoped tables point at it.
+	TournamentSlug = "cs2-cup-2026"
+	TournamentName = "LUNANNE CS2 CUP 2026"
+	GameCS2        = "cs2"
+
 	Fee = 50000
 
 	StatusIneligible = "ineligible"
