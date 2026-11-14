@@ -53,6 +53,18 @@
   </form>
   {{end}}
   <div class="teams">{{range $i, $t := $d.Teams}}{{template "teamcard" (teamCard $d $i)}}{{end}}</div>
+  <details>
+    <summary>Багийн нэр солих</summary>
+    <p class="dim">Ахлагч нэрээ өөрөө «Миний бүртгэл» хуудаснаас өгнө. Энд зохион байгуулагч хэзээ ч сольж болно.</p>
+    {{range $d.Teams}}
+    <form class="row" method="post" action="/admin/teams/{{.ID}}/name">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <span class="order">{{.DraftOrder}}</span>
+      <input type="text" name="name" value="{{.Name}}" placeholder="{{.Label}}" minlength="2" maxlength="24" required aria-label="{{.DraftOrder}}-р багийн нэр">
+      <button class="btn small">Хадгалах</button>
+    </form>
+    {{end}}
+  </details>
 
   {{if not $d.Done}}
   <h2>Сонгогдоогүй <em>тоглогчид</em> <span class="dim">{{len $d.Pool}}</span></h2>

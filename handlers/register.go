@@ -24,6 +24,10 @@ type registerPage struct {
 	Errors                      map[string]string
 	RoleRequired                bool
 	MonthsRequired              bool
+	// Team is the player's drafted team, once the draft placed them; captains can name it.
+	Team      *draftTeam
+	Captain   bool
+	TeamError string
 }
 
 func (s *Server) step(p *models.Player) string {
@@ -84,6 +88,15 @@ func (s *Server) register(c fiber.Ctx) error {
 	page.Form.SteamURL = savedSteam(player)
 	if msg, ok := steamErrors[c.Query("steam")]; ok {
 		page.Errors = map[string]string{"SteamURL": msg}
+	}
+	if page.Step == "completed" {
+		team, err := myTeam(s.DB, player.ID)
+		if err != nil {
+			return err
+		}
+		page.Team = team
+		page.Captain = team != nil && team.CaptainPlayerID == player.ID
+		page.TeamError = teamNameErrors[c.Query("team")]
 	}
 	return s.render(c, "register", page)
 }

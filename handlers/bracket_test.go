@@ -1,0 +1,331 @@
+package handlers
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"lunanne-esports/models"
+)
+
+func TestSeedOrder(t *testing.T) {
+	if got := fmt.Sprint(seedOrder(8)); got != "[1 8 4 5 2 7 3 6]" {
+		t.Fatalf("order %s", got)
+	}
+	if got := fmt.Sprint(seedOrder(2)); got != "[1 2]" {
+		t.Fatalf("order %s", got)
+	}
+}
+
+func TestRoundRobin(t *testing.T) {
+	for _, n := range []int{3, 4, 5} {
+		seen := map[[2]int]bool{}
+		for _, round := range roundRobin(n) {
+			busy := map[int]bool{}
+			for _, p := range round {
+				if busy[p[0]] || busy[p[1]] {
+					t.Fatalf("n=%d: a team plays twice in one round", n)
+				}
+				busy[p[0]], busy[p[1]] = true, true
+				key := [2]int{min(p[0], p[1]), max(p[0], p[1])}
+				if seen[key] {
+					t.Fatalf("n=%d: pair %v twice", n, key)
+				}
+				seen[key] = true
+			}
+		}
+		if len(seen) != n*(n-1)/2 {
+			t.Fatalf("n=%d: %d pairs", n, len(seen))
+		}
+	}
+}
+
+func TestGroupStandingsHeadToHead(t *testing.T) {
+	a, b, c, d := &bracketTeam{ID: 1, Seed: 1}, &bracketTeam{ID: 2, Seed: 2}, &bracketTeam{ID: 3, Seed: 3}, &bracketTeam{ID: 4, Seed: 4}
+	played := func(x, y *bracketTeam, sx, sy int) matchView {
+		winner := x.ID
+		if sy > sx {
+			winner = y.ID
+		}
+		return matchView{
+			Match: models.Match{Team1ID: &x.ID, Team2ID: &y.ID, Status: models.MatchDone, WinnerTeamID: &winner},
+			Team1: x, Team2: y, Games: []models.MatchGame{{N: 1, Score1: sx, Score2: sy}},
+		}
+	}
+	// A and B both win twice; A has the better round difference but B beat A. C and D win once; C beat D.
+	got := groupStandings([]matchView{
+		played(a, c, 13, 0), played(a, d, 13, 0), played(b, a, 13, 12),
+		played(b, c, 13, 11), played(d, b, 13, 0), played(c, d, 13, 5),
+	})
+	var order []uint
+	for _, s := range got {
+		order = append(order, s.Team.ID)
+	}
+	if fmt.Sprint(order) != "[2 1 3 4]" || got[0].Place != 1 || got[1].Wins != 2 {
+		t.Fatalf("standings %v %+v", order, got)
+	}
+}
+
+// draftTeams runs a full draft for n teams of five through the admin pages.
+func (ts *testServer) draftTeams(t *testing.T, cookie *http.Cookie, csrf string, n int) {
+	t.Helper()
+	p := ts.readyPlayers(t, n*5)
+	var captains []uint
+	for i := range n {
+		captains = append(captains, p[i].ID)
+	}
+	ts.setCaptains(t, cookie, csrf, captains...)
+	for {
+		state := ts.draftState(t)
+		if state.Done() {
+			return
+		}
+		if res := ts.pick(t, cookie, csrf, state.PickNo, state.Pool[0].PlayerID); res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("pick %d: %d", state.PickNo, res.StatusCode)
+		}
+	}
+}
+
+func (ts *testServer) bracketState(t *testing.T) bracketState {
+	t.Helper()
+	b, err := loadBracket(ts.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func (ts *testServer) result(t *testing.T, cookie *http.Cookie, csrf string, id uint, form url.Values) *http.Response {
+	t.Helper()
+	form.Set("csrf", csrf)
+	return ts.post(t, fmt.Sprintf("/admin/matches/%d/result", id), form, cookie)
+}
+
+func TestBracketNeedsFinishedDraft(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 10)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID)
+	form := url.Values{"csrf": {csrf}, "format": {"single"}, "bo": {"1"}, "final_bo": {"3"}}
+	if res := ts.post(t, "/admin/bracket/create", form, cookie); res.StatusCode != http.StatusConflict {
+		t.Fatalf("bracket before draft end: %d", res.StatusCode)
+	}
+	form.Set("bo", "2")
+	if res := ts.post(t, "/admin/bracket/create", form, cookie); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("bad best-of: %d", res.StatusCode)
+	}
+}
+
+func TestSingleEliminationWithBye(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 7)
+
+	res := ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"single"}, "bo": {"1"}, "final_bo": {"3"}}, cookie)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create: %d %s", res.StatusCode, body(t, res))
+	}
+	b := ts.bracketState(t)
+	if len(b.Playoff) != 3 || len(b.Playoff[0].Matches) != 4 || b.Playoff[2].Name != "Финал" || b.Playoff[2].Matches[0].BestOf != 3 {
+		t.Fatalf("shape %+v", b.Playoff)
+	}
+	// Seed 1 (strongest total) has the bye and already waits in the semi-final.
+	top := b.Seeded[0]
+	first := b.Playoff[0].Matches[0]
+	if first.Status != models.MatchBye || first.Team1 != top || b.Playoff[1].Matches[0].Team1 != top {
+		t.Fatalf("bye %+v", first)
+	}
+	if b.Seeded[0].Total < b.Seeded[6].Total {
+		t.Fatal("seeds not by level total")
+	}
+
+	// Bad scores are refused.
+	m := b.Playoff[0].Matches[1] // seed 4 v seed 5
+	for name, form := range map[string]url.Values{
+		"tie":       {"a1": {"13"}, "b1": {"13"}},
+		"no result": {},
+		"letters":   {"a1": {"x"}, "b1": {"3"}},
+	} {
+		if res := ts.result(t, cookie, csrf, m.ID, form); res.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d", name, res.StatusCode)
+		}
+	}
+	if res := ts.result(t, cookie, csrf, b.Playoff[1].Matches[1].ID, url.Values{"a1": {"13"}, "b1": {"3"}}); res.StatusCode != http.StatusConflict {
+		t.Fatalf("result for a match without teams: %d", res.StatusCode)
+	}
+
+	// Round 1: side 1 wins each; the winner moves into the semi-final.
+	for _, m := range b.Playoff[0].Matches[1:] {
+		if res := ts.result(t, cookie, csrf, m.ID, url.Values{"map1": {"Mirage"}, "a1": {"13"}, "b1": {"7"}}); res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("result: %d %s", res.StatusCode, body(t, res))
+		}
+	}
+	b = ts.bracketState(t)
+	semi := b.Playoff[1].Matches[0]
+	if semi.Status != models.MatchReady || semi.Team2 == nil || semi.Team2.ID != *b.Playoff[0].Matches[1].Team1ID {
+		t.Fatalf("semi %+v", semi.Match)
+	}
+
+	// Changing a saved result needs a note, and moves the new winner on instead.
+	changed := url.Values{"a1": {"10"}, "b1": {"13"}}
+	if res := ts.result(t, cookie, csrf, b.Playoff[0].Matches[1].ID, changed); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("change without note: %d", res.StatusCode)
+	}
+	changed.Set("note", "оноог буруу оруулсан")
+	if res := ts.result(t, cookie, csrf, b.Playoff[0].Matches[1].ID, changed); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("change: %d", res.StatusCode)
+	}
+	b = ts.bracketState(t)
+	if b.Playoff[1].Matches[0].Team2.ID != *b.Playoff[0].Matches[1].Team2ID || b.Playoff[0].Matches[1].Note != "оноог буруу оруулсан" {
+		t.Fatal("changed winner did not move on")
+	}
+
+	// Semi-finals: one by forfeit.
+	if res := ts.result(t, cookie, csrf, b.Playoff[1].Matches[0].ID, url.Values{"a1": {"16"}, "b1": {"14"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("semi 1: %d", res.StatusCode)
+	}
+	if res := ts.result(t, cookie, csrf, b.Playoff[1].Matches[1].ID, url.Values{"forfeit": {"2"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("semi 2: %d", res.StatusCode)
+	}
+	// Round 1 is locked now that its winner played the semi.
+	if res := ts.result(t, cookie, csrf, b.Playoff[0].Matches[1].ID, url.Values{"a1": {"13"}, "b1": {"0"}, "note": {"x"}}); res.StatusCode != http.StatusConflict {
+		t.Fatalf("edit after next played: %d", res.StatusCode)
+	}
+	if res := ts.post(t, "/admin/bracket/reset", url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusConflict {
+		t.Fatalf("reset after results: %d", res.StatusCode)
+	}
+
+	b = ts.bracketState(t)
+	final := b.Playoff[2].Matches[0]
+	if b.Playoff[1].Matches[1].Score(2) != "W" || b.Playoff[1].Matches[1].Score(1) != "FF" {
+		t.Fatal("forfeit score")
+	}
+	// BO3 final: a third map after 2–0 is refused; 2–1 decides it.
+	if res := ts.result(t, cookie, csrf, final.ID, url.Values{"a1": {"13"}, "b1": {"5"}, "a2": {"13"}, "b2": {"5"}, "a3": {"5"}, "b3": {"13"}}); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("map after decided: %d", res.StatusCode)
+	}
+	if res := ts.result(t, cookie, csrf, final.ID, url.Values{"a1": {"13"}, "b1": {"5"}}); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("undecided BO3: %d", res.StatusCode)
+	}
+	if res := ts.result(t, cookie, csrf, final.ID, url.Values{"map1": {"Nuke"}, "a1": {"5"}, "b1": {"13"}, "a2": {"13"}, "b2": {"9"}, "a3": {"13"}, "b3": {"11"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("final: %d", res.StatusCode)
+	}
+
+	b = ts.bracketState(t)
+	if b.Champion == nil || b.Champion.ID != *final.Team1ID {
+		t.Fatalf("champion %+v", b.Champion)
+	}
+	var places []string
+	for _, p := range b.Placements {
+		places = append(places, p.Place)
+	}
+	if strings.Join(places, ",") != "1,2,3–4,3–4,5–7,5–7,5–7" {
+		t.Fatalf("placements %v", places)
+	}
+
+	page := body(t, ts.get(t, "/bracket"))
+	if !strings.Contains(page, "Аварга") || !strings.Contains(page, b.Champion.Label) || !strings.Contains(page, "Nuke 5:13") {
+		t.Fatal("public bracket lacks the result")
+	}
+
+	// Clearing the final needs a note and leaves it ready again.
+	if res := ts.post(t, fmt.Sprintf("/admin/matches/%d/clear", final.ID), url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("clear without note: %d", res.StatusCode)
+	}
+	if res := ts.post(t, fmt.Sprintf("/admin/matches/%d/clear", final.ID), url.Values{"csrf": {csrf}, "note": {"дахин тоглоно"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("clear: %d", res.StatusCode)
+	}
+	if b = ts.bracketState(t); b.Champion != nil || b.Playoff[2].Matches[0].Status != models.MatchReady {
+		t.Fatal("final not cleared")
+	}
+}
+
+func TestGroupsThenPlayoff(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 7)
+
+	if res := ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"groups"}, "groups": {"2"}, "bo": {"1"}, "final_bo": {"3"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create: %d %s", res.StatusCode, body(t, res))
+	}
+	b := ts.bracketState(t)
+	// Seeds snake across the groups: 1, 4, 5 in A; 2, 3, 6, 7 in B.
+	if len(b.Groups) != 2 || len(b.Groups[0].Matches) != 3 || len(b.Groups[1].Matches) != 6 || len(b.Groups[1].Standings) != 4 {
+		t.Fatalf("groups %d %d", len(b.Groups[0].Matches), len(b.Groups[1].Matches))
+	}
+	if b.Groups[0].Standings[0].Team.Seed != 1 || b.Groups[1].Standings[0].Team.Seed != 2 {
+		t.Fatalf("seeding %v", b.Groups[0].Standings)
+	}
+
+	playoff := url.Values{"csrf": {csrf}, "advance": {"2"}, "bo": {"1"}, "final_bo": {"3"}}
+	if res := ts.post(t, "/admin/bracket/playoff", playoff, cookie); res.StatusCode != http.StatusConflict {
+		t.Fatalf("playoff before groups end: %d", res.StatusCode)
+	}
+
+	// The better seed wins every group match.
+	for _, g := range b.Groups {
+		for _, m := range g.Matches {
+			form := url.Values{"a1": {"13"}, "b1": {"8"}}
+			if m.Team2.Seed < m.Team1.Seed {
+				form = url.Values{"a1": {"8"}, "b1": {"13"}}
+			}
+			if res := ts.result(t, cookie, csrf, m.ID, form); res.StatusCode != http.StatusSeeOther {
+				t.Fatalf("group result: %d", res.StatusCode)
+			}
+		}
+	}
+	if res := ts.post(t, "/admin/bracket/playoff", playoff, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("playoff: %d %s", res.StatusCode, body(t, res))
+	}
+	b = ts.bracketState(t)
+	a, bb := b.Groups[0].Standings, b.Groups[1].Standings
+	semis := b.Playoff[0].Matches
+	if len(b.Playoff) != 2 || semis[0].Team1 != a[0].Team || semis[0].Team2 != bb[1].Team || semis[1].Team1 != bb[0].Team || semis[1].Team2 != a[1].Team {
+		t.Fatalf("semis %v v %v, %v v %v", semis[0].Team1.Seed, semis[0].Team2.Seed, semis[1].Team1.Seed, semis[1].Team2.Seed)
+	}
+	// Group results are locked once the playoff exists.
+	if res := ts.result(t, cookie, csrf, b.Groups[0].Matches[0].ID, url.Values{"a1": {"0"}, "b1": {"13"}, "note": {"x"}}); res.StatusCode != http.StatusConflict {
+		t.Fatalf("group edit after playoff: %d", res.StatusCode)
+	}
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "A <em>групп</em>") || !strings.Contains(page, "Хагас шигшээ") {
+		t.Fatal("public page lacks groups or playoff")
+	}
+}
+
+func TestBracketAdminOnlyAndSchedule(t *testing.T) {
+	ts := newTestServer(t)
+	player := ts.addPlayer(t, models.Player{DiscordID: "100"})
+	pc, pcsrf := ts.login(t, player)
+	if res := ts.get(t, "/admin/bracket", pc); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("player saw admin bracket: %d", res.StatusCode)
+	}
+	if res := ts.post(t, "/admin/matches/1/result", url.Values{"csrf": {pcsrf}}, pc); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("player posted a result: %d", res.StatusCode)
+	}
+	if res := ts.get(t, "/bracket"); res.StatusCode != http.StatusOK || !strings.Contains(body(t, res), "draft дууссаны дараа") {
+		t.Fatal("empty public bracket")
+	}
+
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 2)
+	if res := ts.get(t, "/admin/bracket", cookie); res.StatusCode != http.StatusOK || !strings.Contains(body(t, res), "Bracket үүсгэх") {
+		t.Fatal("admin bracket setup")
+	}
+	ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"single"}, "bo": {"1"}, "final_bo": {"1"}}, cookie)
+	final := ts.bracketState(t).Playoff[0].Matches[0]
+	if res := ts.post(t, fmt.Sprintf("/admin/matches/%d/schedule", final.ID), url.Values{"csrf": {csrf}, "at": {"2026-11-20T20:00"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("schedule: %d", res.StatusCode)
+	}
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "11.20 20:00") {
+		t.Fatal("public bracket lacks the start time")
+	}
+	if page := body(t, ts.get(t, "/admin/bracket", cookie)); !strings.Contains(page, `value="2026-11-20T20:00"`) {
+		t.Fatal("admin form lacks the start time")
+	}
+	// With no result yet the bracket can be made again.
+	if res := ts.post(t, "/admin/bracket/reset", url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusSeeOther || ts.bracketState(t).Matches != 0 {
+		t.Fatalf("reset: %d", res.StatusCode)
+	}
+}

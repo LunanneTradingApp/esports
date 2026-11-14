@@ -1,6 +1,6 @@
 {{define "players"}}{{template "top" "Тоглогчид"}}
 <body>
-<header class="bar">{{template "brand"}}<nav><a href="/register">{{if .LoggedIn}}Миний бүртгэл{{else if .Closed}}Нэвтрэх{{else}}Бүртгүүлэх{{end}}</a></nav></header>
+<header class="bar">{{template "brand"}}<nav><a href="/draft">Draft</a><a href="/bracket">Bracket</a><a href="/register">{{if .LoggedIn}}Миний бүртгэл{{else if .Closed}}Нэвтрэх{{else}}Бүртгүүлэх{{end}}</a></nav></header>
 <main>
   <h1>Бүртгүүлсэн <em>тоглогчид</em></h1>
   <p class="count"><b>{{len .Players}}</b> тоглогч бүртгэлээ дуусгасан.</p>

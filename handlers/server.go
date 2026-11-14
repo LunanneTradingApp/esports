@@ -52,6 +52,9 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Get("/players", s.players)
 	app.Get("/draft", s.draft)
 	app.Get("/draft/board", s.draftBoard)
+	app.Post("/team/name", s.teamName)
+	app.Get("/bracket", s.bracket)
+	app.Get("/bracket/board", s.bracketBoard)
 	app.Post("/payments/sms", s.sms)
 
 	s.adminRoutes(app)
@@ -59,7 +62,7 @@ func (s *Server) Routes(app *fiber.App) {
 
 func (s *Server) render(c fiber.Ctx, name string, data any) error {
 	s.parseOnce.Do(func() {
-		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID, "teamCard": teamCard}).ParseFS(s.Templates, "templates/*.html"))
+		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID, "teamCard": teamCard, "teamCardOf": teamCardOf, "seq": seq, "gameAt": gameAt, "ub": ub, "madmin": madmin}).ParseFS(s.Templates, "templates/*.html"))
 	})
 	var page bytes.Buffer
 	if err := s.templates.ExecuteTemplate(&page, name, data); err != nil {

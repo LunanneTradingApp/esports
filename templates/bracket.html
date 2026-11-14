@@ -1,0 +1,179 @@
+{{define "matchcard"}}<div class="match {{.Status}}">
+  {{with .ScheduledAt}}<div class="when">{{(ub .).Format "01.02 15:04"}}</div>{{end}}
+  <div class="side{{if .Won 1}} win{{end}}"><span class="tn">{{with .Team1}}{{.Label}}{{else}}{{if eq $.Status "bye"}}—{{else}}Тодроогүй{{end}}{{end}}</span><b>{{.Score 1}}</b></div>
+  <div class="side{{if .Won 2}} win{{end}}"><span class="tn">{{with .Team2}}{{.Label}}{{else}}{{if eq $.Status "bye"}}—{{else}}Тодроогүй{{end}}{{end}}</span><b>{{.Score 2}}</b></div>
+  {{if eq .Status "bye"}}<div class="maps">Тоглолтгүй дараагийн шатанд</div>{{else if .Games}}<div class="maps">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</div>{{else if eq .Status "done"}}<div class="maps">Техникийн ялалт</div>{{else}}<div class="maps">BO{{.BestOf}}</div>{{end}}
+</div>{{end}}
+
+{{define "standings"}}<div class="scroll"><table class="pool standings">
+  <tr><th>#</th><th>Баг</th><th title="Тоглосон">Т</th><th title="Хожсон">Х</th><th title="Хожигдсон">Я</th><th title="Round-ын зөрүү">+/−</th></tr>
+  {{range .}}<tr><td class="n">{{.Place}}</td><td class="name">{{.Team.Label}}</td><td>{{.Played}}</td><td>{{.Wins}}</td><td>{{.Losses}}</td><td>{{if gt .Diff 0}}+{{end}}{{.Diff}}</td></tr>{{end}}
+</table></div>{{end}}
+
+{{define "results"}}{{with .Champion}}<section class="champion">
+  <p class="eyebrow">Аварга</p>
+  <h2>{{.Label}}</h2>
+  <p>{{range $i, $m := .Members}}{{if $i}} · {{end}}{{$m.Name}}{{end}}</p>
+</section>{{end}}
+{{if .Placements}}<h2>Эцсийн <em>байр</em></h2>
+<div class="scroll"><table class="pool">
+  <tr><th>Байр</th><th>Баг</th><th>Бүрэлдэхүүн</th></tr>
+  {{range .Placements}}<tr><td class="n place">{{.Place}}</td><td class="name">{{.Team.Label}}</td><td class="dim">{{range $i, $m := .Team.Members}}{{if $i}}, {{end}}{{$m.Name}}{{end}}</td></tr>{{end}}
+</table></div>{{end}}{{end}}
+
+{{define "bracketboard"}}{{$b := .Bracket}}<div id="board" hx-get="/bracket/board{{if .OBS}}?obs=1{{end}}" hx-trigger="every 15s" hx-swap="outerHTML">
+  {{if not $b.Matches}}
+  <p>Bracket draft дууссаны дараа гарна. Багуудыг түвшний нийлбэрээр нь эрэмбэлж (seeding), хамгийн хүчтэй нь хамгийн сүүлд тулахаар хослуулна.</p>
+  {{else}}
+  {{template "results" $b}}
+  {{range $b.Groups}}
+  <h2>{{.Name}} <em>групп</em></h2>
+  {{template "standings" .Standings}}
+  <div class="matches">{{range .Matches}}{{template "matchcard" .}}{{end}}</div>
+  {{end}}
+  {{if $b.Playoff}}
+  {{if $b.Groups}}<h2>Playoff</h2>{{end}}
+  <div class="rounds">{{range $b.Playoff}}<div class="round"><h3>{{.Name}}</h3><div class="round-body">{{range .Matches}}{{template "matchcard" .}}{{end}}</div></div>{{end}}</div>
+  {{end}}
+  {{end}}
+</div>{{end}}
+
+{{define "bracket"}}{{template "top" "Bracket"}}
+<body{{if .OBS}} class="obs"{{end}}>
+{{if not .OBS}}<header class="bar">{{template "brand"}}<nav><a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>{{end}}
+<main class="wide">
+  {{if not .OBS}}<h1>Тоглолтын <em>схем</em></h1>{{end}}
+  {{template "bracketboard" .}}
+</main>
+<script src="/static/htmx.min.js"></script>
+</body>
+</html>
+{{end}}
+
+{{define "matchadmin"}}<div class="match-admin" id="m{{.M.ID}}">
+  {{template "matchcard" .M}}
+  {{if .M.Editable}}
+  <details>
+    <summary>{{if eq .M.Status "done"}}Үр дүн засах{{else}}Үр дүн оруулах{{end}}</summary>
+    <form method="post" action="/admin/matches/{{.M.ID}}/result" class="result">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      {{range $n := seq .M.BestOf}}{{$g := gameAt $.M.Games $n}}
+      <div class="row game"><span class="order">{{$n}}</span>
+        <input type="text" name="map{{$n}}" value="{{$g.Map}}" placeholder="Map" list="maps" aria-label="{{$n}}-р map">
+        <input type="text" name="a{{$n}}" value="{{if $g.N}}{{$g.Score1}}{{end}}" inputmode="numeric" placeholder="{{$.M.Team1.Label}}" aria-label="{{$.M.Team1.Label}}, {{$n}}-р map-ын оноо">
+        <input type="text" name="b{{$n}}" value="{{if $g.N}}{{$g.Score2}}{{end}}" inputmode="numeric" placeholder="{{$.M.Team2.Label}}" aria-label="{{$.M.Team2.Label}}, {{$n}}-р map-ын оноо">
+      </div>
+      {{end}}
+      <select name="forfeit" aria-label="Техникийн ялалт">
+        <option value="">Тоглосон: оноогоор</option>
+        <option value="1">Техникийн ялалт: {{.M.Team1.Label}}</option>
+        <option value="2">Техникийн ялалт: {{.M.Team2.Label}}</option>
+      </select>
+      <input type="text" name="note" maxlength="300" placeholder="{{if eq .M.Status "done"}}Засварын шалтгаан (заавал){{else}}Тэмдэглэл{{end}}" aria-label="Тэмдэглэл">
+      <button class="btn small">Хадгалах</button>
+    </form>
+    {{if eq .M.Status "done"}}
+    <form method="post" action="/admin/matches/{{.M.ID}}/clear" class="row">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="text" name="note" maxlength="300" required placeholder="Цуцлах шалтгаан" aria-label="Цуцлах шалтгаан">
+      <button class="btn small">Үр дүн цуцлах</button>
+    </form>
+    {{end}}
+    {{with .M.Note}}<p class="dim">Сүүлийн тэмдэглэл: {{.}}</p>{{end}}
+  </details>
+  {{end}}
+  {{if ne .M.Status "bye"}}
+  <form method="post" action="/admin/matches/{{.M.ID}}/schedule" class="row when-form">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="datetime-local" name="at" value="{{with .M.ScheduledAt}}{{(ub .).Format "2006-01-02T15:04"}}{{end}}" aria-label="Эхлэх цаг (Улаанбаатар)">
+    <button class="btn small">Цаг</button>
+  </form>
+  {{end}}
+</div>{{end}}
+
+{{define "adminbracket"}}{{template "top" "Bracket"}}
+<body>
+<header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
+<main class="wide">
+  <h1>Тоглолтын <em>схем</em></h1>
+  {{template "adminnav" "bracket"}}
+  {{$csrf := .CSRF}}{{$b := .Bracket}}
+  <datalist id="maps"><option>Ancient</option><option>Anubis</option><option>Dust2</option><option>Inferno</option><option>Mirage</option><option>Nuke</option><option>Overpass</option><option>Train</option></datalist>
+
+  {{if not $b.Matches}}
+    {{if not $b.Draft.Done}}
+    <p>Draft дууссаны дараа bracket үүсгэнэ. <a href="/admin/draft">Draft руу</a></p>
+    {{else}}
+    <h2>Seeding</h2>
+    <p>Багуудыг түвшний нийлбэрээр эрэмбэлсэн. 1-р seed хамгийн хүчтэй. Single elimination-д 1 ба 2-р seed зөвхөн финалд тулна. Баг 2, 4, 8… хүрэхгүй бол дээд seed-үүд эхний тойрогт тоглолтгүй (bye) дараагийн шатанд шилжинэ.</p>
+    <div class="scroll"><table class="pool">
+      <tr><th>Seed</th><th>Баг</th><th>Σ түвшин</th></tr>
+      {{range $b.Seeded}}<tr><td class="n">{{.Seed}}</td><td class="name">{{.Label}}</td><td>{{.Total}}</td></tr>{{end}}
+    </table></div>
+    <form method="post" action="/admin/bracket/create" class="setup">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <fieldset><legend>Формат</legend>
+        <label class="choice"><input type="radio" name="format" value="single" checked> Single elimination</label>
+        <label class="choice"><input type="radio" name="format" value="groups"> Групп (бүгд бүгдтэйгээ) → playoff</label>
+      </fieldset>
+      <div class="row">
+        <label>Групп <select name="groups"><option>2</option><option>3</option><option>4</option></select></label>
+        <label>Тоглолт <select name="bo"><option value="1">BO1</option><option value="3">BO3</option></select></label>
+        <label>Финал <select name="final_bo"><option value="3">BO3</option><option value="1">BO1</option><option value="5">BO5</option></select></label>
+      </div>
+      <p class="dim">Групптэй форматад финалын тохиргоог playoff үүсгэхдээ дахин сонгоно.</p>
+      <button class="btn">Bracket үүсгэх</button>
+    </form>
+    {{end}}
+  {{else}}
+    {{if not $b.Results}}
+    <form method="post" action="/admin/bracket/reset" class="inline">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <button class="btn small">Bracket устгаж дахин үүсгэх</button>
+    </form>
+    <p class="dim">Үр дүн оруулж эхэлсний дараа bracket-ийг устгах боломжгүй.</p>
+    {{end}}
+
+    {{template "results" $b}}
+
+    {{range $b.Groups}}
+    <h2>{{.Name}} <em>групп</em></h2>
+    {{template "standings" .Standings}}
+    <div class="matches">{{range .Matches}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div>
+    {{end}}
+
+    {{if and $b.GroupsDone (not $b.Playoff)}}
+    <h2>Playoff <em>үүсгэх</em></h2>
+    <form method="post" action="/admin/bracket/playoff" class="setup">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <div class="row">
+        <label>Группээс <select name="advance"><option>2</option><option>1</option><option>3</option><option>4</option></select> баг</label>
+        <label>Тоглолт <select name="bo"><option value="1">BO1</option><option value="3">BO3</option></select></label>
+        <label>Финал <select name="final_bo"><option value="3">BO3</option><option value="1">BO1</option><option value="5">BO5</option></select></label>
+      </div>
+      <p class="dim">Группийн 1-р байрууд эхэнд seed авна, тул группийн ялагч өөр группийн 2-р байртай тулна.</p>
+      <button class="btn">Playoff үүсгэх</button>
+    </form>
+    {{end}}
+
+    {{if $b.Playoff}}
+    {{if $b.Groups}}<h2>Playoff</h2>{{end}}
+    <div class="rounds">{{range $b.Playoff}}<div class="round"><h3>{{.Name}}</h3><div class="round-body">{{range .Matches}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div></div>{{end}}</div>
+    {{end}}
+
+    <details>
+      <summary>Багийн нэр солих</summary>
+      {{range $b.Draft.Teams}}
+      <form class="row" method="post" action="/admin/teams/{{.ID}}/name">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="back" value="bracket">
+        <input type="text" name="name" value="{{.Name}}" placeholder="{{.Label}}" minlength="2" maxlength="24" required aria-label="{{.Label}} нэр">
+        <button class="btn small">Хадгалах</button>
+      </form>
+      {{end}}
+    </details>
+  {{end}}
+  <p class="dim">Нийтийн хуудас: <a href="/bracket">/bracket</a> · OBS: <a href="/bracket?obs=1">/bracket?obs=1</a></p>
+</main>
+</body>
+</html>
+{{end}}

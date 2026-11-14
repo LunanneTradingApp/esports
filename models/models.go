@@ -76,6 +76,51 @@ type DraftPick struct {
 	UndoneAt     *time.Time
 }
 
+// Match states: pending waits for a team from an earlier match, ready can be played, done has a
+// winner, and bye is a first-round slot with one team, who goes through without playing.
+const (
+	MatchPending = "pending"
+	MatchReady   = "ready"
+	MatchDone    = "done"
+	MatchBye     = "bye"
+
+	StageGroup   = "group"
+	StagePlayoff = "playoff"
+)
+
+// Match is one series between two teams. Playoff matches name the match their winner goes to.
+type Match struct {
+	ID           uint   `gorm:"primaryKey"`
+	TournamentID uint   `gorm:"not null;index"`
+	Stage        string `gorm:"not null"`
+	GroupNo      int    `gorm:"not null;default:0"` // 1, 2… in the group stage; 0 in the playoff
+	Round        int    `gorm:"not null"`
+	Position     int    `gorm:"not null"`
+	Team1ID      *uint
+	Team2ID      *uint
+	NextMatchID  *uint
+	NextSlot     int    `gorm:"not null;default:0"` // 1 or 2: which side of the next match the winner takes
+	BestOf       int    `gorm:"not null"`
+	Status       string `gorm:"not null"`
+	WinnerTeamID *uint
+	ScheduledAt  *time.Time
+	ReportedBy   string `gorm:"not null;default:''"`
+	Note         string `gorm:"not null;default:''"` // why a result was changed or cleared
+
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// MatchGame is one map of a match, with each side's rounds.
+type MatchGame struct {
+	ID      uint `gorm:"primaryKey"`
+	MatchID uint `gorm:"not null;index"`
+	N       int  `gorm:"not null"`
+	Map     string
+	Score1  int
+	Score2  int
+}
+
 type Player struct {
 	ID                  uint   `gorm:"primaryKey"`
 	DiscordID           string `gorm:"uniqueIndex;not null"`

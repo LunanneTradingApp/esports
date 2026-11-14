@@ -134,7 +134,23 @@
       {{if .Player.Captain}}<dt>Draft</dt><dd>Та багийн ахлагч</dd>{{end}}
     </dl>
   </div>
-  <p><a href="/players">Бүртгүүлсэн бүх тоглогчийг харах</a></p>
+  {{with .Team}}
+  <section id="team">
+    <h2>Таны <em>баг</em></h2>
+    <div class="teams one">{{template "teamcard" (teamCardOf .)}}</div>
+    {{if $.Captain}}
+    <form method="post" action="/team/name">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <label for="team-name">Багийн нэр</label>
+      <input type="text" id="team-name" name="name" value="{{.Name}}" minlength="2" maxlength="24" required placeholder="{{.Label}}"{{if $.TeamError}} aria-invalid="true" aria-describedby="team-error"{{end}}>
+      {{with $.TeamError}}<p class="error" id="team-error">{{.}}</p>{{end}}
+      <p class="hint">Та ахлагч тул багийн нэрийг өгнө. Bracket гарсны дараа нэрийг зөвхөн зохион байгуулагч солино.</p>
+      <button class="btn">Нэр хадгалах</button>
+    </form>
+    {{end}}
+  </section>
+  {{end}}
+  <p><a href="/players">Бүртгүүлсэн бүх тоглогчийг харах</a> · <a href="/draft">Draft</a> · <a href="/bracket">Bracket</a></p>
 {{end}}
 </main>
 <script src="/static/htmx.min.js"></script>

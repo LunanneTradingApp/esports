@@ -456,6 +456,11 @@ func teamCard(d draftState, i int) teamCardData {
 	return teamCardData{Team: t, Turn: i == d.Turn, Empty: make([]struct{}, max(d.Tournament.TeamSize-len(t.Members), 0))}
 }
 
+// teamCardOf is a team card outside a live draft: no turn marker, no empty slots.
+func teamCardOf(t *draftTeam) teamCardData {
+	return teamCardData{Team: *t}
+}
+
 // byTotal orders teams strongest first, then by wheel order; the bracket seeds from it.
 func byTotal(a, b draftTeam) int {
 	return cmp.Or(cmp.Compare(b.Total, a.Total), cmp.Compare(a.DraftOrder, b.DraftOrder))
