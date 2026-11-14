@@ -391,7 +391,7 @@
   /* an invisible strip over the gap, so the pointer can move from the name into the card to reach a link */
   .who-card::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
   .who-links { display: flex; gap: 8px; margin-top: 6px; }
-  .who-links a { display: inline-flex; border-radius: 50%; transition: transform .15s var(--ease-out), box-shadow .15s; }
+  .who-links a { display: inline-flex; border-radius: 4px; transition: transform .15s var(--ease-out), box-shadow .15s; }
   .who-links a:hover, .who-links a:focus-visible { transform: translateY(-1px); box-shadow: 0 0 0 2px #fff; }
   .who-line .who-links { margin: 0 0 0 4px; }
   body.obs .who-card { display: none !important; }
