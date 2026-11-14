@@ -29,6 +29,9 @@ type Tournament struct {
 	Fee      int64  `gorm:"not null"`
 	OpenAt   time.Time
 	CloseAt  time.Time // exclusive
+	// BracketDrawnAt is when the bracket was made by a shuffle draw; the bracket pages play the draw
+	// for viewers in the first minute after it. Nil for a bracket seeded by level total.
+	BracketDrawnAt *time.Time
 
 	CreatedAt time.Time
 	UpdatedAt time.Time

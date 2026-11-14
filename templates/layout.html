@@ -327,6 +327,10 @@
   .m-side + .m-side { border-top: 1px solid var(--line); }
   .m-maps { margin: 0; max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 6px 12px 8px; border-top: 1px solid var(--line); font-size: .74rem; line-height: 1.5; color: #8a8a93; }
   .m-side.path, tr.path td, .places li.path { background: rgba(255,255,255,.1); }
+  /* the shuffle draw: names spin through the teams, then each team locks in with a short flash */
+  .rolling { color: #8a8a93 !important; }
+  .locked { animation: lock-in .6s var(--ease-out); }
+  @keyframes lock-in { from { background: var(--red); color: #fff; } }
   .g-matches { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-top: 12px; }
   .group { margin-top: 8px; }
   .standings td, .standings th { padding: 10px; }

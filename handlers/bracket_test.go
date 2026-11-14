@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"lunanne-esports/models"
 )
@@ -360,5 +361,54 @@ func TestBracketNextMatchAndPolling(t *testing.T) {
 	}
 	if fmt.Sprint(len(pairs(semis)), len(pairs(b.Playoff[1].Matches))) != "1 1" {
 		t.Fatal("pairs")
+	}
+}
+
+func TestShuffleDraw(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 4)
+	byTotal := ts.bracketState(t).Seeded
+
+	// With the test's random source always 0, the shuffle moves the strongest team to the end.
+	res := ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "order": {"shuffle"}, "format": {"single"}, "bo": {"1"}, "final_bo": {"3"}}, cookie)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create: %d", res.StatusCode)
+	}
+	b := ts.bracketState(t)
+	var got, want []uint
+	for i, team := range b.Seeded {
+		got = append(got, team.ID)
+		want = append(want, byTotal[(i+1)%len(byTotal)].ID)
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("seeds %v, want %v", got, want)
+	}
+	if b.Tournament.BracketDrawnAt == nil {
+		t.Fatal("draw time not saved")
+	}
+
+	// For a minute the pages play the draw; the names are marked to roll.
+	page := body(t, ts.get(t, "/bracket"))
+	if !strings.Contains(page, "data-roll-id=") || !strings.Contains(page, "data-roll>") || !strings.Contains(page, "lunanne-roll-") {
+		t.Fatal("public bracket does not play the draw")
+	}
+	if page := body(t, ts.get(t, "/admin/bracket", cookie)); !strings.Contains(page, "data-roll-id=") {
+		t.Fatal("admin bracket does not play the draw")
+	}
+	ts.Now = func() time.Time { return b.Tournament.BracketDrawnAt.Add(2 * time.Minute) }
+	if page := body(t, ts.get(t, "/bracket")); strings.Contains(page, "data-roll-id=") {
+		t.Fatal("draw still playing after a minute")
+	}
+
+	// Reset clears the draw; seeding by level total records none.
+	ts.post(t, "/admin/bracket/reset", url.Values{"csrf": {csrf}}, cookie)
+	if ts.bracketState(t).Tournament.BracketDrawnAt != nil {
+		t.Fatal("reset kept the draw")
+	}
+	ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "order": {"total"}, "format": {"single"}, "bo": {"1"}, "final_bo": {"3"}}, cookie)
+	b = ts.bracketState(t)
+	if b.Tournament.BracketDrawnAt != nil || b.Seeded[0].ID != byTotal[0].ID {
+		t.Fatal("seeding by total")
 	}
 }

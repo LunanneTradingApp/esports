@@ -1,4 +1,4 @@
-{{define "side"}}{{if .T}}<div class="m-side{{if .Won}} win{{else if .Lost}} lost{{end}}" data-team="{{.T.ID}}"><span class="seed">{{.T.Seed}}</span><span class="tn" title="{{.T.Label}}">{{.T.Label}}</span><b class="sc">{{.Score}}</b></div>{{else}}<div class="m-side tbd"><span class="seed"></span><span class="tn">{{if .Bye}}Тоглолтгүй{{else}}Тодроогүй{{end}}</span><b class="sc"></b></div>{{end}}{{end}}
+{{define "side"}}{{if .T}}<div class="m-side{{if .Won}} win{{else if .Lost}} lost{{end}}" data-team="{{.T.ID}}"><span class="seed">{{.T.Seed}}</span><span class="tn" title="{{.T.Label}}" data-roll>{{.T.Label}}</span><b class="sc">{{.Score}}</b></div>{{else}}<div class="m-side tbd"><span class="seed"></span><span class="tn">{{if .Bye}}Тоглолтгүй{{else}}Тодроогүй{{end}}</span><b class="sc"></b></div>{{end}}{{end}}
 
 {{define "matchcard"}}<article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
   <header class="m-meta">{{if .Next}}<b>Дараагийн тоглолт</b>{{end}}<span>{{with .ScheduledAt}}{{(ub .).Format "01.02 15:04"}}{{else}}{{if eq $.Status "done"}}Дууссан{{else if eq $.Status "bye"}}Bye{{else}}BO{{$.BestOf}}{{end}}{{end}}</span></header>
@@ -9,7 +9,7 @@
 
 {{define "standings"}}<div class="scroll"><table class="pool standings">
   <tr><th>#</th><th>Баг</th><th title="Тоглосон">Т</th><th title="Хожсон">Х</th><th title="Хожигдсон">Я</th><th title="Round-ын зөрүү">+/−</th></tr>
-  {{range .}}<tr data-team="{{.Team.ID}}"><td class="n place">{{.Place}}</td><td class="name">{{.Team.Label}}</td><td>{{.Played}}</td><td>{{.Wins}}</td><td>{{.Losses}}</td><td>{{if gt .Diff 0}}+{{end}}{{.Diff}}</td></tr>{{end}}
+  {{range .}}<tr data-team="{{.Team.ID}}"><td class="n place">{{.Place}}</td><td class="name" data-roll>{{.Team.Label}}</td><td>{{.Played}}</td><td>{{.Wins}}</td><td>{{.Losses}}</td><td>{{if gt .Diff 0}}+{{end}}{{.Diff}}</td></tr>{{end}}
 </table></div>{{end}}
 
 {{define "results"}}{{with .Champion}}<section class="champ">
@@ -23,7 +23,7 @@
 </ol>{{end}}{{end}}
 
 {{define "nextplate"}}{{with .Next}}<section class="clock">
-  <p class="clock-now"><span>Дараагийн тоглолт</span> <strong>{{.Team1.Label}} <i>vs</i> {{.Team2.Label}}</strong> <small>{{$.NextStage}} · BO{{.BestOf}}{{with .ScheduledAt}} · {{(ub .).Format "01.02 15:04"}}{{end}}</small></p>
+  <p class="clock-now"><span>Дараагийн тоглолт</span> <strong><span data-roll>{{.Team1.Label}}</span> <i>vs</i> <span data-roll>{{.Team2.Label}}</span></strong> <small>{{$.NextStage}} · BO{{.BestOf}}{{with .ScheduledAt}} · {{(ub .).Format "01.02 15:04"}}{{end}}</small></p>
 </section>{{end}}{{end}}
 
 {{define "tree"}}<div class="tree" style="--rounds: {{len .}}">{{range $r := .}}<section class="t-round">
@@ -31,7 +31,7 @@
   <div class="t-body">{{range pairs .Matches}}<div class="t-pair">{{range .}}<div class="t-slot">{{template "matchcard" .}}</div>{{end}}</div>{{end}}</div>
 </section>{{end}}</div>{{end}}
 
-{{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board" hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every 10s" hx-swap="outerHTML">
+{{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board"{{with $b.Roll}} data-roll-id="{{.}}"{{end}} hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $b.Matches}}10s{{else}}3s{{end}}" hx-swap="outerHTML">
   {{if .OBS}}<header class="obs-band"><img src="/logo-full-white.svg" width="192" height="32" alt="LUNANNE"><span>CS2 Cup 2026 · {{if $b.Champion}}Аварга{{else}}Тоглолтын схем{{end}}</span></header>{{end}}
   {{if not $b.Matches}}
   <section class="clock idle"><p class="clock-now"><span>Тэмцээн</span> <strong>11.20 – 11.22</strong> <small>Bracket draft дууссаны дараа гарна</small></p></section>
@@ -58,6 +58,7 @@
   {{template "bracketboard" .}}
 </main>
 <script src="/static/htmx.min.js"></script>
+{{template "rollscript"}}
 <script>
   // Pointing at a team lights up every match and row it appears in, so its road through the bracket shows.
   document.addEventListener('pointerover', e => {
@@ -114,7 +115,7 @@
 {{define "adminbracket"}}{{template "top" "Bracket"}}
 <body>
 <header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
-<main class="wide">
+<main class="wide"{{with .Bracket.Roll}} data-roll-id="{{.}}"{{end}}>
   <h1>Тоглолтын <em>схем</em></h1>
   {{template "adminnav" "bracket"}}
   {{$csrf := .CSRF}}{{$b := .Bracket}}
@@ -125,13 +126,17 @@
     <p>Draft дууссаны дараа bracket үүсгэнэ. <a href="/admin/draft">Draft руу</a></p>
     {{else}}
     <h2>Seeding</h2>
-    <p>Багуудыг түвшний нийлбэрээр эрэмбэлсэн. 1-р seed хамгийн хүчтэй. Single elimination-д 1 ба 2-р seed зөвхөн финалд тулна. Баг 2, 4, 8… хүрэхгүй бол дээд seed-үүд эхний тойрогт тоглолтгүй (bye) дараагийн шатанд шилжинэ.</p>
+    <p>«Сугалаагаар» сонговол сервер багуудыг санамсаргүй холиод тэр дарааллаар хослуулна; үзэгчдийн дэлгэц дээр нэрс гүйж байгаад нэг нэгээрээ зогсоно. «Түвшний нийлбэрээр» сонговол доорх дарааллаар хослуулна. Багуудыг түвшний нийлбэрээр эрэмбэлсэн. 1-р seed хамгийн хүчтэй. Single elimination-д 1 ба 2-р seed зөвхөн финалд тулна. Баг 2, 4, 8… хүрэхгүй бол дээд seed-үүд эхний тойрогт тоглолтгүй (bye) дараагийн шатанд шилжинэ.</p>
     <div class="scroll"><table class="pool">
       <tr><th>Seed</th><th>Баг</th><th>Σ түвшин</th></tr>
       {{range $b.Seeded}}<tr><td class="n">{{.Seed}}</td><td class="name">{{.Label}}</td><td>{{.Total}}</td></tr>{{end}}
     </table></div>
     <form method="post" action="/admin/bracket/create" class="setup">
       <input type="hidden" name="csrf" value="{{$csrf}}">
+      <fieldset><legend>Хослол</legend>
+        <label class="choice"><input type="radio" name="order" value="shuffle" checked> Сугалаагаар: багуудыг санамсаргүй холино</label>
+        <label class="choice"><input type="radio" name="order" value="total"> Түвшний нийлбэрээр: дээрх хүснэгтийн дарааллаар</label>
+      </fieldset>
       <fieldset><legend>Формат</legend>
         <label class="choice"><input type="radio" name="format" value="single" checked> Single elimination</label>
         <label class="choice"><input type="radio" name="format" value="groups"> Групп (бүгд бүгдтэйгээ) → playoff</label>
@@ -194,6 +199,37 @@
   {{end}}
   <p class="dim">Нийтийн хуудас: <a href="/bracket">/bracket</a> · OBS: <a href="/bracket?obs=1">/bracket?obs=1</a></p>
 </main>
+{{template "rollscript"}}
 </body>
 </html>
 {{end}}
+
+{{/* Slot roll: in the first minute after a shuffle draw, every team name on the page cycles through the team
+     names and they stop one team at a time, in bracket order. Each viewer sees it once per draw. */}}
+{{define "rollscript"}}<script>
+  (() => {
+    const run = () => {
+      const root = document.querySelector('[data-roll-id]');
+      if (!root || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const key = 'lunanne-roll-' + root.dataset.rollId;
+      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) { return; }
+      const slots = [...root.querySelectorAll('[data-roll]')];
+      const finals = slots.map(s => s.textContent);
+      const names = [...new Set(finals)];
+      slots.forEach(s => s.classList.add('rolling'));
+      const tick = setInterval(() => slots.forEach(s => {
+        if (s.classList.contains('rolling')) s.textContent = names[Math.floor(Math.random() * names.length)];
+      }), 70);
+      names.forEach((name, i) => setTimeout(() => {
+        slots.forEach((s, k) => {
+          if (finals[k] !== name) return;
+          s.textContent = name;
+          s.classList.replace('rolling', 'locked');
+        });
+        if (i === names.length - 1) clearInterval(tick);
+      }, 1200 + i * 550));
+    };
+    addEventListener('DOMContentLoaded', run);
+    document.addEventListener('htmx:afterSettle', run);
+  })();
+</script>{{end}}

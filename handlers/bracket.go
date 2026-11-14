@@ -166,6 +166,7 @@ type bracketState struct {
 	Results    bool // a result has been entered (byes do not count)
 	Next       *matchView
 	NextStage  string // round or group name of the next match
+	Roll       int64  // set for a minute after a shuffle draw: the pages play the draw once for each viewer
 	Version    string // changes whenever anything on the bracket does, so a poll can skip unchanged pages
 }
 
@@ -609,6 +610,7 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 	if !okBo || !okFinal || (format != formatSingle && format != formatGroups) || (format == formatGroups && !okGroups) {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Формат буруу байна.")
 	}
+	shuffle := c.FormValue("order") == "shuffle"
 
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		b, err := loadBracket(tx)
@@ -618,8 +620,22 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 		if b.Matches > 0 || !b.Draft.Done() {
 			return errConflict
 		}
+		order := slices.Clone(b.Seeded)
+		var drawnAt *time.Time
+		if shuffle {
+			// A fair shuffle: every order of the teams is equally likely.
+			for i := len(order) - 1; i > 0; i-- {
+				j := s.random(i + 1)
+				order[i], order[j] = order[j], order[i]
+			}
+			now := s.Now()
+			drawnAt = &now
+		}
+		if err := tx.Model(&b.Tournament).Update("bracket_drawn_at", drawnAt).Error; err != nil {
+			return err
+		}
 		var ids []uint
-		for i, t := range b.Seeded {
+		for i, t := range order {
 			if err := tx.Model(&models.Team{}).Where("id = ?", t.ID).Update("seed", i+1).Error; err != nil {
 				return err
 			}
@@ -634,7 +650,7 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 		return buildPlayoff(tx, b.Tournament.ID, ids, bo, finalBo)
 	})
 	if err == nil {
-		log.Info().Str("organizer", organizer(c)).Str("format", format).Msg("Bracket created")
+		log.Info().Str("organizer", organizer(c)).Str("format", format).Bool("shuffle", shuffle).Msg("Bracket created")
 	}
 	return s.bracketResult(c, err)
 }
@@ -687,6 +703,9 @@ func (s *Server) adminBracketReset(c fiber.Ctx) error {
 			return err
 		}
 		if err := tx.Where("tournament_id = ?", b.Tournament.ID).Delete(&models.Match{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&b.Tournament).Update("bracket_drawn_at", nil).Error; err != nil {
 			return err
 		}
 		return tx.Model(&models.Team{}).Where("tournament_id = ?", b.Tournament.ID).Update("seed", nil).Error
@@ -891,7 +910,7 @@ type bracketPage struct {
 
 func (s *Server) adminBracket(c fiber.Ctx) error {
 	csrf, _ := c.Locals("csrf").(string)
-	b, err := loadBracket(s.DB)
+	b, err := s.liveBracket()
 	if err != nil {
 		return err
 	}
@@ -900,7 +919,7 @@ func (s *Server) adminBracket(c fiber.Ctx) error {
 
 // bracket is the public bracket; ?obs=1 drops the header for a stream overlay.
 func (s *Server) bracket(c fiber.Ctx) error {
-	b, err := loadBracket(s.DB)
+	b, err := s.liveBracket()
 	if err != nil {
 		return err
 	}
@@ -908,8 +927,17 @@ func (s *Server) bracket(c fiber.Ctx) error {
 	return s.render(c, "bracket", bracketPage{Bracket: b, OBS: c.Query("obs") == "1"})
 }
 
-func (s *Server) bracketBoard(c fiber.Ctx) error {
+// liveBracket loads the bracket as viewers see it now: just after a shuffle draw, marked to play the draw.
+func (s *Server) liveBracket() (bracketState, error) {
 	b, err := loadBracket(s.DB)
+	if at := b.Tournament.BracketDrawnAt; err == nil && at != nil && b.Matches > 0 && s.Now().Sub(*at) < time.Minute {
+		b.Roll = at.UnixNano()
+	}
+	return b, err
+}
+
+func (s *Server) bracketBoard(c fiber.Ctx) error {
+	b, err := s.liveBracket()
 	if err != nil {
 		return err
 	}
