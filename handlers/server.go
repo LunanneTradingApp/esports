@@ -27,6 +27,8 @@ type Server struct {
 	Templates  fs.FS
 	// WorkerSecret is the HMAC key worker-api signs SMS callbacks with.
 	WorkerSecret string
+	// SteamKey is the Steam Web API key; empty turns Steam lookups off.
+	SteamKey string
 
 	parseOnce sync.Once
 	templates *template.Template
@@ -50,7 +52,7 @@ func (s *Server) Routes(app *fiber.App) {
 
 func (s *Server) render(c fiber.Ctx, name string, data any) error {
 	s.parseOnce.Do(func() {
-		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money}).ParseFS(s.Templates, "templates/*.html"))
+		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours}).ParseFS(s.Templates, "templates/*.html"))
 	})
 	var page bytes.Buffer
 	if err := s.templates.ExecuteTemplate(&page, name, data); err != nil {
@@ -70,6 +72,14 @@ func money(n int64) string {
 		s = s[:i] + "," + s[i:]
 	}
 	return sign + s
+}
+
+// hours formats Steam playtime minutes as whole hours; nil means the player hides it.
+func hours(minutes *int) string {
+	if minutes == nil {
+		return "нууц"
+	}
+	return money(int64(*minutes/60)) + " ц"
 }
 
 // loggedInLinks relabels the landing page's sign-up buttons for a logged-in player.

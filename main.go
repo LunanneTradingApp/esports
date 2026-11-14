@@ -57,6 +57,7 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 		BankName:     cfg.BankName,
 		BankNumber:   cfg.BankNumber,
 		WorkerSecret: cfg.WorkerSecret,
+		SteamKey:     cfg.SteamKey,
 		Templates:    assets,
 	}
 
@@ -64,6 +65,7 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 	// Before serving, so a flag turned off at deploy shows codes to players who already logged in.
 	server.AssignMissingPayCodes()
 	go server.DraftRoleLoop()
+	go server.RefreshSteam()
 
 	app.Get("/og.jpg", serveAsset("og.jpg", "jpg"))
 	app.Get("/media/:name", serveMedia)
