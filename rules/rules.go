@@ -29,6 +29,15 @@ const (
 	// DraftRole opens the draft room; it is granted once the fee is paid.
 	DraftRole = "1567876557853171733"
 
+	// ReviewOK and ReviewSuspect are the organizers' verdicts on a player's Steam account and rank; "" is not checked yet.
+	ReviewOK      = "ok"
+	ReviewSuspect = "suspect"
+	// LevelMin and LevelMax bound the draft skill rating.
+	LevelMin = 1
+	LevelMax = 10
+	// TeamSize is how many players a drafted team has.
+	TeamSize = 5
+
 	// No B, so a code never starts "EB".
 	codeAlphabet = "ACDEFGHJKLMNPQRSTUVWXYZ123456789"
 
@@ -131,4 +140,25 @@ func ValidateDetails(d Details) map[string]string {
 		errs["Country"] = "Аль улсаас оролцож байгаагаа бичнэ үү."
 	}
 	return errs
+}
+
+// DraftReady reports whether a player can go into the draft: registration done, account checked and a level set.
+func DraftReady(status, review string, level *int) bool {
+	return status == StatusCompleted && review == ReviewOK && level != nil
+}
+
+// RegionLabel is what players read for a stored region name; "" or Mongolia reads as Mongolia.
+func RegionLabel(abroad bool, name, country string) string {
+	if !abroad {
+		return Regions[0].Label
+	}
+	if name == RegionOther && country != "" {
+		return country
+	}
+	for _, r := range Regions {
+		if r.Name == name {
+			return r.Label
+		}
+	}
+	return name
 }

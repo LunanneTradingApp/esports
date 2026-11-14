@@ -4,6 +4,21 @@
 <main class="wide">
   <h1>Зохион <em>байгуулагч</em></h1>
 
+  <h2>Draft бэлтгэл</h2>
+  {{with .Summary}}
+  <dl class="stats">
+    <div><dt>Бүртгэл дууссан</dt><dd>{{.Completed}}</dd></div>
+    <div><dt>Төлсөн, мэдээлэл дутуу</dt><dd>{{.PaidOnly}}</dd></div>
+    <div><dt>Түвшин тогтоосон</dt><dd>{{.Rated}} / {{add .Completed .PaidOnly}}</dd></div>
+    <div><dt>Сэжигтэй</dt><dd>{{.Suspect}}</dd></div>
+    <div><dt>Ахлагч</dt><dd>{{.Captains}}</dd></div>
+    <div><dt>Draft-д бэлэн</dt><dd>{{.Ready}}</dd></div>
+    <div><dt>Бүтэн баг</dt><dd>{{.Teams}}{{with .Left}} <span class="dim">+{{.}} илүү</span>{{end}}</dd></div>
+  </dl>
+  {{end}}
+  <p class="dim">Draft-д бэлэн гэдэг нь бүртгэлээ дуусгасан, Steam болон rank-ийг нь «Шалгасан», түвшин тогтоосон тоглогч. <a href="/players">Нийтийн жагсаалт</a> зөвхөн бүртгэл дууссан тоглогчдыг, «Шалгасан» тоглогчийн түвшинг харуулна.</p>
+  <a class="btn small" href="/admin/players.csv" download>CSV татах</a>
+
   <h2>Төлбөр</h2>
   <nav class="tabs" aria-label="Төлбөрийн шүүлтүүр">
     {{range .Tabs}}<a href="/admin?pay={{.Key}}&amp;q={{$.Q}}&amp;status={{$.Status}}"{{if eq .Key $.Pay}} aria-current="page"{{end}}>{{.Label}} <span class="dim">{{.Count}}</span></a>{{end}}
@@ -53,18 +68,43 @@
     <select name="status" aria-label="Төлөв"><option value="">Бүх төлөв</option>
       {{$status := .Status}}{{range .Statuses}}<option value="{{.}}" {{if eq . $status}}selected{{end}}>{{.}}</option>{{end}}
     </select>
+    <select name="rank" aria-label="Түвшин"><option value="">Бүх түвшин</option>
+      {{$rank := .Rank}}{{range .Ranks}}<option value="{{.Key}}" {{if eq .Key $rank}}selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
     <button class="btn small">Хайх</button>
   </form>
   <div class="scroll"><table>
-    <tr><th>Discord</th><th>Төлөв</th><th>Код</th><th>Элссэн</th><th>Steam</th><th>Steam шалгалт</th><th>Байршил</th><th>Үйлдэл</th></tr>
-    {{$regions := .Regions}}
+    <tr><th>Discord</th><th>Төлөв</th><th>Түвшин</th><th>Steam</th><th>Steam шалгалт</th><th>Код</th><th>Элссэн</th><th>Байршил</th><th>Үйлдэл</th></tr>
+    {{$regions := .Regions}}{{$levels := .Levels}}{{$q := .Q}}{{$rank := .Rank}}
     {{range .Players}}
-    <tr>
+    <tr id="p{{.ID}}">
       <td>{{.DiscordUsername}}<br>{{.DiscordID}}</td>
       <td>{{.Status}}</td>
-      <td>{{with .PayCode}}{{.}}{{end}}</td>
-      <td>{{with .JoinedAt}}{{.Format "2006.01.02"}}{{end}}</td>
-      <td>{{with .SteamURL}}<a href="{{.}}" target="_blank" rel="noopener">{{.}}</a>{{end}}
+      <td>
+        {{if or (eq .Status "paid") (eq .Status "completed")}}
+        {{$level := .Level}}
+        <form class="rank" method="post" action="/admin/players/{{.ID}}/rank">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <input type="hidden" name="pay" value="{{$pay}}">
+          <input type="hidden" name="q" value="{{$q}}">
+          <input type="hidden" name="status" value="{{$status}}">
+          <input type="hidden" name="rank" value="{{$rank}}">
+          <select name="level" aria-label="Түвшин"><option value="">Түвшин</option>
+            {{range $levels}}<option value="{{.}}" {{if and $level (eq . (deref $level))}}selected{{end}}>{{.}}</option>{{end}}
+          </select>
+          <select name="review" aria-label="Шалгалт">
+            <option value="" {{if eq .Review ""}}selected{{end}}>Шалгаагүй</option>
+            <option value="ok" {{if eq .Review "ok"}}selected{{end}}>Шалгасан</option>
+            <option value="suspect" {{if eq .Review "suspect"}}selected{{end}}>Сэжигтэй</option>
+          </select>
+          <label class="choice"><input type="checkbox" name="captain" value="1" {{if .Captain}}checked{{end}}> Ахлагч</label>
+          <input type="text" name="note" value="{{.RankNote}}" maxlength="500" placeholder="FACEIT, Premier, цаг" aria-label="Rank тэмдэглэл">
+          <button class="btn small">Хадгалах</button>
+          {{with .RankedAt}}<span class="dim">{{.Format "01.02 15:04"}}</span>{{end}}
+        </form>
+        {{end}}
+      </td>
+      <td>{{with .SteamURL}}<span class="links"><a href="{{.}}" target="_blank" rel="noopener" title="{{.}}">Steam</a>{{with steamID .}}<a href="https://csstats.gg/player/{{.}}" target="_blank" rel="noopener">csstats</a><a href="https://leetify.com/app/profile/{{.}}" target="_blank" rel="noopener">Leetify</a>{{end}}</span>{{end}}
         {{if .SteamCheckedAt}}<br>{{with .SteamAvatar}}<img src="{{.}}" width="32" height="32" alt="" loading="lazy"> {{end}}{{.SteamName}}{{end}}</td>
       <td>{{if .SteamCheckedAt}}
         {{if or .VACBans .GameBans .CommunityBanned (and .EconomyBan (ne .EconomyBan "none"))}}<span class="error">{{if .VACBans}}VAC ban {{.VACBans}} {{end}}{{if .GameBans}}Game ban {{.GameBans}} {{end}}{{if .CommunityBanned}}Community ban {{end}}{{if and .EconomyBan (ne .EconomyBan "none")}}Trade {{.EconomyBan}} {{end}}</span><br><span class="dim">{{.DaysSinceBan}} хоногийн өмнө</span>{{else}}Ban алга{{end}}
@@ -72,6 +112,8 @@
         <br><span class="dim">{{if .SteamPublic}}Нээлттэй{{else}}Хаалттай{{end}}{{with .SteamSince}} · {{.Format "2006.01.02"}}-нд нээсэн{{end}}{{with .SteamLevel}} · Level {{.}}{{end}}{{with .SteamCountry}} · {{.}}{{end}}</span>
         <br><span class="dim">Шалгасан {{.SteamCheckedAt.Format "01.02 15:04"}}</span>
       {{end}}</td>
+      <td>{{with .PayCode}}{{.}}{{end}}</td>
+      <td>{{with .JoinedAt}}{{.Format "2006.01.02"}}{{end}}</td>
       <td>{{if .Abroad}}{{.Region}} {{.Country}}{{else}}Монгол{{end}}</td>
       <td>
         {{if eq .Status "ineligible"}}
@@ -102,7 +144,7 @@
         </details>
       </td>
     </tr>
-    {{else}}<tr><td colspan="8">Тоглогч алга.</td></tr>{{end}}
+    {{else}}<tr><td colspan="9">Тоглогч алга.</td></tr>{{end}}
   </table></div>
 </main>
 </body>

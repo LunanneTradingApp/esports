@@ -29,10 +29,18 @@ type Player struct {
 	PayCode             *string `gorm:"uniqueIndex"`
 	PaidAt              *time.Time
 	DraftRoleAt         *time.Time
-	SteamURL            *string `gorm:"uniqueIndex"`
-	Abroad              bool
-	Region              string
-	Country             string
+	// Level is the organizers' 1–10 skill rating for the draft; nil until rated.
+	Level *int
+	// Review is the organizers' Steam and rank check: "", "ok" or "suspect" (rules.Review*).
+	Review   string `gorm:"not null;default:''"`
+	RankNote string `gorm:"not null;default:''"`
+	Captain  bool   `gorm:"not null;default:false"`
+	RankedBy string `gorm:"not null;default:''"`
+	RankedAt *time.Time
+	SteamURL *string `gorm:"uniqueIndex"`
+	Abroad   bool
+	Region   string
+	Country  string
 
 	// Steam Web API data for SteamURL, refreshed at startup; all empty until SteamCheckedAt is set.
 	SteamID          string

@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"bytes"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"lunanne-esports/models"
 	"lunanne-esports/rules"
 
 	"github.com/gofiber/fiber/v3"
@@ -45,6 +47,7 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Post("/register/details", s.registerDetails)
 	app.Get("/static/htmx.min.js", s.htmx)
 	app.Get("/", s.home)
+	app.Get("/players", s.players)
 	app.Post("/payments/sms", s.sms)
 
 	s.adminRoutes(app)
@@ -52,7 +55,7 @@ func (s *Server) Routes(app *fiber.App) {
 
 func (s *Server) render(c fiber.Ctx, name string, data any) error {
 	s.parseOnce.Do(func() {
-		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours}).ParseFS(s.Templates, "templates/*.html"))
+		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID}).ParseFS(s.Templates, "templates/*.html"))
 	})
 	var page bytes.Buffer
 	if err := s.templates.ExecuteTemplate(&page, name, data); err != nil {
@@ -110,6 +113,26 @@ var noMemberCopy = strings.NewReplacer(
 	"LUNANNE Discord серверийн гишүүн хүн бүр оролцоно.", "Discord хаягтай хүн бүр оролцоно.",
 )
 
+// heroOpen is the hero's registration line; once registration closes it becomes the player count.
+const heroOpen = `<b>Бүртгэл нээлттэй</b> · <span>11.15-ны өдрийг дуустал</span>`
+
+// closedCopy rewrites the landing page once registration closes; it runs after the eligibility replacers.
+// shortcut: matches exact index.html strings; TestHomeAfterClose fails if they drift.
+var closedCopy = strings.NewReplacer(
+	"Бүртгэл 11.15-ны өдрийг дуустал нээлттэй.",
+	"Бүртгэл хаагдсан. Бүртгүүлсэн тоглогчид 11.16-ны 19:00-д Discord дээр болох draft-аар багт хуваарилагдана.",
+	"<h2>Өрсөлдөхөд <em>бэлэн үү?</em></h2>", "<h2>Draft-д <em>бэлэн үү?</em></h2>",
+	`<p class="role-guide">Angel Access байхгүй бол <a href="https://lunannetrading.com/onboarding?intent=learn" target="_blank" rel="noopener">lunannetrading.com</a>-д бүртгүүлж onboarding-оо дуусгаад авна.</p>`,
+	"",
+)
+
+// closedLinks points a guest's sign-up buttons at the player pool once registration closes;
+// the nav button turns into a login, since the nav already links the pool.
+var closedLinks = strings.NewReplacer(
+	`href="/register" class="pill pill-line">Бүртгүүлэх`, `href="/register" class="pill pill-line">Нэвтрэх`,
+	`href="/register" class="pill">Бүртгүүлэх`, `href="/players" class="pill">Тоглогчид`,
+)
+
 func (s *Server) home(c fiber.Ctx) error {
 	file, err := fs.ReadFile(s.Templates, "index.html")
 	if err != nil {
@@ -126,8 +149,20 @@ func (s *Server) home(c fiber.Ctx) error {
 	if !rules.MembershipRequired && !rules.RoleRequired && !rules.MonthsRequired {
 		page = noMemberCopy.Replace(page)
 	}
+	player, _ := s.Current(c)
+	if closed := !s.Now().Before(rules.Close); closed {
+		var registered int64
+		if err := s.DB.Model(&models.Player{}).Where("status = ?", rules.StatusCompleted).Count(&registered).Error; err != nil {
+			return err
+		}
+		page = strings.Replace(page, heroOpen, fmt.Sprintf(`<b>Бүртгэл хаагдсан</b> · <span>%d тоглогч бүртгүүлсэн</span>`, registered), 1)
+		page = closedCopy.Replace(page)
+		if player == nil {
+			page = closedLinks.Replace(page)
+		}
+	}
 	c.Type("html")
-	if player, _ := s.Current(c); player != nil {
+	if player != nil {
 		page = loggedInLinks.Replace(page)
 	}
 	return c.SendString(page)

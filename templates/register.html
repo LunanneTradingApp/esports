@@ -130,8 +130,11 @@
     <dl>
       <dt>Discord</dt><dd>{{.Player.DiscordUsername}}</dd>
       <dt>Steam</dt><dd>{{.Player.SteamURL}}</dd>
+      <dt>Түвшин</dt><dd>{{if and (eq .Player.Review "ok") .Player.Level}}<span class="lvl">{{deref .Player.Level}}</span> <span class="dim">/ 10</span>{{else}}<span class="dim">Зохион байгуулагчид draft-аас өмнө тогтооно</span>{{end}}</dd>
+      {{if .Player.Captain}}<dt>Draft</dt><dd>Та багийн ахлагч</dd>{{end}}
     </dl>
   </div>
+  <p><a href="/players">Бүртгүүлсэн бүх тоглогчийг харах</a></p>
 {{end}}
 </main>
 <script src="/static/htmx.min.js"></script>
