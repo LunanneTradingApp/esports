@@ -401,7 +401,7 @@
   .team li { min-width: 0; }
   .who-line { display: inline-flex; align-items: center; gap: 12px; min-width: 0; vertical-align: middle; }
   .who-line .ava { width: 36px; height: 36px; }
-  .who-line > span { display: grid; min-width: 0; }
+  .who-line > span:not(.who-links) { display: grid; min-width: 0; }
   .who-line b { font-weight: 700; overflow-wrap: anywhere; }
   .who-line small { color: var(--muted); font-size: .78rem; font-weight: 600; overflow-wrap: anywhere; }
   .pick-grid .who { display: grid; }
