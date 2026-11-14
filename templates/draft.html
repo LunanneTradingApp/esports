@@ -4,13 +4,34 @@
     <a href="/admin/bracket"{{if eq . "bracket"}} aria-current="page"{{end}}>Bracket</a>
   </nav>{{end}}
 
+{{define "lvl"}}{{if .}}<span class="lvl b{{band .}}">{{deref .}}</span>{{else}}<span class="lvl none">–</span>{{end}}{{end}}
+
 {{define "teamcard"}}<section class="team{{if .Turn}} turn{{end}}">
-  <header><span class="order">{{.Team.DraftOrder}}</span><h3>{{.Team.Label}}</h3><span class="total" title="Түвшний нийлбэр">Σ {{.Team.Total}}</span></header>
+  <header><span class="order">{{.Team.DraftOrder}}</span><h2>{{.Team.Label}}</h2></header>
+  <div class="power" title="Багийн нийт түвшин"><span style="--p: {{.Power}}%"></span><b>{{.Team.Total}}</b></div>
   <ol>
-    {{range .Team.Members}}<li>{{with .Level}}<span class="lvl">{{deref .}}</span>{{else}}<span class="lvl none">–</span>{{end}} <span class="who">{{.Name}}</span>{{if eq .Round 0}}<span class="tag">Ахлагч</span>{{end}}</li>{{end}}
-    {{range .Empty}}<li class="slot">·</li>{{end}}
+    {{range .Team.Members}}<li class="{{if eq .Round 0}}cap{{end}}{{if and $.Fresh (eq .Pick $.Fresh)}} fresh{{end}}">{{template "lvl" .Level}}<span class="who" title="{{.Name}}">{{.Name}}</span>{{if eq .Round 0}}<abbr class="c" title="Ахлагч">C</abbr>{{else if .Pick}}<span class="no">#{{.Pick}}</span>{{end}}</li>{{end}}
+    {{range .Team.Upcoming}}<li class="slot{{if eq . $.PickNo}} next{{end}}"><span class="no">#{{.}}</span></li>{{end}}
+    {{range .Empty}}<li class="slot"></li>{{end}}
   </ol>
 </section>{{end}}
+
+{{define "clock"}}<section class="clock{{if .Done}} done{{end}}">
+  {{if .Done}}
+  <p class="clock-now"><span>Draft дууслаа</span> <strong>Багууд бүрдлээ</strong></p>
+  {{else}}{{with .TurnTeam}}
+  <p class="clock-now"><span>Сонгож байна</span> <strong>{{.Label}}</strong> <small>{{$.Round}}-р тойрог · {{$.PickNo}}-р сонголт</small></p>
+  {{end}}
+  {{if .Queue}}<ol class="clock-next">{{range $i, $q := .Queue}}<li><span>{{if eq $i 0}}Дараа нь{{else}}Түүний дараа{{end}}</span> {{$q}}</li>{{end}}</ol>{{end}}
+  {{end}}
+  <p class="clock-count" aria-label="{{.Picks}} / {{.Total}} сонголт"><b>{{.Picks}}</b> / {{.Total}}</p>
+</section>{{end}}
+
+{{define "rail"}}<ol class="rail" aria-label="Сонголтын дараалал">{{range .Rail}}<li class="{{.State}}{{if .RoundStart}} round-start{{end}}" title="#{{.No}} · {{.Team}}">{{.Order}}</li>{{end}}</ol>{{end}}
+
+{{define "board"}}{{template "clock" .}}
+  {{template "rail" .}}
+  <div class="cols" style="--n: {{len .Teams}}">{{range $i, $t := .Teams}}{{template "teamcard" (teamCard $ $i)}}{{end}}</div>{{end}}
 
 {{define "admindraft"}}{{template "top" "Draft"}}
 <body>
@@ -40,19 +61,17 @@
   {{end}}
 
   {{if $d.Teams}}
-  <h2>Багууд</h2>
-  <p class="status-line">
-    {{if $d.Done}}<b>Draft дууслаа.</b> {{$d.Picks}} сонголт.{{else}}{{with $d.TurnTeam}}<b>{{$d.Round}}-р тойрог · {{$d.PickNo}}-р сонголт.</b> Ээлж: <strong>{{.Label}}</strong>{{end}}{{end}}
-    · Хүчний зөрүү: <b>{{$d.Spread}}</b>
-  </p>
+  <h2>Багууд <span class="dim">хүчний зөрүү {{$d.Spread}}</span></h2>
+  <div class="board admin-board">
+    {{template "board" $d}}
+  </div>
   {{if $d.Started}}
   <form method="post" action="/admin/draft/undo" class="inline">
     <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="pick" value="{{$d.Picks}}">
     <input type="hidden" name="lvl" value="{{.Level}}"><input type="hidden" name="loc" value="{{.Location}}">
-    <button class="btn small">↩ {{$d.Picks}}-р сонголтыг буцаах</button>
+    <button class="btn small">{{$d.Picks}}-р сонголтыг буцаах</button>
   </form>
   {{end}}
-  <div class="teams">{{range $i, $t := $d.Teams}}{{template "teamcard" (teamCard $d $i)}}{{end}}</div>
   <details>
     <summary>Багийн нэр солих</summary>
     <p class="dim">Ахлагч нэрээ өөрөө «Миний бүртгэл» хуудаснаас өгнө. Энд зохион байгуулагч хэзээ ч сольж болно.</p>
@@ -67,32 +86,43 @@
   </details>
 
   {{if not $d.Done}}
-  <h2>Сонгогдоогүй <em>тоглогчид</em> <span class="dim">{{len $d.Pool}}</span></h2>
-  <form method="get" action="/admin/draft" class="row filters">
-    <select name="lvl" aria-label="Түвшин"><option value="">Бүх түвшин</option>{{range .Levels}}<option{{if eq (print .) $.Level}} selected{{end}}>{{.}}</option>{{end}}</select>
-    <select name="loc" aria-label="Байршил"><option value="">Бүх байршил</option>{{range .Locations}}<option{{if eq . $.Location}} selected{{end}}>{{.}}</option>{{end}}</select>
-    <button class="btn small">Шүүх</button>
-  </form>
-  <div class="scroll"><table class="pool">
-    <tr><th>Түвшин</th><th>Тоглогч</th><th>Байршил</th><th></th></tr>
-    {{range .Pool}}
-    <tr>
-      <td><span class="lvl">{{with .Level}}{{deref .}}{{end}}</span></td>
-      <td class="name">{{.Name}}</td>
-      <td>{{.Location}}</td>
-      <td><form method="post" action="/admin/draft/pick">
-        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="pick" value="{{$d.PickNo}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
-        <input type="hidden" name="lvl" value="{{$.Level}}"><input type="hidden" name="loc" value="{{$.Location}}">
-        <button class="btn small">Сонгох</button>
-      </form></td>
-    </tr>
-    {{else}}
-    <tr><td colspan="4" class="dim">Шүүлтүүрт таарах тоглогч алга.</td></tr>
-    {{end}}
-  </table></div>
+  <section id="pool" class="pick-pool">
+    <h2>Сонгогдоогүй <em>тоглогчид</em> <span class="dim">{{len $d.Pool}}</span></h2>
+    {{with $d.TurnTeam}}<p class="pick-for">Сонголт {{$d.PickNo}} → <strong>{{.Label}}</strong></p>{{end}}
+    <form method="get" action="/admin/draft#pool" class="row filters">
+      <input type="search" id="pool-search" placeholder="Нэрээр хайх" aria-label="Нэрээр хайх" autocomplete="off">
+      <select name="lvl" aria-label="Түвшин"><option value="">Бүх түвшин</option>{{range .Levels}}<option{{if eq (print .) $.Level}} selected{{end}}>{{.}}</option>{{end}}</select>
+      <select name="loc" aria-label="Байршил"><option value="">Бүх байршил</option>{{range .Locations}}<option{{if eq . $.Location}} selected{{end}}>{{.}}</option>{{end}}</select>
+      <button class="btn small">Шүүх</button>
+    </form>
+    <div class="scroll"><table class="pool">
+      <tr><th>Түвшин</th><th>Тоглогч</th><th>Байршил</th><th></th></tr>
+      {{range .Pool}}
+      <tr data-name="{{.Name}}">
+        <td>{{template "lvl" .Level}}</td>
+        <td class="name">{{.Name}}</td>
+        <td>{{.Location}}</td>
+        <td><form method="post" action="/admin/draft/pick">
+          <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="pick" value="{{$d.PickNo}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
+          <input type="hidden" name="lvl" value="{{$.Level}}"><input type="hidden" name="loc" value="{{$.Location}}">
+          <button class="btn small" aria-label="{{.Name}}-г сонгох">Сонгох</button>
+        </form></td>
+      </tr>
+      {{else}}
+      <tr><td colspan="4" class="dim">Шүүлтүүрт таарах тоглогч алга.</td></tr>
+      {{end}}
+    </table></div>
+  </section>
+  <script>
+    // Typing filters the pool rows in place; nothing is sent.
+    document.getElementById('pool-search').addEventListener('input', e => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('#pool tr[data-name]').forEach(r => { r.hidden = q !== '' && !r.dataset.name.toLowerCase().includes(q); });
+    });
+  </script>
   {{end}}
   {{end}}
-  <p class="dim">Нийтийн самбар: <a href="/draft">/draft</a> · OBS: <a href="/draft?obs=1">/draft?obs=1</a></p>
+  <p class="dim">Нийтийн самбар: <a href="/draft">/draft</a> · OBS (1920×1080): <a href="/draft?obs=1">/draft?obs=1</a></p>
 </main>
 </body>
 </html>
@@ -110,15 +140,23 @@
 </html>
 {{end}}
 
-{{define "draftboard"}}{{$d := .Draft}}<div id="board" hx-get="/draft/board{{if .OBS}}?obs=1{{end}}" hx-trigger="every 3s" hx-swap="outerHTML">
+{{define "draftboard"}}{{$d := .Draft}}<div id="board" class="board" hx-get="/draft/board?v={{$d.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every 3s" hx-swap="outerHTML">
+  {{if .OBS}}<header class="obs-band"><img src="/logo-full-white.svg" width="192" height="32" alt="LUNANNE"><span>CS2 Cup 2026 · Live draft</span></header>{{end}}
   {{if not $d.Teams}}
-  <p>Draft <strong class="date">11.16, 19:00</strong>-д Discord дээр эхэлнэ. Ахлагчдын дараалал тогтмогц багууд энд гарч ирнэ.</p>
-  {{else}}
-  <p class="status-line">{{if $d.Done}}<b>Draft дууслаа.</b> Багууд бүрдлээ.{{else}}{{with $d.TurnTeam}}<b>{{$d.Round}}-р тойрог · {{$d.PickNo}}-р сонголт.</b> Сонгож байна: <strong>{{.Label}}</strong>{{end}}{{end}}</p>
-  <div class="teams">{{range $i, $t := $d.Teams}}{{template "teamcard" (teamCard $d $i)}}{{end}}</div>
-  {{if and $d.Pool (not $d.Done)}}
-  <h2>Сонгогдоогүй <em>тоглогчид</em> <span class="dim">{{len $d.Pool}}</span></h2>
-  <ul class="left">{{range $d.Pool}}<li><span class="lvl">{{with .Level}}{{deref .}}{{end}}</span> {{.Name}}</li>{{end}}</ul>
+  <section class="clock idle">
+    <p class="clock-now"><span>Draft эхлэх</span> <strong>11.16 · 19:00</strong> <small>LUNANNE Discord · draft өрөө</small></p>
+  </section>
+  {{if $d.Pool}}
+  <h2>Оролцох <em>тоглогчид</em> <span class="dim">{{len $d.Pool}}</span></h2>
+  <ul class="chips">{{range $d.Pool}}<li>{{template "lvl" .Level}} {{.Name}}</li>{{end}}</ul>
   {{end}}
+  {{else}}
+  {{template "board" $d}}
+  {{if $d.Recent}}<ol class="ticker" aria-label="Сүүлийн сонголтууд">{{range $d.Recent}}<li{{if eq .PickNo $d.FreshPick}} class="fresh"{{end}}><b>#{{.PickNo}}</b> {{.Team}} → <strong>{{.Player}}</strong> {{template "lvl" .Level}}</li>{{end}}</ol>{{end}}
+  {{if $d.Pool}}
+  <h2>{{if $d.Done}}Багт <em>ороогүй</em>{{else}}Сонгогдоогүй <em>тоглогчид</em>{{end}} <span class="dim">{{len $d.Pool}}</span></h2>
+  <ul class="chips">{{range $d.Pool}}<li>{{template "lvl" .Level}} {{.Name}}</li>{{end}}</ul>
+  {{end}}
+  {{if and .OBS $d.FreshPick}}{{with index $d.Recent 0}}<div class="reveal" aria-hidden="true"><span>#{{.PickNo}} · {{.Team}}</span><strong>{{.Player}}</strong>{{template "lvl" .Level}}</div>{{end}}{{end}}
   {{end}}
 </div>{{end}}

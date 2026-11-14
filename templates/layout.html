@@ -140,38 +140,94 @@
   .bar nav a { color: #fff; font-weight: 800; text-decoration: none; text-underline-offset: 4px; }
   .bar nav a:hover { text-decoration: underline; }
 
-  /* draft board: team cards in wheel order, the picking team outlined red */
-  .teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 16px 0 8px; }
-  .team { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); padding: 16px; }
-  .team.turn { box-shadow: inset 0 0 0 2px var(--red); }
-  .team header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-  .team h3 { flex: 1; min-width: 0; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 1rem; overflow-wrap: break-word; }
-  .team .order, .captains .order { font-weight: 900; font-style: italic; color: var(--red-text); min-width: 1.4em; }
-  .team .total { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .team ol { list-style: none; display: grid; gap: 6px; }
-  .team li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 600; min-height: 28px; }
-  .team li .who { flex: 1; min-width: 0; overflow-wrap: break-word; }
-  .team li .tag { margin-left: 0; }
-  .team li.slot { color: #55555e; padding-left: 12px; }
-  .teams.one { grid-template-columns: minmax(0, 360px); }
-  .status-line { color: var(--text); font-size: 1.05rem; }
-  .status-line b { color: #fff; }
+  /* draft board. Red means "now" and nothing else: the team on the clock, the slot it fills, the newest pick. */
+  .board { display: grid; gap: 14px; margin-top: 8px; }
+  .clock { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 36px; padding: 18px 28px 18px 24px; background: var(--bg-red); color: #fff; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
+  .clock.done, .clock.idle { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); clip-path: none; }
+  .clock p { margin: 0; max-width: none; color: inherit; line-height: 1.2; }
+  .clock-now { flex: 1 1 320px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+  .clock-now span { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; }
+  .clock-now strong { font-size: clamp(1.5rem, 3.6vw, 2.4rem); font-weight: 900; font-style: italic; text-transform: uppercase; line-height: 1; letter-spacing: -.01em; }
+  .clock-now small { font-size: .85rem; font-weight: 600; }
+  .clock-next { list-style: none; display: flex; gap: 28px; }
+  .clock-next li { font-weight: 900; font-style: italic; text-transform: uppercase; line-height: 1.15; }
+  .clock-next li span { display: block; font-size: .7rem; font-weight: 700; font-style: normal; letter-spacing: .12em; }
+  .clock-count { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .clock-count b { font-size: 2rem; font-weight: 900; font-style: italic; }
+  .rail { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; }
+  .rail li { min-width: 30px; height: 26px; display: grid; place-items: center; font-size: .75rem; font-weight: 800; color: #8a8a93; box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
+  .rail li.done { background: #26262c; color: var(--text); box-shadow: none; }
+  .rail li.now { background: var(--red); color: #fff; box-shadow: none; }
+  .rail li.round-start { margin-left: 12px; }
+  .cols { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 900px) { .cols { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); } .cols .turn { order: -1; } }
+  .team { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; min-width: 0; }
+  .team header { display: flex; align-items: baseline; gap: 10px; padding: 14px 16px 12px; }
+  .team.turn header { background: var(--red); }
+  .team h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; line-height: 1.15; overflow-wrap: normal; hyphens: none; }
+  .team .order, .captains .order { font-weight: 900; font-style: italic; color: #8a8a93; min-width: 1.2em; }
+  .team.turn .order { color: #fff; }
+  .power { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
+  .power span { position: relative; flex: 1; height: 4px; background: #2a2a30; }
+  .power span::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p); background: #c9c9cf; transition: width .6s var(--ease-out); }
+  .power b { font-size: .9rem; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+  .team ol { list-style: none; display: grid; gap: 4px; padding: 0 8px 10px; }
+  .team li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; font-weight: 600; }
+  .team li .who { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .team li .no { font-size: .75rem; font-weight: 700; color: #8a8a93; font-variant-numeric: tabular-nums; }
+  .team li .c { display: grid; place-items: center; width: 20px; height: 20px; font-size: .68rem; font-weight: 900; text-decoration: none; box-shadow: inset 0 0 0 1.5px #fff; cursor: help; }
+  .team li.slot { justify-content: flex-end; background: repeating-linear-gradient(-55deg, rgba(255,255,255,.04) 0 6px, transparent 6px 12px); box-shadow: inset 0 0 0 1px #29292f; }
+  .team li.slot.next { box-shadow: inset 0 0 0 1.5px var(--red); }
+  .team li.slot.next .no { color: var(--red-text); }
+  .team li.fresh { animation: pick-in 1.4s var(--ease-out) both; }
+  @keyframes pick-in {
+    0% { clip-path: inset(0 100% 0 0); background: var(--red); }
+    35% { clip-path: inset(0 0 0 0); background: var(--red); }
+    100% { clip-path: inset(0 0 0 0); background: transparent; }
+  }
+  .lvl.b1 { background: #3a3a42; color: #ececef; }
+  .lvl.b2 { background: #a3a3ab; color: var(--ink); }
+  .lvl.b3 { background: #f4f4f5; color: var(--ink); }
+  .lvl.b4 { background: #f5c542; color: var(--ink); }
+  .ticker { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 12px 16px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); font-size: .9rem; }
+  .ticker li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .ticker li b { font-variant-numeric: tabular-nums; }
+  .ticker li strong { color: var(--text); }
+  .ticker li.fresh strong { color: var(--red-text); }
+  .chips { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+  .chips li { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .board h2 { margin: 18px 0 0; font-size: 1rem; }
+  .teams.one { display: grid; grid-template-columns: minmax(0, 360px); margin: 16px 0 8px; }
+  /* stays in view while the organizer scrolls the pool, so every pick shows whose turn it is */
+  .pick-for { position: sticky; top: 0; z-index: 2; max-width: none; margin: 0 0 10px; padding: 12px 18px; background: var(--red); color: #fff; font-weight: 700; }
+  .pick-for strong { font-weight: 900; font-style: italic; text-transform: uppercase; }
   .captains .row { max-width: 420px; }
   .captains select { flex: 1; }
-  form.inline { display: inline-block; margin-bottom: 8px; }
-  .filters { max-width: 520px; margin: 0 0 8px; }
-  ul.left { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; }
-  ul.left li { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-  body.obs { background: var(--ink); }
-  body.obs main { padding: 24px 0; }
-  body.obs .team h3 { font-size: 1.2rem; }
-  body.obs .team li { font-size: 1.1rem; }
+  form.inline { display: inline-block; margin: 12px 0 8px; }
+  .filters { max-width: 680px; margin: 0 0 8px; }
+  .filters input[type=search] { flex: 2 1 200px; }
+
+  /* the stream overlay: a fixed 1920×1080 frame, the 1280 px board scaled up 1.5× */
+  body.obs { width: 1920px; height: 1080px; overflow: hidden; background: var(--ink); }
+  body.obs main { width: 1280px; margin: 0; padding: 22px 28px; zoom: 1.5; }
+  body.obs .board > h2, body.obs .board > .chips { display: none; }
+  body.obs .ticker { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  .obs-band { display: flex; align-items: center; gap: 18px; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .04em; }
+  .obs-band img { height: 26px; width: auto; }
+  body.obs .reveal { position: fixed; left: 0; bottom: 34px; display: flex; align-items: center; gap: 18px; padding: 16px 40px 16px 28px; background: var(--bg-red); color: #fff; clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%); animation: reveal 7s var(--ease-out) both; }
+  .reveal span { font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
+  .reveal strong { font-size: 2rem; font-weight: 900; font-style: italic; text-transform: uppercase; line-height: 1; }
+  @keyframes reveal {
+    0% { transform: translateX(-105%); }
+    8%, 86% { transform: translateX(0); }
+    100% { transform: translateX(-105%); }
+  }
 
   /* bracket: rounds side by side, later rounds centred between the matches that feed them */
   .rounds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); gap: 20px; overflow-x: auto; padding-bottom: 8px; }
   .round { display: flex; flex-direction: column; gap: 10px; }
   .round-body { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 12px; }
-  .round h3, .eyebrow { font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+  .round h2, .eyebrow { margin: 0; font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
   .matches { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 12px; }
   .match { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
   .match.ready { box-shadow: inset 0 0 0 1px #55555e; }
@@ -202,6 +258,10 @@
     .btn, .copy, input, select { transition: none; }
     .btn:active { scale: none; }
     #pay-status .status::before { animation: none; }
+    .team li.fresh { animation: none; background: rgba(233,2,50,.18); }
+    .power span::after { transition: none; }
+    body.obs .reveal { animation-name: reveal-fade; }
+    @keyframes reveal-fade { 0%, 100% { opacity: 0; } 4%, 90% { opacity: 1; } }
   }
 </style>
 </head>

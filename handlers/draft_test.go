@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"lunanne-esports/models"
 	"lunanne-esports/rules"
@@ -205,7 +206,7 @@ func TestDraftPagesAccess(t *testing.T) {
 	ts.pick(t, org, orgCSRF, 1, p[2].ID)
 
 	page := body(t, ts.get(t, "/admin/draft", org))
-	for _, want := range []string{"p1-ийн баг", "p2-ийн баг", "2-р сонголт", "↩ 1-р сонголтыг буцаах"} {
+	for _, want := range []string{"p1-ийн баг", "p2-ийн баг", "2-р сонголт", "1-р сонголтыг буцаах", "Сонгож байна"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("admin page lacks %q", want)
 		}
@@ -223,5 +224,63 @@ func TestDraftPagesAccess(t *testing.T) {
 	}
 	if strings.Contains(body(t, ts.get(t, "/draft?obs=1")), `class="bar"`) {
 		t.Error("obs view kept the header")
+	}
+}
+
+func TestDraftBoardQueueAndSlots(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 15)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
+	ts.pick(t, cookie, csrf, 1, p[3].ID)
+
+	d := ts.draftState(t)
+	// 3 teams of 5 take 12 picks; pick 2 is B's, then C, then C again.
+	if d.Total != 12 || d.Turn != 1 || fmt.Sprint(d.Queue) != "[p3-ийн баг p3-ийн баг]" {
+		t.Fatalf("total %d turn %d queue %v", d.Total, d.Turn, d.Queue)
+	}
+	if fmt.Sprint(d.Teams[0].Upcoming) != "[6 7 12]" || d.Teams[0].Members[1].Pick != 1 {
+		t.Fatalf("team A upcoming %v members %+v", d.Teams[0].Upcoming, d.Teams[0].Members)
+	}
+	if len(d.Rail) != 12 || d.Rail[0].State != "done" || d.Rail[1].State != "now" || d.Rail[2].State != "next" || !d.Rail[3].RoundStart || d.Rail[3].Order != 3 {
+		t.Fatalf("rail %+v", d.Rail)
+	}
+	if len(d.Recent) != 1 || d.Recent[0].Player != "p4" || d.Recent[0].Team != "p1-ийн баг" {
+		t.Fatalf("recent %+v", d.Recent)
+	}
+	if levelBand(level(3)) != 1 || levelBand(level(6)) != 2 || levelBand(level(8)) != 3 || levelBand(level(10)) != 4 || levelBand(nil) != 0 {
+		t.Fatal("bands")
+	}
+}
+
+func TestDraftBoardSkipsUnchanged(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 10)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID)
+
+	v := ts.draftState(t).Version
+	if res := ts.get(t, "/draft/board?v="+v); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("unchanged board: %d", res.StatusCode)
+	}
+	ts.pick(t, cookie, csrf, 1, p[2].ID)
+	res := ts.get(t, "/draft/board?v="+v)
+	page := body(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, `class=" fresh"`) || !strings.Contains(page, "Сонгож байна") {
+		t.Fatalf("changed board: %d", res.StatusCode)
+	}
+	// A pick older than a few seconds no longer animates.
+	ts.Now = func() time.Time { return time.Now().Add(time.Minute) }
+	if strings.Contains(body(t, ts.get(t, "/draft/board")), "fresh") {
+		t.Fatal("old pick still fresh")
+	}
+	// A rename changes the version too.
+	v = ts.draftState(t).Version
+	ts.post(t, fmt.Sprintf("/admin/teams/%d/name", ts.draftState(t).Teams[0].ID), url.Values{"csrf": {csrf}, "name": {"Wolves"}}, cookie)
+	if ts.draftState(t).Version == v {
+		t.Fatal("rename kept the version")
+	}
+	if page := body(t, ts.get(t, "/draft?obs=1")); !strings.Contains(page, "obs-band") || !strings.Contains(page, "Wolves") {
+		t.Fatal("obs board")
 	}
 }

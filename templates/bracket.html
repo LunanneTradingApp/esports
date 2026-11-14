@@ -33,7 +33,7 @@
   {{end}}
   {{if $b.Playoff}}
   {{if $b.Groups}}<h2>Playoff</h2>{{end}}
-  <div class="rounds">{{range $b.Playoff}}<div class="round"><h3>{{.Name}}</h3><div class="round-body">{{range .Matches}}{{template "matchcard" .}}{{end}}</div></div>{{end}}</div>
+  <div class="rounds">{{range $b.Playoff}}<div class="round"><h2>{{.Name}}</h2><div class="round-body">{{range .Matches}}{{template "matchcard" .}}{{end}}</div></div>{{end}}</div>
   {{end}}
   {{end}}
 </div>{{end}}
@@ -158,7 +158,7 @@
 
     {{if $b.Playoff}}
     {{if $b.Groups}}<h2>Playoff</h2>{{end}}
-    <div class="rounds">{{range $b.Playoff}}<div class="round"><h3>{{.Name}}</h3><div class="round-body">{{range .Matches}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div></div>{{end}}</div>
+    <div class="rounds">{{range $b.Playoff}}<div class="round"><h2>{{.Name}}</h2><div class="round-body">{{range .Matches}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div></div>{{end}}</div>
     {{end}}
 
     <details>

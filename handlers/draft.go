@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"lunanne-esports/models"
 	"lunanne-esports/rules"
@@ -24,12 +25,31 @@ type draftMember struct {
 	Level    *int
 	Round    int // 0 is the captain
 	Location string
+	Pick     int // overall pick number; 0 for captains and the pool
 }
 
 type draftTeam struct {
 	models.Team
-	Members []draftMember // captain first, then in pick order
-	Total   int           // sum of the members' levels
+	Members  []draftMember // captain first, then in pick order
+	Total    int           // sum of the members' levels
+	Upcoming []int         // numbers of the picks still to come for this team
+}
+
+// recentPick is one line of the pick ticker.
+type recentPick struct {
+	PickNo int
+	Team   string
+	Player string
+	Level  *int
+	MadeAt time.Time
+}
+
+// railStep is one pick in the snake order strip: which team (by wheel order) makes it, and whether it is done.
+type railStep struct {
+	No, Order  int
+	Team       string
+	State      string // "done", "now" or "next"
+	RoundStart bool
 }
 
 // Label is the team's name, or its captain's until the captain names it.
@@ -53,6 +73,12 @@ type draftState struct {
 	Round      int           // round of the next pick, from 1
 	PickNo     int           // number of the next pick, from 1
 	Spread     int           // strongest team's level total minus the weakest's
+	Total      int           // picks the whole draft will have
+	Queue      []string      // the two teams picking after the current one
+	Recent     []recentPick  // newest pick first, at most five
+	Rail       []railStep
+	FreshPick  int    // number of a pick made seconds ago, which the boards animate; set by the handler
+	Version    string // changes whenever anything on the board does, so a poll can skip unchanged boards
 }
 
 func (d draftState) Started() bool { return d.Picks > 0 }
@@ -114,7 +140,7 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 			if m.TeamID != t.ID {
 				continue
 			}
-			team.Members = append(team.Members, draftMember{m.PlayerID, m.DiscordUsername, m.Level, m.PickedRound, rules.RegionLabel(m.Abroad, m.Region, m.Country)})
+			team.Members = append(team.Members, draftMember{m.PlayerID, m.DiscordUsername, m.Level, m.PickedRound, rules.RegionLabel(m.Abroad, m.Region, m.Country), 0})
 			if m.Level != nil {
 				team.Total += *m.Level
 			}
@@ -122,11 +148,25 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 		state.Teams = append(state.Teams, team)
 	}
 
-	var picks int64
-	if err := db.Model(&models.DraftPick{}).Where("tournament_id = ? AND undone_at IS NULL", cup.ID).Count(&picks).Error; err != nil {
+	var picks []models.DraftPick
+	if err := db.Where("tournament_id = ?", cup.ID).Order("pick_no, id").Find(&picks).Error; err != nil {
 		return state, err
 	}
-	state.Picks = int(picks)
+	pickOf := map[uint]models.DraftPick{}
+	for _, p := range picks {
+		if p.UndoneAt == nil {
+			pickOf[p.PlayerID] = p
+		}
+	}
+	state.Picks = len(pickOf)
+	for t := range state.Teams {
+		for m := range state.Teams[t].Members {
+			member := &state.Teams[t].Members[m]
+			if p, ok := pickOf[member.PlayerID]; ok && member.Round > 0 {
+				member.Pick = p.PickNo
+			}
+		}
+	}
 
 	var pool []models.Player
 	err = db.Where("status = ? AND review = ? AND level IS NOT NULL", rules.StatusCompleted, rules.ReviewOK).
@@ -137,7 +177,7 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 		return state, err
 	}
 	for _, p := range pool {
-		state.Pool = append(state.Pool, draftMember{p.ID, p.DiscordUsername, p.Level, 0, rules.RegionLabel(p.Abroad, p.Region, p.Country)})
+		state.Pool = append(state.Pool, draftMember{p.ID, p.DiscordUsername, p.Level, 0, rules.RegionLabel(p.Abroad, p.Region, p.Country), 0})
 	}
 
 	if n := len(state.Teams); n > 0 {
@@ -147,14 +187,75 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 		}
 		state.Spread = hi - lo
 
-		// Every round gives each team one player, so teams fill together.
-		if state.Picks < n*(cup.TeamSize-1) && len(state.Pool) > 0 {
+		// Every round gives each team one player, so teams fill together; a short pool ends the draft early.
+		state.Total = min(n*(cup.TeamSize-1), state.Picks+len(state.Pool))
+		if state.Picks < state.Total {
 			state.Turn = snakeIndex(state.Picks, n)
 			state.Round = state.Picks/n + 1
 			state.PickNo = state.Picks + 1
 		}
+		for k := range state.Total {
+			team := snakeIndex(k, n)
+			step := railStep{No: k + 1, Order: team + 1, Team: state.Teams[team].Label(), State: "next", RoundStart: k > 0 && k%n == 0}
+			switch {
+			case k < state.Picks:
+				step.State = "done"
+			case k == state.Picks:
+				step.State = "now"
+			}
+			if k >= state.Picks {
+				state.Teams[team].Upcoming = append(state.Teams[team].Upcoming, k+1)
+			}
+			if k > state.Picks && k <= state.Picks+2 {
+				state.Queue = append(state.Queue, state.Teams[team].Label())
+			}
+			state.Rail = append(state.Rail, step)
+		}
 	}
+
+	byPlayer := map[uint]draftMember{}
+	teamOf := map[uint]string{}
+	var newest time.Time
+	for _, t := range state.Teams {
+		for _, m := range t.Members {
+			byPlayer[m.PlayerID], teamOf[m.PlayerID] = m, t.Label()
+		}
+		if t.UpdatedAt.After(newest) {
+			newest = t.UpdatedAt
+		}
+	}
+	for i := len(picks) - 1; i >= 0 && len(state.Recent) < 5; i-- {
+		p := picks[i]
+		if p.UndoneAt != nil {
+			continue
+		}
+		m := byPlayer[p.PlayerID]
+		state.Recent = append(state.Recent, recentPick{p.PickNo, teamOf[p.PlayerID], m.Name, m.Level, p.MadeAt})
+	}
+	state.Version = fmt.Sprintf("%d.%d.%d.%d", len(picks), len(state.Teams), len(state.Pool), newest.UnixNano())
 	return state, nil
+}
+
+// markFresh flags the newest pick if it was made in the last few seconds, so only that pick animates in.
+func (d *draftState) markFresh(now time.Time) {
+	if len(d.Recent) > 0 && now.Sub(d.Recent[0].MadeAt) < 10*time.Second {
+		d.FreshPick = d.Recent[0].PickNo
+	}
+}
+
+// levelBand groups levels for the badge colour: 1–3, 4–6, 7–8, 9–10.
+func levelBand(level *int) int {
+	switch {
+	case level == nil:
+		return 0
+	case *level >= 9:
+		return 4
+	case *level >= 7:
+		return 3
+	case *level >= 4:
+		return 2
+	}
+	return 1
 }
 
 // adminDraftPage is the organizers' draft board.
@@ -190,7 +291,7 @@ func (s *Server) adminDraft(c fiber.Ctx) error {
 	}
 	marked := 0
 	for _, p := range ready {
-		page.Candidates = append(page.Candidates, draftMember{p.ID, p.DiscordUsername, p.Level, 0, rules.RegionLabel(p.Abroad, p.Region, p.Country)})
+		page.Candidates = append(page.Candidates, draftMember{p.ID, p.DiscordUsername, p.Level, 0, rules.RegionLabel(p.Abroad, p.Region, p.Country), 0})
 		if p.Captain {
 			marked++
 		}
@@ -378,6 +479,7 @@ func (s *Server) draftResult(c fiber.Ctx, err error) error {
 		if q := draftFilters(c); q != "" {
 			back += "?" + q
 		}
+		back += "#pool" // land on the pool, under the sticky turn plate
 		return c.Redirect().Status(fiber.StatusSeeOther).To(back)
 	case errors.Is(err, errConflict):
 		return c.Status(fiber.StatusConflict).SendString("Draft өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү.")
@@ -430,6 +532,7 @@ func (s *Server) draft(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	state.markFresh(s.Now())
 	c.Set("Cache-Control", "no-cache")
 	return s.render(c, "draft", publicDraft{Draft: state, OBS: c.Query("obs") == "1"})
 }
@@ -441,24 +544,37 @@ func (s *Server) draftBoard(c fiber.Ctx) error {
 		return err
 	}
 	c.Set("Cache-Control", "no-store")
+	// htmx leaves the page alone on 204, so an unchanged board neither flickers nor replays its animation.
+	if c.Query("v") == state.Version {
+		return c.SendStatus(fiber.StatusNoContent)
+	}
+	state.markFresh(s.Now())
 	return s.render(c, "draftboard", publicDraft{Draft: state, OBS: c.Query("obs") == "1"})
 }
 
 // teamCardData is one team card: the team, whether it picks next, and its empty slots.
 type teamCardData struct {
-	Team  draftTeam
-	Turn  bool
-	Empty []struct{}
+	Team   draftTeam
+	Turn   bool
+	PickNo int // the pick being made now, to mark this team's next slot
+	Fresh  int
+	Empty  []struct{} // slots no pick will fill
+	Power  int        // level total as a percentage of the strongest possible team
 }
 
 func teamCard(d draftState, i int) teamCardData {
 	t := d.Teams[i]
-	return teamCardData{Team: t, Turn: i == d.Turn, Empty: make([]struct{}, max(d.Tournament.TeamSize-len(t.Members), 0))}
+	size := max(d.Tournament.TeamSize, len(t.Members))
+	return teamCardData{
+		Team: t, Turn: i == d.Turn, PickNo: d.PickNo, Fresh: d.FreshPick,
+		Empty: make([]struct{}, max(size-len(t.Members)-len(t.Upcoming), 0)),
+		Power: min(100, t.Total*100/max(size*10, 1)),
+	}
 }
 
 // teamCardOf is a team card outside a live draft: no turn marker, no empty slots.
 func teamCardOf(t *draftTeam) teamCardData {
-	return teamCardData{Team: *t}
+	return teamCardData{Team: *t, Power: min(100, t.Total*100/max(len(t.Members)*10, 1))}
 }
 
 // byTotal orders teams strongest first, then by wheel order; the bracket seeds from it.
