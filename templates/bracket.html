@@ -1,51 +1,71 @@
-{{define "matchcard"}}<div class="match {{.Status}}">
-  {{with .ScheduledAt}}<div class="when">{{(ub .).Format "01.02 15:04"}}</div>{{end}}
-  <div class="side{{if .Won 1}} win{{end}}"><span class="tn">{{with .Team1}}{{.Label}}{{else}}{{if eq $.Status "bye"}}—{{else}}Тодроогүй{{end}}{{end}}</span><b>{{.Score 1}}</b></div>
-  <div class="side{{if .Won 2}} win{{end}}"><span class="tn">{{with .Team2}}{{.Label}}{{else}}{{if eq $.Status "bye"}}—{{else}}Тодроогүй{{end}}{{end}}</span><b>{{.Score 2}}</b></div>
-  {{if eq .Status "bye"}}<div class="maps">Тоглолтгүй дараагийн шатанд</div>{{else if .Games}}<div class="maps">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</div>{{else if eq .Status "done"}}<div class="maps">Техникийн ялалт</div>{{else}}<div class="maps">BO{{.BestOf}}</div>{{end}}
-</div>{{end}}
+{{define "side"}}{{if .T}}<div class="m-side{{if .Won}} win{{else if .Lost}} lost{{end}}" data-team="{{.T.ID}}"><span class="seed">{{.T.Seed}}</span><span class="tn" title="{{.T.Label}}">{{.T.Label}}</span><b class="sc">{{.Score}}</b></div>{{else}}<div class="m-side tbd"><span class="seed"></span><span class="tn">{{if .Bye}}Тоглолтгүй{{else}}Тодроогүй{{end}}</span><b class="sc"></b></div>{{end}}{{end}}
+
+{{define "matchcard"}}<article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
+  <header class="m-meta">{{if .Next}}<b>Дараагийн тоглолт</b>{{end}}<span>{{with .ScheduledAt}}{{(ub .).Format "01.02 15:04"}}{{else}}{{if eq $.Status "done"}}Дууссан{{else if eq $.Status "bye"}}Bye{{else}}BO{{$.BestOf}}{{end}}{{end}}</span></header>
+  {{template "side" (side . 1)}}
+  {{template "side" (side . 2)}}
+  {{if .Games}}<p class="m-maps">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</p>{{else if eq .Status "done"}}<p class="m-maps">Техникийн ялалт</p>{{else if eq .Status "bye"}}<p class="m-maps">Шууд дараагийн шатанд</p>{{else}}<p class="m-maps" aria-hidden="true">&nbsp;</p>{{end}}
+</article>{{end}}
 
 {{define "standings"}}<div class="scroll"><table class="pool standings">
   <tr><th>#</th><th>Баг</th><th title="Тоглосон">Т</th><th title="Хожсон">Х</th><th title="Хожигдсон">Я</th><th title="Round-ын зөрүү">+/−</th></tr>
-  {{range .}}<tr><td class="n">{{.Place}}</td><td class="name">{{.Team.Label}}</td><td>{{.Played}}</td><td>{{.Wins}}</td><td>{{.Losses}}</td><td>{{if gt .Diff 0}}+{{end}}{{.Diff}}</td></tr>{{end}}
+  {{range .}}<tr data-team="{{.Team.ID}}"><td class="n place">{{.Place}}</td><td class="name">{{.Team.Label}}</td><td>{{.Played}}</td><td>{{.Wins}}</td><td>{{.Losses}}</td><td>{{if gt .Diff 0}}+{{end}}{{.Diff}}</td></tr>{{end}}
 </table></div>{{end}}
 
-{{define "results"}}{{with .Champion}}<section class="champion">
-  <p class="eyebrow">Аварга</p>
+{{define "results"}}{{with .Champion}}<section class="champ">
   <h2>{{.Label}}</h2>
-  <p>{{range $i, $m := .Members}}{{if $i}} · {{end}}{{$m.Name}}{{end}}</p>
+  <p class="champ-line">LUNANNE CS2 Cup 2026-ийн аварга</p>
+  <ul class="chips">{{range .Members}}<li>{{template "lvl" .Level}} {{.Name}}{{if eq .Round 0}} <abbr class="c" title="Ахлагч">C</abbr>{{end}}</li>{{end}}</ul>
 </section>{{end}}
 {{if .Placements}}<h2>Эцсийн <em>байр</em></h2>
-<div class="scroll"><table class="pool">
-  <tr><th>Байр</th><th>Баг</th><th>Бүрэлдэхүүн</th></tr>
-  {{range .Placements}}<tr><td class="n place">{{.Place}}</td><td class="name">{{.Team.Label}}</td><td class="dim">{{range $i, $m := .Team.Members}}{{if $i}}, {{end}}{{$m.Name}}{{end}}</td></tr>{{end}}
-</table></div>{{end}}{{end}}
+<ol class="places">
+  {{range .Placements}}<li data-team="{{.Team.ID}}"><b class="place">{{.Place}}</b><span class="tn">{{.Team.Label}}</span><span class="who">{{range $i, $m := .Team.Members}}{{if $i}}, {{end}}{{$m.Name}}{{end}}</span></li>{{end}}
+</ol>{{end}}{{end}}
 
-{{define "bracketboard"}}{{$b := .Bracket}}<div id="board" hx-get="/bracket/board{{if .OBS}}?obs=1{{end}}" hx-trigger="every 15s" hx-swap="outerHTML">
+{{define "nextplate"}}{{with .Next}}<section class="clock">
+  <p class="clock-now"><span>Дараагийн тоглолт</span> <strong>{{.Team1.Label}} <i>vs</i> {{.Team2.Label}}</strong> <small>{{$.NextStage}} · BO{{.BestOf}}{{with .ScheduledAt}} · {{(ub .).Format "01.02 15:04"}}{{end}}</small></p>
+</section>{{end}}{{end}}
+
+{{define "tree"}}<div class="tree" style="--rounds: {{len .}}">{{range $r := .}}<section class="t-round">
+  <h2>{{.Name}} <span>BO{{.BestOf}}</span></h2>
+  <div class="t-body">{{range pairs .Matches}}<div class="t-pair">{{range .}}<div class="t-slot">{{template "matchcard" .}}</div>{{end}}</div>{{end}}</div>
+</section>{{end}}</div>{{end}}
+
+{{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board" hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every 10s" hx-swap="outerHTML">
+  {{if .OBS}}<header class="obs-band"><img src="/logo-full-white.svg" width="192" height="32" alt="LUNANNE"><span>CS2 Cup 2026 · {{if $b.Champion}}Аварга{{else}}Тоглолтын схем{{end}}</span></header>{{end}}
   {{if not $b.Matches}}
-  <p>Bracket draft дууссаны дараа гарна. Багуудыг түвшний нийлбэрээр нь эрэмбэлж (seeding), хамгийн хүчтэй нь хамгийн сүүлд тулахаар хослуулна.</p>
+  <section class="clock idle"><p class="clock-now"><span>Тэмцээн</span> <strong>11.20 – 11.22</strong> <small>Bracket draft дууссаны дараа гарна</small></p></section>
+  <p>Багуудыг түвшний нийлбэрээр эрэмбэлж (seeding), хамгийн хүчтэй хоёр баг хамгийн сүүлд тулахаар хослуулна.</p>
   {{else}}
   {{template "results" $b}}
+  {{template "nextplate" $b}}
   {{range $b.Groups}}
-  <h2>{{.Name}} <em>групп</em></h2>
-  {{template "standings" .Standings}}
-  <div class="matches">{{range .Matches}}{{template "matchcard" .}}{{end}}</div>
+  <section class="group">
+    <h2>{{.Name}} <em>групп</em></h2>
+    {{template "standings" .Standings}}
+    <div class="g-matches">{{range .Matches}}{{template "matchcard" .}}{{end}}</div>
+  </section>
   {{end}}
-  {{if $b.Playoff}}
-  {{if $b.Groups}}<h2>Playoff</h2>{{end}}
-  <div class="rounds">{{range $b.Playoff}}<div class="round"><h2>{{.Name}}</h2><div class="round-body">{{range .Matches}}{{template "matchcard" .}}{{end}}</div></div>{{end}}</div>
-  {{end}}
+  {{if $b.Playoff}}{{if $b.Groups}}<h2>Playoff</h2>{{end}}{{template "tree" $b.Playoff}}{{end}}
   {{end}}
 </div>{{end}}
 
 {{define "bracket"}}{{template "top" "Bracket"}}
-<body{{if .OBS}} class="obs"{{end}}>
+<body{{if .OBS}} class="obs obs-bracket"{{end}}>
 {{if not .OBS}}<header class="bar">{{template "brand"}}<nav><a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>{{end}}
 <main class="wide">
   {{if not .OBS}}<h1>Тоглолтын <em>схем</em></h1>{{end}}
   {{template "bracketboard" .}}
 </main>
 <script src="/static/htmx.min.js"></script>
+<script>
+  // Pointing at a team lights up every match and row it appears in, so its road through the bracket shows.
+  document.addEventListener('pointerover', e => {
+    const t = e.target.closest('[data-team]');
+    const id = t ? t.dataset.team : '';
+    document.querySelectorAll('[data-team]').forEach(el => el.classList.toggle('path', id !== '' && el.dataset.team === id));
+  });
+</script>
 </body>
 </html>
 {{end}}
@@ -139,7 +159,7 @@
     {{range $b.Groups}}
     <h2>{{.Name}} <em>групп</em></h2>
     {{template "standings" .Standings}}
-    <div class="matches">{{range .Matches}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div>
+    <div class="g-matches">{{range .Matches}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div>
     {{end}}
 
     {{if and $b.GroupsDone (not $b.Playoff)}}
@@ -158,7 +178,7 @@
 
     {{if $b.Playoff}}
     {{if $b.Groups}}<h2>Playoff</h2>{{end}}
-    <div class="rounds">{{range $b.Playoff}}<div class="round"><h2>{{.Name}}</h2><div class="round-body">{{range .Matches}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div></div>{{end}}</div>
+    {{range $b.Playoff}}<section class="admin-round"><h2>{{.Name}} <span class="dim">BO{{.BestOf}}</span></h2><div class="g-matches">{{range .Matches}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div></section>{{end}}
     {{end}}
 
     <details>

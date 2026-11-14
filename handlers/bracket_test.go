@@ -226,7 +226,7 @@ func TestSingleEliminationWithBye(t *testing.T) {
 	}
 
 	page := body(t, ts.get(t, "/bracket"))
-	if !strings.Contains(page, "Аварга") || !strings.Contains(page, b.Champion.Label) || !strings.Contains(page, "Nuke 5:13") {
+	if !strings.Contains(page, "-ийн аварга") || !strings.Contains(page, b.Champion.Label) || !strings.Contains(page, "Nuke 5:13") {
 		t.Fatal("public bracket lacks the result")
 	}
 
@@ -327,5 +327,38 @@ func TestBracketAdminOnlyAndSchedule(t *testing.T) {
 	// With no result yet the bracket can be made again.
 	if res := ts.post(t, "/admin/bracket/reset", url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusSeeOther || ts.bracketState(t).Matches != 0 {
 		t.Fatalf("reset: %d", res.StatusCode)
+	}
+}
+
+func TestBracketNextMatchAndPolling(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 4)
+	ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"single"}, "bo": {"1"}, "final_bo": {"3"}}, cookie)
+
+	b := ts.bracketState(t)
+	semis := b.Playoff[0].Matches
+	if b.Next == nil || b.Next.ID != semis[0].ID || b.NextStage != "Хагас шигшээ" {
+		t.Fatalf("next %+v", b.Next)
+	}
+	// A start time puts a match first.
+	ts.post(t, fmt.Sprintf("/admin/matches/%d/schedule", semis[1].ID), url.Values{"csrf": {csrf}, "at": {"2026-11-20T19:00"}}, cookie)
+	if b = ts.bracketState(t); b.Next.ID != semis[1].ID {
+		t.Fatalf("scheduled match not next: %d", b.Next.ID)
+	}
+	page := body(t, ts.get(t, "/bracket"))
+	if !strings.Contains(page, "Дараагийн тоглолт") || !strings.Contains(page, `class="m ready next"`) {
+		t.Fatal("next match not shown")
+	}
+
+	if res := ts.get(t, "/bracket/board?v="+b.Version); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("unchanged bracket: %d", res.StatusCode)
+	}
+	ts.result(t, cookie, csrf, semis[1].ID, url.Values{"a1": {"13"}, "b1": {"4"}})
+	if res := ts.get(t, "/bracket/board?v="+b.Version); res.StatusCode != http.StatusOK {
+		t.Fatalf("changed bracket: %d", res.StatusCode)
+	}
+	if fmt.Sprint(len(pairs(semis)), len(pairs(b.Playoff[1].Matches))) != "1 1" {
+		t.Fatal("pairs")
 	}
 }

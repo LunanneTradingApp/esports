@@ -43,6 +43,51 @@ type matchView struct {
 	Team1, Team2 *bracketTeam
 	Games        []models.MatchGame
 	Wins1, Wins2 int
+	Next         bool // the next match to be played
+}
+
+// earlier orders ready matches for "next match": a set start time first, then groups before the playoff, then bracket order.
+func earlier(a, b models.Match) bool {
+	switch {
+	case a.ScheduledAt != nil && b.ScheduledAt == nil:
+		return true
+	case a.ScheduledAt == nil && b.ScheduledAt != nil:
+		return false
+	case a.ScheduledAt != nil && !a.ScheduledAt.Equal(*b.ScheduledAt):
+		return a.ScheduledAt.Before(*b.ScheduledAt)
+	case a.Stage != b.Stage:
+		return a.Stage == models.StageGroup
+	case a.Round != b.Round:
+		return a.Round < b.Round
+	case a.GroupNo != b.GroupNo:
+		return a.GroupNo < b.GroupNo
+	}
+	return a.Position < b.Position
+}
+
+// sideView is one team's row of a match card.
+type sideView struct {
+	T              *bracketTeam
+	Won, Lost, Bye bool
+	Score          string
+}
+
+func side(m matchView, n int) sideView {
+	t := m.Team1
+	if n == 2 {
+		t = m.Team2
+	}
+	won := m.won(n)
+	return sideView{T: t, Won: won, Lost: m.Status == models.MatchDone && !won, Bye: m.Status == models.MatchBye, Score: m.Score(n)}
+}
+
+// pairs groups a round's matches two by two, the pairs whose winners meet next, so the tree can draw their connector.
+func pairs(ms []matchView) [][]matchView {
+	var out [][]matchView
+	for i := 0; i < len(ms); i += 2 {
+		out = append(out, ms[i:min(i+2, len(ms))])
+	}
+	return out
 }
 
 // Score is what the bracket shows for one side: rounds in a one-map match, maps won otherwise.
@@ -99,6 +144,7 @@ type groupView struct {
 type roundView struct {
 	Round   int
 	Name    string
+	BestOf  int
 	Matches []matchView
 }
 
@@ -118,6 +164,9 @@ type bracketState struct {
 	Placements []placement
 	Matches    int
 	Results    bool // a result has been entered (byes do not count)
+	Next       *matchView
+	NextStage  string // round or group name of the next match
+	Version    string // changes whenever anything on the bracket does, so a poll can skip unchanged pages
 }
 
 func (b bracketState) GroupsDone() bool {
@@ -175,10 +224,31 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		}
 		return teams[*id]
 	}
+	// The next match is the first one ready to play: earliest start time, then bracket order.
+	var next *models.Match
+	newest := time.Time{}
+	for i, m := range matches {
+		if m.UpdatedAt.After(newest) {
+			newest = m.UpdatedAt
+		}
+		if m.Status != models.MatchReady {
+			continue
+		}
+		if next == nil || earlier(m, *next) {
+			next = &matches[i]
+		}
+	}
+	for _, t := range d.Teams {
+		if t.UpdatedAt.After(newest) {
+			newest = t.UpdatedAt
+		}
+	}
+	state.Version = fmt.Sprintf("%d.%d.%d", len(matches), len(games), newest.UnixNano())
+
 	groups := map[int]*groupView{}
 	playoffRounds := 0
 	for _, m := range matches {
-		v := matchView{Match: m, Team1: team(m.Team1ID), Team2: team(m.Team2ID)}
+		v := matchView{Match: m, Team1: team(m.Team1ID), Team2: team(m.Team2ID), Next: next != nil && next.ID == m.ID}
 		for _, g := range games {
 			if g.MatchID != m.ID {
 				continue
@@ -220,6 +290,21 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 	}
 	for i := range state.Playoff {
 		state.Playoff[i].Name = roundName(i+1, playoffRounds)
+		state.Playoff[i].BestOf = state.Playoff[i].Matches[0].BestOf
+	}
+	for _, g := range state.Groups {
+		for _, m := range g.Matches {
+			if m.Next {
+				state.Next, state.NextStage = &m, g.Name+" групп"
+			}
+		}
+	}
+	for _, r := range state.Playoff {
+		for _, m := range r.Matches {
+			if m.Next {
+				state.Next, state.NextStage = &m, r.Name
+			}
+		}
 	}
 
 	if n := len(state.Playoff); n > 0 && len(state.Playoff[n-1].Matches) == 1 {
@@ -833,6 +918,9 @@ func (s *Server) bracketBoard(c fiber.Ctx) error {
 		return err
 	}
 	c.Set("Cache-Control", "no-store")
+	if c.Query("v") == b.Version {
+		return c.SendStatus(fiber.StatusNoContent) // unchanged: htmx keeps the page as it is
+	}
 	return s.render(c, "bracketboard", bracketPage{Bracket: b, OBS: c.Query("obs") == "1"})
 }
 
