@@ -109,6 +109,17 @@ func TestCallbackNotMember(t *testing.T) {
 	}
 }
 
+func TestCallbackNotMemberAllowed(t *testing.T) {
+	rules.MembershipRequired, rules.RoleRequired, rules.MonthsRequired = false, false, false
+	defer func() { rules.MembershipRequired, rules.RoleRequired, rules.MonthsRequired = true, true, true }()
+	ts := newTestServer(t)
+	ts.discord.joinedAt, ts.discord.roles = nil, nil
+	ts.callback(t)
+	if p := ts.player(t); p.Status != rules.StatusEligible || p.PayCode == nil {
+		t.Fatalf("player %+v", p)
+	}
+}
+
 func TestCallbackMissingRole(t *testing.T) {
 	ts := newTestServer(t)
 	ts.discord.roles = []string{"1"}

@@ -79,14 +79,22 @@ var RoleRequired = true
 // MonthsRequired gates eligibility on MemberMonths of membership; main sets it from REQUIRE_TWO_MONTH_MEMBERSHIP.
 var MonthsRequired = true
 
-// IsEligible requires server membership, MemberMonths of it as of now when MonthsRequired, and the role when RoleRequired;
-// an organizer override always passes.
+// MembershipRequired gates eligibility on being in the Discord server; main sets it from REQUIRE_SERVER_MEMBERSHIP.
+// Turning it off only lets non-members through when RoleRequired and MonthsRequired are off too, since both need membership.
+var MembershipRequired = true
+
+// IsEligible requires the role when RoleRequired, server membership when MembershipRequired,
+// and MemberMonths of it as of now when MonthsRequired; an organizer override always passes.
 func IsEligible(joinedAt *time.Time, hasRole, override bool, now time.Time) bool {
-	if override {
+	switch {
+	case override:
 		return true
+	case RoleRequired && !hasRole:
+		return false
+	case joinedAt == nil:
+		return !MembershipRequired && !MonthsRequired
 	}
-	return (hasRole || !RoleRequired) && joinedAt != nil &&
-		(!MonthsRequired || !joinedAt.After(now.AddDate(0, -MemberMonths, 0)))
+	return !MonthsRequired || !joinedAt.After(now.AddDate(0, -MemberMonths, 0))
 }
 
 func NewPayCode() (string, error) {

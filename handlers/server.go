@@ -94,6 +94,12 @@ var noMonthsCopy = strings.NewReplacer(
 	"серверт дор хаяж 2 сарын өмнө элссэн хүн оролцоно.", "серверийн гишүүн хүн бүр оролцоно.",
 )
 
+// noMemberCopy opens the landing page to anyone with Discord; it runs after the two above,
+// and only once membership, the role and the 2-month rule are all off.
+var noMemberCopy = strings.NewReplacer(
+	"LUNANNE Discord серверийн гишүүн хүн бүр оролцоно.", "Discord хаягтай хүн бүр оролцоно.",
+)
+
 func (s *Server) home(c fiber.Ctx) error {
 	file, err := fs.ReadFile(s.Templates, "index.html")
 	if err != nil {
@@ -106,6 +112,9 @@ func (s *Server) home(c fiber.Ctx) error {
 	}
 	if !rules.MonthsRequired {
 		page = noMonthsCopy.Replace(page)
+	}
+	if !rules.MembershipRequired && !rules.RoleRequired && !rules.MonthsRequired {
+		page = noMemberCopy.Replace(page)
 	}
 	c.Type("html")
 	if player, _ := s.Current(c); player != nil {

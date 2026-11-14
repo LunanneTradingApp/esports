@@ -130,3 +130,25 @@ func TestIsEligibleMonthsNotRequired(t *testing.T) {
 		t.Fatal("non-member should still fail")
 	}
 }
+
+func TestIsEligibleMembershipNotRequired(t *testing.T) {
+	MembershipRequired = false
+	defer func() { MembershipRequired = true }()
+	now := *at("2026-11-05T12:00:00+08:00")
+	if IsEligible(nil, false, false, now) {
+		t.Fatal("non-member should fail while the role is required")
+	}
+	RoleRequired = false
+	defer func() { RoleRequired = true }()
+	if IsEligible(nil, false, false, now) {
+		t.Fatal("non-member should fail while 2 months are required")
+	}
+	MonthsRequired = false
+	defer func() { MonthsRequired = true }()
+	if !IsEligible(nil, false, false, now) {
+		t.Fatal("non-member should pass with every rule off")
+	}
+	if !IsEligible(at("2026-11-05T11:00:00+08:00"), false, false, now) {
+		t.Fatal("new member should pass with every rule off")
+	}
+}

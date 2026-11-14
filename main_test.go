@@ -176,3 +176,12 @@ func TestHomeWithoutMonths(t *testing.T) {
 		t.Fatal("landing page with both rules off is wrong")
 	}
 }
+
+func TestHomeWithoutMembership(t *testing.T) {
+	rules.MembershipRequired, rules.RoleRequired, rules.MonthsRequired = false, false, false
+	defer func() { rules.MembershipRequired, rules.RoleRequired, rules.MonthsRequired = true, true, true }()
+	_, page := testApp(t)("/")
+	if strings.Contains(page, "серверийн гишүүн") || strings.Count(page, "Discord хаягтай хүн бүр оролцоно.") != 2 {
+		t.Fatal("landing page still requires server membership")
+	}
+}
