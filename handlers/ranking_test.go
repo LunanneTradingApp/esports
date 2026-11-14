@@ -1,0 +1,231 @@
+package handlers
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"lunanne-esports/models"
+	"lunanne-esports/rules"
+)
+
+func level(n int) *int { return &n }
+
+func steamAt(s string) *string { return &s }
+
+func TestAdminRankSaves(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.addPlayer(t, models.Player{DiscordID: "1", DiscordUsername: "bat", Status: rules.StatusCompleted})
+
+	form := url.Values{"csrf": {csrf}, "level": {"7"}, "review": {"ok"}, "captain": {"1"}, "note": {" FACEIT 8, 2100 цаг "}, "q": {"ba"}, "rank": {rankUnrated}}
+	res := ts.post(t, fmt.Sprintf("/admin/players/%d/rank", p.ID), form, cookie)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("status %d: %s", res.StatusCode, body(t, res))
+	}
+	if loc := res.Header.Get("Location"); !strings.Contains(loc, "q=ba") || !strings.Contains(loc, "rank=unrated") || !strings.HasSuffix(loc, fmt.Sprintf("#p%d", p.ID)) {
+		t.Fatalf("location %q", loc)
+	}
+
+	var got models.Player
+	ts.DB.First(&got, p.ID)
+	if got.Level == nil || *got.Level != 7 || got.Review != rules.ReviewOK || !got.Captain || got.RankNote != "FACEIT 8, 2100 цаг" || got.RankedBy != "900" || got.RankedAt == nil {
+		t.Fatalf("saved %+v", got)
+	}
+
+	// An empty level and an unticked captain clear them again.
+	ts.post(t, fmt.Sprintf("/admin/players/%d/rank", p.ID), url.Values{"csrf": {csrf}, "level": {""}, "review": {"suspect"}}, cookie)
+	got = models.Player{}
+	ts.DB.First(&got, p.ID)
+	if got.Level != nil || got.Captain || got.Review != rules.ReviewSuspect {
+		t.Fatalf("cleared %+v", got)
+	}
+}
+
+func TestAdminRankRejects(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	paid := ts.addPlayer(t, models.Player{DiscordID: "1", Status: rules.StatusPaid})
+	unpaid := ts.addPlayer(t, models.Player{DiscordID: "2", Status: rules.StatusEligible})
+
+	for name, tc := range map[string]struct {
+		id     uint
+		form   url.Values
+		status int
+	}{
+		"level too high": {paid.ID, url.Values{"level": {"11"}}, http.StatusUnprocessableEntity},
+		"level zero":     {paid.ID, url.Values{"level": {"0"}}, http.StatusUnprocessableEntity},
+		"bad review":     {paid.ID, url.Values{"review": {"maybe"}}, http.StatusUnprocessableEntity},
+		"long note":      {paid.ID, url.Values{"note": {strings.Repeat("x", 501)}}, http.StatusUnprocessableEntity},
+		"not paid":       {unpaid.ID, url.Values{"level": {"5"}}, http.StatusConflict},
+		"no player":      {999, url.Values{"level": {"5"}}, http.StatusNotFound},
+	} {
+		tc.form.Set("csrf", csrf)
+		if res := ts.post(t, fmt.Sprintf("/admin/players/%d/rank", tc.id), tc.form, cookie); res.StatusCode != tc.status {
+			t.Errorf("%s: status %d", name, res.StatusCode)
+		}
+	}
+
+	if res := ts.post(t, fmt.Sprintf("/admin/players/%d/rank", paid.ID), url.Values{"level": {"5"}}, cookie); res.StatusCode != http.StatusForbidden {
+		t.Errorf("no csrf: %d", res.StatusCode)
+	}
+}
+
+func TestRankingHiddenFromPlayers(t *testing.T) {
+	ts := newTestServer(t)
+	p := ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusCompleted})
+	cookie, csrf := ts.login(t, p)
+
+	if res := ts.post(t, fmt.Sprintf("/admin/players/%d/rank", p.ID), url.Values{"csrf": {csrf}, "level": {"10"}}, cookie); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("rank %d", res.StatusCode)
+	}
+	if res := ts.get(t, "/admin/players.csv", cookie); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("export %d", res.StatusCode)
+	}
+}
+
+func TestAdminDraftSummaryAndFilter(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, _ := ts.organizer(t)
+	for i := range 6 {
+		ts.addPlayer(t, models.Player{DiscordID: fmt.Sprint("r", i), DiscordUsername: fmt.Sprint("ready", i), Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(5)})
+	}
+	ts.addPlayer(t, models.Player{DiscordID: "s", DiscordUsername: "sus", Status: rules.StatusCompleted, Review: rules.ReviewSuspect, Level: level(9), Captain: true})
+	ts.addPlayer(t, models.Player{DiscordID: "p", DiscordUsername: "halfway", Status: rules.StatusPaid})
+
+	page := body(t, ts.get(t, "/admin", cookie))
+	for _, want := range []string{
+		"<dt>Бүртгэл дууссан</dt><dd>7</dd>",
+		"<dt>Төлсөн, мэдээлэл дутуу</dt><dd>1</dd>",
+		"<dt>Түвшин тогтоосон</dt><dd>7 / 8</dd>",
+		"<dt>Сэжигтэй</dt><dd>1</dd>",
+		"<dt>Ахлагч</dt><dd>1</dd>",
+		"<dt>Draft-д бэлэн</dt><dd>6</dd>",
+		`<dt>Бүтэн баг</dt><dd>1 <span class="dim">+1 илүү</span></dd>`,
+		`href="/admin/players.csv"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+
+	unrated := body(t, ts.get(t, "/admin?rank=unrated", cookie))
+	if !strings.Contains(unrated, "halfway") || strings.Contains(unrated, "ready0") || strings.Contains(unrated, "org<br>") {
+		t.Error("unrated filter")
+	}
+	if page := body(t, ts.get(t, "/admin?rank=suspect", cookie)); !strings.Contains(page, "sus<br>") || strings.Contains(page, "ready0") {
+		t.Error("suspect filter")
+	}
+	if page := body(t, ts.get(t, "/admin?rank=ready", cookie)); !strings.Contains(page, "ready5") || strings.Contains(page, "sus<br>") {
+		t.Error("ready filter")
+	}
+}
+
+func TestAdminExport(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, _ := ts.organizer(t)
+	paid := time.Date(2026, 11, 10, 4, 30, 0, 0, time.UTC)
+	ts.addPlayer(t, models.Player{DiscordID: "1", DiscordUsername: "=HYPERLINK(1)", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(8), Captain: true,
+		SteamURL: steamAt("https://steamcommunity.com/id/bat"), Abroad: true, Region: "Europe", PaidAt: &paid, RankNote: "FACEIT 9"})
+	ts.addPlayer(t, models.Player{DiscordID: "2", DiscordUsername: "saraa", Status: rules.StatusPaid})
+	ts.addPlayer(t, models.Player{DiscordID: "3", DiscordUsername: "notpaid", Status: rules.StatusEligible})
+
+	res := ts.get(t, "/admin/players.csv", cookie)
+	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/csv") || !strings.Contains(res.Header.Get("Content-Disposition"), "attachment") {
+		t.Fatalf("%d %v", res.StatusCode, res.Header)
+	}
+	csv := body(t, res)
+	lines := strings.Split(strings.TrimSpace(csv), "\n")
+	if !strings.HasPrefix(csv, string(rune(0xFEFF))+"discord_username,") || len(lines) != 3 {
+		t.Fatalf("csv:\n%s", csv)
+	}
+	if want := "'=HYPERLINK(1),1,completed,8,ok,yes,yes,FACEIT 9,https://steamcommunity.com/id/bat,Европ,2026-11-10 12:30"; strings.TrimSpace(lines[1]) != want {
+		t.Errorf("row %q", lines[1])
+	}
+	if strings.Contains(csv, "notpaid") || !strings.Contains(lines[2], "saraa,2,paid,,,no,no,,,Монгол,") {
+		t.Errorf("pool rows:\n%s", csv)
+	}
+}
+
+func TestPlayersPool(t *testing.T) {
+	ts := newTestServer(t)
+	ts.addPlayer(t, models.Player{DiscordID: "1", DiscordUsername: "lowlevel", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(3)})
+	ts.addPlayer(t, models.Player{DiscordID: "2", DiscordUsername: "topdog", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(9), Captain: true,
+		SteamURL: steamAt("https://steamcommunity.com/id/topdog"), Abroad: true, Region: rules.RegionOther, Country: "Герман"})
+	ts.addPlayer(t, models.Player{DiscordID: "3", DiscordUsername: "shady", Status: rules.StatusCompleted, Review: rules.ReviewSuspect, Level: level(10)})
+	ts.addPlayer(t, models.Player{DiscordID: "4", DiscordUsername: "halfway", Status: rules.StatusPaid, Review: rules.ReviewOK, Level: level(6)})
+	me := ts.addPlayer(t, models.Player{DiscordID: "100", DiscordUsername: "me", Status: rules.StatusCompleted})
+
+	page := body(t, ts.get(t, "/players"))
+	if !strings.Contains(page, "<b>4</b> тоглогч") || strings.Contains(page, "halfway") {
+		t.Fatal("only finished registrations count")
+	}
+	top, low, shady := strings.Index(page, "topdog"), strings.Index(page, "lowlevel"), strings.Index(page, "shady")
+	if top < 0 || top > low || low > shady {
+		t.Fatal("checked levels first, high to low")
+	}
+	if strings.Contains(page, `<span class="lvl">10</span>`) || !strings.Contains(page, `<span class="lvl">9</span>`) {
+		t.Fatal("a suspect player's level must stay hidden")
+	}
+	for _, private := range []string{"steamcommunity", "Сэжигтэй", "suspect"} {
+		if strings.Contains(page, private) {
+			t.Errorf("leaks %q", private)
+		}
+	}
+	if !strings.Contains(page, "Герман") || !strings.Contains(page, `<span class="tag">Ахлагч</span>`) || strings.Contains(page, `tag me`) {
+		t.Error("location, captain, no me tag for guests")
+	}
+
+	cookie, _ := ts.login(t, me)
+	if page := body(t, ts.get(t, "/players", cookie)); !strings.Contains(page, `me<span class="tag me">Та</span>`) || !strings.Contains(page, "Миний бүртгэл") {
+		t.Error("logged-in player should find themself")
+	}
+}
+
+func TestRegisterShowsLevel(t *testing.T) {
+	ts := newTestServer(t)
+	p := ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusCompleted, SteamURL: steamAt("https://steamcommunity.com/id/bat"), Review: rules.ReviewSuspect, Level: level(6)})
+	cookie, _ := ts.login(t, p)
+
+	page := body(t, ts.get(t, "/register", cookie))
+	if strings.Contains(page, `<span class="lvl">6</span>`) || !strings.Contains(page, "draft-аас өмнө тогтооно") {
+		t.Fatal("unchecked level shown")
+	}
+
+	ts.DB.Model(p).Updates(map[string]any{"review": rules.ReviewOK, "captain": true})
+	page = body(t, ts.get(t, "/register", cookie))
+	if !strings.Contains(page, `<span class="lvl">6</span>`) || !strings.Contains(page, "Та багийн ахлагч") || !strings.Contains(page, `href="/players"`) {
+		t.Fatal("checked level, captain and pool link")
+	}
+}
+
+func TestHomeAfterClose(t *testing.T) {
+	ts := newTestServer(t)
+	ts.addPlayer(t, models.Player{DiscordID: "1", Status: rules.StatusCompleted})
+	ts.addPlayer(t, models.Player{DiscordID: "2", Status: rules.StatusCompleted})
+	ts.addPlayer(t, models.Player{DiscordID: "3", Status: rules.StatusPaid})
+
+	open := body(t, ts.get(t, "/"))
+	for _, s := range []string{heroOpen, "Бүртгэл 11.15-ны өдрийг дуустал нээлттэй.", "<h2>Өрсөлдөхөд <em>бэлэн үү?</em></h2>", `href="/register" class="pill pill-line">Бүртгүүлэх`, `href="/register" class="pill">Бүртгүүлэх`, `href="/players">Тоглогчид`} {
+		if !strings.Contains(open, s) {
+			t.Errorf("index.html drifted from closedCopy: %q", s)
+		}
+	}
+
+	ts.Now = func() time.Time { return rules.Close }
+	page := body(t, ts.get(t, "/"))
+	if !strings.Contains(page, "<b>Бүртгэл хаагдсан</b> · <span>2 тоглогч бүртгүүлсэн</span>") || strings.Contains(page, "нээлттэй") {
+		t.Fatal("hero still open")
+	}
+	if strings.Contains(page, "Бүртгүүлэх<") || !strings.Contains(page, `href="/players" class="pill">Тоглогчид`) || !strings.Contains(page, `class="pill pill-line">Нэвтрэх`) || !strings.Contains(page, "Draft-д <em>бэлэн үү?</em>") {
+		t.Fatal("guest buttons should lead to the pool")
+	}
+
+	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusCompleted}))
+	if page := body(t, ts.get(t, "/", cookie)); !strings.Contains(page, `href="/register" class="pill">Миний бүртгэл`) {
+		t.Fatal("a player keeps the link to their registration")
+	}
+}

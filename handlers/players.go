@@ -1,0 +1,53 @@
+package handlers
+
+import (
+	"lunanne-esports/models"
+	"lunanne-esports/rules"
+
+	"github.com/gofiber/fiber/v3"
+)
+
+// poolRow is what the public pool shows of a player: no Discord ID, Steam or payment data.
+type poolRow struct {
+	Name     string
+	Level    *int
+	Captain  bool
+	Location string
+	Me       bool
+}
+
+type poolPage struct {
+	Players  []poolRow
+	LoggedIn bool
+	Closed   bool
+}
+
+// players lists everyone who finished registering, so players can see who they will draft with.
+// A level shows only once organizers marked the player checked; an unchecked or suspect one reads as pending.
+func (s *Server) players(c fiber.Ctx) error {
+	var players []models.Player
+	err := s.DB.Where("status = ?", rules.StatusCompleted).
+		Order("CASE WHEN review = 'ok' THEN level END DESC NULLS LAST, paid_at, id").
+		Find(&players).Error
+	if err != nil {
+		return err
+	}
+
+	me, _ := s.Current(c)
+	page := poolPage{LoggedIn: me != nil, Closed: !s.Now().Before(rules.Close)}
+	for _, p := range players {
+		row := poolRow{
+			Name:     p.DiscordUsername,
+			Captain:  p.Captain,
+			Location: rules.RegionLabel(p.Abroad, p.Region, p.Country),
+			Me:       me != nil && me.ID == p.ID,
+		}
+		if p.Review == rules.ReviewOK {
+			row.Level = p.Level
+		}
+		page.Players = append(page.Players, row)
+	}
+
+	c.Set("Cache-Control", "no-cache")
+	return s.render(c, "players", page)
+}

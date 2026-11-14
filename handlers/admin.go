@@ -66,6 +66,10 @@ type adminPage struct {
 	Queue    []paymentRow
 	Regions  []rules.Region
 	Statuses []string
+	Rank     string
+	Ranks    []paymentTab
+	Summary  rankSummary
+	Levels   []int
 }
 
 func (s *Server) adminRoutes(app *fiber.App) {
@@ -76,6 +80,8 @@ func (s *Server) adminRoutes(app *fiber.App) {
 	admin.Post("/players/:id/override", s.adminOverride)
 	admin.Post("/players/:id/details", s.adminDetails)
 	admin.Post("/players/:id/paid", s.adminMarkPaid)
+	admin.Post("/players/:id/rank", s.adminRank)
+	admin.Get("/players.csv", s.adminExport)
 }
 
 func (s *Server) requireAdmin(c fiber.Ctx) error {
@@ -105,6 +111,11 @@ func (s *Server) adminHome(c fiber.Ctx) error {
 		Pay:      paymentTabKey(c.Query("pay")),
 		Regions:  rules.Regions,
 		Statuses: []string{rules.StatusIneligible, rules.StatusEligible, rules.StatusPaid, rules.StatusCompleted},
+		Rank:     c.Query("rank"),
+		Ranks:    rankFilters,
+	}
+	for level := rules.LevelMax; level >= rules.LevelMin; level-- {
+		page.Levels = append(page.Levels, level)
 	}
 
 	query := s.DB.Order("id DESC")
@@ -118,7 +129,14 @@ func (s *Server) adminHome(c fiber.Ctx) error {
 		query = query.Where("status = ?", page.Status)
 	}
 
+	query = filterRank(query, page.Rank)
+
 	if err := query.Find(&page.Players).Error; err != nil {
+		return err
+	}
+
+	var err error
+	if page.Summary, err = s.rankSummary(); err != nil {
 		return err
 	}
 

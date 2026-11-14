@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -99,5 +100,40 @@ func TestBackupKeepsNewest(t *testing.T) {
 	var count int64
 	if err := restored.Model(&Player{}).Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("count=%d err=%v", count, err)
+	}
+}
+
+// legacyPlayer is the players table before the draft ranking columns.
+type legacyPlayer struct {
+	ID        uint   `gorm:"primaryKey"`
+	DiscordID string `gorm:"uniqueIndex;not null"`
+	Status    string
+}
+
+func (legacyPlayer) TableName() string { return "players" }
+
+func TestMigrateAddsRankingToExistingPlayers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	old, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.AutoMigrate(&legacyPlayer{}); err != nil {
+		t.Fatal(err)
+	}
+	old.Create(&legacyPlayer{DiscordID: "1", Status: "completed"})
+	sqlDB, _ := old.DB()
+	sqlDB.Close()
+
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p Player
+	if err := db.First(&p).Error; err != nil {
+		t.Fatal(err)
+	}
+	if p.Level != nil || p.Review != "" || p.Captain || p.RankNote != "" {
+		t.Fatalf("defaults %+v", p)
 	}
 }
