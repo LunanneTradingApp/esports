@@ -115,13 +115,13 @@ func TestAdminDraftSummaryAndFilter(t *testing.T) {
 	}
 
 	unrated := body(t, ts.get(t, "/admin?rank=unrated", cookie))
-	if !strings.Contains(unrated, "halfway") || strings.Contains(unrated, "ready0") || strings.Contains(unrated, "org<br>") {
+	if !strings.Contains(unrated, "halfway") || strings.Contains(unrated, "ready0") || strings.Contains(unrated, "<span>@org</span>") {
 		t.Error("unrated filter")
 	}
-	if page := body(t, ts.get(t, "/admin?rank=suspect", cookie)); !strings.Contains(page, "sus<br>") || strings.Contains(page, "ready0") {
+	if page := body(t, ts.get(t, "/admin?rank=suspect", cookie)); !strings.Contains(page, "<span>@sus</span>") || strings.Contains(page, "ready0") {
 		t.Error("suspect filter")
 	}
-	if page := body(t, ts.get(t, "/admin?rank=ready", cookie)); !strings.Contains(page, "ready5") || strings.Contains(page, "sus<br>") {
+	if page := body(t, ts.get(t, "/admin?rank=ready", cookie)); !strings.Contains(page, "ready5") || strings.Contains(page, "<span>@sus</span>") {
 		t.Error("ready filter")
 	}
 }
@@ -284,6 +284,12 @@ func TestProfilesShowOnBoards(t *testing.T) {
 	// The Discord name leads, the Discord username and Steam name follow, and the Discord avatar wins over Steam's.
 	if !strings.Contains(page, "<b>Бат-Эрдэнэ</b>") || !strings.Contains(page, "@bat_01 · Steam: BaT") || !strings.Contains(page, "avatars/1/x.png") || strings.Contains(page, "a_medium.jpg") {
 		t.Fatal("players page")
+	}
+	// The organizer's table shows the Discord avatar and name too, and the initial for someone without one.
+	cookie, _ := ts.organizer(t)
+	admin := body(t, ts.get(t, "/admin", cookie))
+	if !strings.Contains(admin, `<img class="ava" src="https://cdn.discordapp.com/avatars/1/x.png?size=64"`) || !strings.Contains(admin, "<b>Бат-Эрдэнэ</b><span>@bat_01</span>") || !strings.Contains(admin, `<span class="ava none" aria-hidden="true">D</span>`) {
+		t.Fatal("admin table lacks Discord avatars and names")
 	}
 	// Dorj has no Discord avatar of his own, so nothing shows for him but his initial.
 	if memberName(nil, "u") != "u" || memberName(strPtr(" G "), "u") != "G" || shownAvatar("", "steam.jpg") != "steam.jpg" || shownAvatar("d.png", "steam.jpg") != "d.png" {

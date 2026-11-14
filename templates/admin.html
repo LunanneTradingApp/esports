@@ -79,7 +79,7 @@
     {{$regions := .Regions}}{{$levels := .Levels}}{{$q := .Q}}{{$rank := .Rank}}
     {{range .Players}}
     <tr id="p{{.ID}}">
-      <td>{{.DiscordUsername}}<br>{{.DiscordID}}</td>
+      <td><span class="who-line">{{if .DiscordAvatar}}<img class="ava" src="{{.DiscordAvatar}}" alt="" width="64" height="64" loading="lazy" referrerpolicy="no-referrer">{{else}}<span class="ava none" aria-hidden="true">{{initial (or .DiscordName .DiscordUsername)}}</span>{{end}}<span>{{with .DiscordName}}<b>{{.}}</b>{{end}}<span>@{{.DiscordUsername}}</span><span class="dim">{{.DiscordID}}</span></span></span></td>
       <td>{{.Status}}</td>
       <td>
         {{if or (eq .Status "paid") (eq .Status "completed")}}
