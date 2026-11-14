@@ -244,7 +244,7 @@ func (s *Server) adminDraftSpin(c fiber.Ctx) error {
 		}()
 	}
 	if err == nil {
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/admin/draft#wheel") // back to the wheel to watch it turn
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/admin/draft")
 	}
 	return s.draftResult(c, err)
 }

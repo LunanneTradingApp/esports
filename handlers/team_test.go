@@ -41,7 +41,7 @@ func TestCaptainNamesTeam(t *testing.T) {
 		return ts.post(t, "/team/name", url.Values{"csrf": {token}, "name": {value}}, c)
 	}
 
-	if res := name(cookie, csrf, "  Steppe  Wolves "); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/register#team" {
+	if res := name(cookie, csrf, "  Steppe  Wolves "); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/register" {
 		t.Fatalf("name: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	if got := ts.draftState(t).Teams[0].Name; got != "Steppe Wolves" {

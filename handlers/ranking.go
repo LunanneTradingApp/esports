@@ -144,7 +144,7 @@ func (s *Server) adminRank(c fiber.Ctx) error {
 			back.Set(key, v)
 		}
 	}
-	return c.Redirect().Status(fiber.StatusSeeOther).To(fmt.Sprintf("/admin?%s#p%d", back.Encode(), id))
+	return c.Redirect().Status(fiber.StatusSeeOther).To("/admin?" + back.Encode()) // the page puts the row back where it was
 }
 
 // adminExport downloads every paid player with their draft data, for spreadsheets.

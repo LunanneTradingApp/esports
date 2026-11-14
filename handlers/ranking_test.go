@@ -26,7 +26,7 @@ func TestAdminRankSaves(t *testing.T) {
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("status %d: %s", res.StatusCode, body(t, res))
 	}
-	if loc := res.Header.Get("Location"); !strings.Contains(loc, "q=ba") || !strings.Contains(loc, "rank=unrated") || !strings.HasSuffix(loc, fmt.Sprintf("#p%d", p.ID)) {
+	if loc := res.Header.Get("Location"); !strings.Contains(loc, "q=ba") || !strings.Contains(loc, "rank=unrated") || strings.Contains(loc, "#") {
 		t.Fatalf("location %q", loc)
 	}
 

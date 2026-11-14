@@ -28,7 +28,7 @@
     <tr><th>Огноо</th><th>Дүн</th><th>Утга</th><th>Тоглогч</th><th>Төлөв</th><th>Үйлдэл</th></tr>
     {{$csrf := .CSRF}}{{$unpaid := .Unpaid}}{{$pay := .Pay}}
     {{range .Queue}}
-    <tr>
+    <tr id="pay{{.ID}}">
       <td>{{.BankTime.Format "01.02 15:04"}}</td>
       <td>{{money .Amount}} ₮</td>
       <td>{{.Description}}</td>

@@ -87,6 +87,7 @@
 
   {{if $d.Teams}}
   <h2>Багууд <span class="dim">хүчний зөрүү {{$d.Spread}}</span></h2>
+  <div id="draft-board">
   {{if $d.NeedSpin}}
   <form method="post" action="/admin/draft/spin" class="spin-form">
     <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="spun" value="{{$d.Spun}}">
@@ -96,6 +97,7 @@
   {{end}}
   <div class="board admin-board">
     {{template "board" $d}}
+  </div>
   </div>
   {{if $d.Picks}}
   <form method="post" action="/admin/draft/undo" class="inline">
@@ -155,7 +157,7 @@
   {{end}}
   {{end}}
   <p class="dim">Нийтийн самбар: <a href="/draft">/draft</a> · OBS (1920×1080): <a href="/draft?obs=1">/draft?obs=1</a></p>
-  {{/* Once the wheel stops, reload to show the result and the pick buttons. */}}{{if $d.Spinning}}<script>setTimeout(() => location.replace('/admin/draft#wheel'), 7000);</script>{{end}}
+  {{/* Once the wheel stops, reload to show the result and the pick buttons. */}}{{if $d.Spinning}}<script>setTimeout(() => { keepScroll(document.getElementById('draft-board')); location.reload(); }, 7000);</script>{{end}}
 </main>
 </body>
 </html>
@@ -188,7 +190,7 @@
   <section class="my-turn" aria-labelledby="my-turn">
     <h2 id="my-turn">Таны <em>ээлж</em></h2>
     <p>{{$d.PickNo}}-р сонголт. Багтаа авах тоглогчоо дарж сонгоно уу. Сонгосны дараа буцаах бол зохион байгуулагчид хэлнэ.</p>
-    <ul class="pick-grid">{{range $d.Pool}}<li><form method="post" action="/draft/pick" onsubmit="return confirm('{{.Name}}-г сонгох уу?')">
+    <ul class="pick-grid">{{range $d.Pool}}<li><form method="post" action="/draft/pick" data-top onsubmit="return confirm('{{.Name}}-г сонгох уу?')">
       <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="pick" value="{{$d.PickNo}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
       <button>{{template "lvl" .Level}}<span class="who">{{.Name}}</span><small>{{.Location}}</small></button>
     </form></li>{{end}}</ul>

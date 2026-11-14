@@ -10,6 +10,31 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,600;0,800;1,800;1,900&display=swap" rel="stylesheet">
+<script>
+  // Forms post and the server redirects back, which would land at the top of the page. Remember where the
+  // submitting form sat and put the same block back at the same height when that page loads again.
+  (() => {
+    const key = 'lunanne-scroll';
+    window.keepScroll = el => {
+      try {
+        sessionStorage.setItem(key, JSON.stringify({ p: location.pathname, id: el ? el.id : '', top: el ? el.getBoundingClientRect().top : 0, y: scrollY, t: Date.now() }));
+      } catch (e) { /* storage blocked: the page just opens at the top */ }
+    };
+    document.addEventListener('submit', e => {
+      const f = e.target;
+      if (f.method !== 'post' || f.hasAttribute('data-top')) return;
+      keepScroll(f.closest('[id]'));
+    });
+    addEventListener('DOMContentLoaded', () => {
+      let s;
+      try { s = JSON.parse(sessionStorage.getItem(key)); sessionStorage.removeItem(key); } catch (e) { return; }
+      if (!s || s.p !== location.pathname || Date.now() - s.t > 15000) return;
+      const el = s.id && document.getElementById(s.id);
+      window.scrollTo({ top: el ? el.getBoundingClientRect().top + scrollY - s.top : s.y, behavior: 'instant' });
+      if (el && el.tagName === 'TR') el.classList.add('saved');
+    });
+  })();
+</script>
 <style>
   :root {
     --ink: #121214; --panel: #1b1b1f; --line: #2e2e35; --field: #1b1b1f; --text: #f4f4f5; --muted: #9a9aa2;
@@ -120,7 +145,7 @@
   .rank select, .rank input[type=text] { min-height: 40px; padding: 8px 10px; }
   .rank input[type=text], .rank .btn, .rank .dim { grid-column: 1 / -1; }
   .rank .choice { margin: 0; grid-column: 1 / -1; }
-  tr:target td { background: rgba(233,2,50,.1); }
+  tr:target td, tr.saved td { background: rgba(233,2,50,.1); }
   .links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .links a { color: var(--text); font-weight: 700; text-underline-offset: 3px; }
   .links a:hover { color: var(--red-text); }

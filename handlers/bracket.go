@@ -866,11 +866,7 @@ func (s *Server) adminMatchSchedule(c fiber.Ctx) error {
 func (s *Server) bracketResult(c fiber.Ctx, err error) error {
 	switch {
 	case err == nil:
-		back := "/admin/bracket"
-		if id := c.Params("id"); id != "" {
-			back += "#m" + id
-		}
-		return c.Redirect().Status(fiber.StatusSeeOther).To(back)
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/admin/bracket") // the page puts the match back where it was
 	case errors.Is(err, errBadResult):
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Оноо буруу байна: map бүр тэнцээгүй байх ёстой, ялагч тодорсны дараа дахин map оруулахгүй.")
 	case errors.Is(err, errNoteRequired):

@@ -107,11 +107,11 @@ func (s *Server) teamName(c fiber.Ctx) error {
 	switch {
 	case err == nil:
 		log.Info().Uint("player", player.ID).Str("name", name).Msg("Team named by captain")
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/register#team")
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/register")
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		return c.SendStatus(fiber.StatusForbidden) // not a captain
 	case errors.Is(err, errNameLength), errors.Is(err, errNameTaken), errors.Is(err, errNameLocked):
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/register?team=" + err.Error() + "#team")
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/register?team=" + err.Error())
 	}
 	return err
 }

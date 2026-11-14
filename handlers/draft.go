@@ -566,7 +566,6 @@ func (s *Server) draftResult(c fiber.Ctx, err error) error {
 		if q := draftFilters(c); q != "" {
 			back += "?" + q
 		}
-		back += "#pool" // land on the pool, under the sticky turn plate
 		return c.Redirect().Status(fiber.StatusSeeOther).To(back)
 	case errors.Is(err, errConflict):
 		return c.Status(fiber.StatusConflict).SendString("Draft өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү.")
