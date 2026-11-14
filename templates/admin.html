@@ -74,16 +74,12 @@
     <button class="btn small">Хайх</button>
   </form>
   <div class="scroll"><table>
-    <tr><th>Discord</th><th>Төлөв</th><th>Код</th><th>Элссэн</th><th>Steam</th><th>Байршил</th><th>Түвшин</th><th>Үйлдэл</th></tr>
+    <tr><th>Discord</th><th>Төлөв</th><th>Түвшин</th><th>Steam</th><th>Код</th><th>Элссэн</th><th>Байршил</th><th>Үйлдэл</th></tr>
     {{$regions := .Regions}}{{$levels := .Levels}}{{$q := .Q}}{{$rank := .Rank}}
     {{range .Players}}
     <tr id="p{{.ID}}">
       <td>{{.DiscordUsername}}<br>{{.DiscordID}}</td>
       <td>{{.Status}}</td>
-      <td>{{with .PayCode}}{{.}}{{end}}</td>
-      <td>{{with .JoinedAt}}{{.Format "2006.01.02"}}{{end}}</td>
-      <td>{{with .SteamURL}}{{.}}{{end}}</td>
-      <td>{{if .Abroad}}{{.Region}} {{.Country}}{{else}}Монгол{{end}}</td>
       <td>
         {{if or (eq .Status "paid") (eq .Status "completed")}}
         {{$level := .Level}}
@@ -108,6 +104,10 @@
         </form>
         {{end}}
       </td>
+      <td>{{with .SteamURL}}<span class="links"><a href="{{.}}" target="_blank" rel="noopener" title="{{.}}">Steam</a>{{with steamID .}}<a href="https://csstats.gg/player/{{.}}" target="_blank" rel="noopener">csstats</a><a href="https://leetify.com/app/profile/{{.}}" target="_blank" rel="noopener">Leetify</a>{{end}}</span>{{end}}</td>
+      <td>{{with .PayCode}}{{.}}{{end}}</td>
+      <td>{{with .JoinedAt}}{{.Format "2006.01.02"}}{{end}}</td>
+      <td>{{if .Abroad}}{{.Region}} {{.Country}}{{else}}Монгол{{end}}</td>
       <td>
         {{if eq .Status "ineligible"}}
         <form method="post" action="/admin/players/{{.ID}}/override">

@@ -229,3 +229,18 @@ func TestHomeAfterClose(t *testing.T) {
 		t.Fatal("a player keeps the link to their registration")
 	}
 }
+
+func TestAdminLinksStatsSites(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, _ := ts.organizer(t)
+	ts.addPlayer(t, models.Player{DiscordID: "1", Status: rules.StatusCompleted, SteamURL: steamAt("https://steamcommunity.com/profiles/76561198000000001")})
+	ts.addPlayer(t, models.Player{DiscordID: "2", Status: rules.StatusCompleted, SteamURL: steamAt("https://steamcommunity.com/id/vanity")})
+
+	page := body(t, ts.get(t, "/admin", cookie))
+	if !strings.Contains(page, `href="https://csstats.gg/player/76561198000000001"`) || !strings.Contains(page, `href="https://leetify.com/app/profile/76561198000000001"`) {
+		t.Fatal("stats links for a /profiles/ URL")
+	}
+	if strings.Contains(page, "csstats.gg/player/vanity") || !strings.Contains(page, `href="https://steamcommunity.com/id/vanity"`) {
+		t.Fatal("a vanity URL only links Steam")
+	}
+}

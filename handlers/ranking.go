@@ -186,6 +186,18 @@ func (s *Server) adminExport(c fiber.Ctx) error {
 	return c.Send(out.Bytes())
 }
 
+// steamID is the 64-bit ID in a /profiles/ Steam URL, which stats sites look players up by; "" for a vanity /id/ URL.
+func steamID(steamURL *string) string {
+	if steamURL == nil {
+		return ""
+	}
+	id, ok := strings.CutPrefix(strings.TrimSuffix(*steamURL, "/"), "https://steamcommunity.com/profiles/")
+	if !ok || len(id) != 17 {
+		return ""
+	}
+	return id
+}
+
 func yesNo(b bool) string {
 	if b {
 		return "yes"

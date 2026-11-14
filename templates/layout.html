@@ -112,8 +112,8 @@
   details summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
 
   /* admin draft summary and the per-player rank form */
-  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1px; background: var(--line); box-shadow: inset 0 0 0 1px var(--line); margin: 0 0 16px; }
-  .stats div { background: var(--panel); padding: 14px 16px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1px; padding: 1px; margin: 0 0 16px; }
+  .stats div { background: var(--panel); padding: 14px 16px; outline: 1px solid var(--line); }
   .stats dt { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
   .stats dd { font-size: 1.6rem; font-weight: 900; font-style: italic; margin-top: 4px; font-variant-numeric: tabular-nums; }
   .rank { display: grid; grid-template-columns: 96px 128px; gap: 6px 8px; min-width: 232px; align-items: center; }
@@ -121,6 +121,9 @@
   .rank input[type=text], .rank .btn, .rank .dim { grid-column: 1 / -1; }
   .rank .choice { margin: 0; grid-column: 1 / -1; }
   tr:target td { background: rgba(233,2,50,.1); }
+  .links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .links a { color: var(--text); font-weight: 700; text-underline-offset: 3px; }
+  .links a:hover { color: var(--red-text); }
 
   /* public player pool */
   .count { font-size: 1.05rem; color: var(--text); }
