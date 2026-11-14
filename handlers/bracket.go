@@ -505,8 +505,9 @@ func seedOrder(size int) []int {
 }
 
 // buildPlayoff makes a single-elimination bracket for teams in seed order. Missing seeds become
-// byes: the top seeds go through to round 2 without playing.
-func buildPlayoff(tx *gorm.DB, cup uint, teams []uint, bo, finalBo int) error {
+// byes: the top seeds go through to round 2 without playing. Early rounds play bo, the semi-finals
+// semiBo and the final finalBo.
+func buildPlayoff(tx *gorm.DB, cup uint, teams []uint, bo, semiBo, finalBo int) error {
 	n := len(teams)
 	if n < 2 {
 		return errTooFew
@@ -522,6 +523,9 @@ func buildPlayoff(tx *gorm.DB, cup uint, teams []uint, bo, finalBo int) error {
 		ids[r] = make([]uint, count)
 		for p := range count {
 			m := models.Match{TournamentID: cup, Stage: models.StagePlayoff, Round: r, Position: p + 1, BestOf: bo, Status: models.MatchPending}
+			if r == rounds-1 {
+				m.BestOf = semiBo
+			}
 			if r == rounds {
 				m.BestOf = finalBo
 			} else {
@@ -641,6 +645,14 @@ func buildGroups(tx *gorm.DB, cup uint, teams []uint, groups, bo int) error {
 	return nil
 }
 
+// semiBestOf reads the semi-finals' best-of; a form without the field plays them like the early rounds.
+func semiBestOf(c fiber.Ctx, bo int) (int, bool) {
+	if c.FormValue("semi_bo") == "" {
+		return bo, true
+	}
+	return formInt(c, "semi_bo", 1, 3, 5)
+}
+
 func formInt(c fiber.Ctx, key string, allowed ...int) (int, bool) {
 	n, err := strconv.Atoi(c.FormValue(key))
 	return n, err == nil && slices.Contains(allowed, n)
@@ -651,8 +663,9 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 	format := c.FormValue("format")
 	bo, okBo := formInt(c, "bo", 1, 3)
 	finalBo, okFinal := formInt(c, "final_bo", 1, 3, 5)
+	semiBo, okSemi := semiBestOf(c, bo)
 	groups, okGroups := formInt(c, "groups", 2, 3, 4)
-	if !okBo || !okFinal || (format != formatSingle && format != formatGroups) || (format == formatGroups && !okGroups) {
+	if !okBo || !okFinal || !okSemi || (format != formatSingle && format != formatGroups) || (format == formatGroups && !okGroups) {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Формат буруу байна.")
 	}
 	shuffle := c.FormValue("order") == "shuffle"
@@ -692,7 +705,7 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 			}
 			return buildGroups(tx, b.Tournament.ID, ids, groups, bo)
 		}
-		return buildPlayoff(tx, b.Tournament.ID, ids, bo, finalBo)
+		return buildPlayoff(tx, b.Tournament.ID, ids, bo, semiBo, finalBo)
 	})
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Str("format", format).Bool("shuffle", shuffle).Msg("Bracket created")
@@ -706,7 +719,8 @@ func (s *Server) adminBracketPlayoff(c fiber.Ctx) error {
 	advance, okAdvance := formInt(c, "advance", 1, 2, 3, 4)
 	bo, okBo := formInt(c, "bo", 1, 3)
 	finalBo, okFinal := formInt(c, "final_bo", 1, 3, 5)
-	if !okAdvance || !okBo || !okFinal {
+	semiBo, okSemi := semiBestOf(c, bo)
+	if !okAdvance || !okBo || !okFinal || !okSemi {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Тохиргоо буруу байна.")
 	}
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
@@ -725,7 +739,7 @@ func (s *Server) adminBracketPlayoff(c fiber.Ctx) error {
 				}
 			}
 		}
-		return buildPlayoff(tx, b.Tournament.ID, ids, bo, finalBo)
+		return buildPlayoff(tx, b.Tournament.ID, ids, bo, semiBo, finalBo)
 	})
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Int("advance", advance).Msg("Playoff created")

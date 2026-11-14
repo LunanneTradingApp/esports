@@ -423,3 +423,24 @@ func TestMonogramAndCodes(t *testing.T) {
 		t.Fatal("codes")
 	}
 }
+
+func TestSemiFinalsBestOf(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 7)
+	res := ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "order": {"total"}, "format": {"single"}, "bo": {"1"}, "semi_bo": {"3"}, "final_bo": {"3"}}, cookie)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create: %d", res.StatusCode)
+	}
+	b := ts.bracketState(t)
+	// 7 teams: quarter-finals BO1, semi-finals and final BO3.
+	if b.Playoff[0].BestOf != 1 || b.Playoff[1].BestOf != 3 || b.Playoff[2].BestOf != 3 || b.Playoff[1].Name != "Хагас шигшээ" {
+		t.Fatalf("best-of by round: %d %d %d", b.Playoff[0].BestOf, b.Playoff[1].BestOf, b.Playoff[2].BestOf)
+	}
+	if res := ts.post(t, "/admin/bracket/reset", url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("reset: %d", res.StatusCode)
+	}
+	if res := ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"single"}, "bo": {"1"}, "semi_bo": {"2"}, "final_bo": {"3"}}, cookie); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("bad semi best-of: %d", res.StatusCode)
+	}
+}
