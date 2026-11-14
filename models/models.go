@@ -33,8 +33,26 @@ type Player struct {
 	Abroad              bool
 	Region              string
 	Country             string
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
+
+	// Steam Web API data for SteamURL, refreshed at startup; all empty until SteamCheckedAt is set.
+	SteamID          string
+	SteamName        string
+	SteamAvatar      string
+	SteamPublic      bool
+	SteamSince       *time.Time // account creation; hidden on private profiles
+	SteamCountry     string
+	SteamLevel       *int // nil when the profile hides it
+	CS2Minutes       *int `gorm:"column:cs2_minutes"`        // nil when game details are private
+	CS2RecentMinutes *int `gorm:"column:cs2_recent_minutes"` // last two weeks
+	VACBans          int  `gorm:"column:vac_bans"`
+	GameBans         int
+	DaysSinceBan     int
+	CommunityBanned  bool
+	EconomyBan       string // "none", "probation" or "banned"
+	SteamCheckedAt   *time.Time
+
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type Payment struct {

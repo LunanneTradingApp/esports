@@ -61,6 +61,7 @@ func (s *Server) steamCallback(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	go s.refreshSteamPlayer(player.ID)
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/register")
 }
 

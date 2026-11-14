@@ -257,6 +257,7 @@ func (s *Server) adminDetails(c fiber.Ctx) error {
 
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("player", id).Msg("Player details edited")
+		go s.refreshSteamPlayer(id) // the Steam URL may have changed
 	}
 
 	return s.adminResult(c, err)

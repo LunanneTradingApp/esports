@@ -56,7 +56,7 @@
     <button class="btn small">Хайх</button>
   </form>
   <div class="scroll"><table>
-    <tr><th>Discord</th><th>Төлөв</th><th>Код</th><th>Элссэн</th><th>Steam</th><th>Байршил</th><th>Үйлдэл</th></tr>
+    <tr><th>Discord</th><th>Төлөв</th><th>Код</th><th>Элссэн</th><th>Steam</th><th>Steam шалгалт</th><th>Байршил</th><th>Үйлдэл</th></tr>
     {{$regions := .Regions}}
     {{range .Players}}
     <tr>
@@ -64,7 +64,14 @@
       <td>{{.Status}}</td>
       <td>{{with .PayCode}}{{.}}{{end}}</td>
       <td>{{with .JoinedAt}}{{.Format "2006.01.02"}}{{end}}</td>
-      <td>{{with .SteamURL}}{{.}}{{end}}</td>
+      <td>{{with .SteamURL}}<a href="{{.}}" target="_blank" rel="noopener">{{.}}</a>{{end}}
+        {{if .SteamCheckedAt}}<br>{{with .SteamAvatar}}<img src="{{.}}" width="32" height="32" alt="" loading="lazy"> {{end}}{{.SteamName}}{{end}}</td>
+      <td>{{if .SteamCheckedAt}}
+        {{if or .VACBans .GameBans .CommunityBanned (and .EconomyBan (ne .EconomyBan "none"))}}<span class="error">{{if .VACBans}}VAC ban {{.VACBans}} {{end}}{{if .GameBans}}Game ban {{.GameBans}} {{end}}{{if .CommunityBanned}}Community ban {{end}}{{if and .EconomyBan (ne .EconomyBan "none")}}Trade {{.EconomyBan}} {{end}}</span><br><span class="dim">{{.DaysSinceBan}} хоногийн өмнө</span>{{else}}Ban алга{{end}}
+        <br>CS2: {{hours .CS2Minutes}}{{if .CS2RecentMinutes}} <span class="dim">(сүүлийн 2 долоо хоногт {{hours .CS2RecentMinutes}})</span>{{end}}
+        <br><span class="dim">{{if .SteamPublic}}Нээлттэй{{else}}Хаалттай{{end}}{{with .SteamSince}} · {{.Format "2006.01.02"}}-нд нээсэн{{end}}{{with .SteamLevel}} · Level {{.}}{{end}}{{with .SteamCountry}} · {{.}}{{end}}</span>
+        <br><span class="dim">Шалгасан {{.SteamCheckedAt.Format "01.02 15:04"}}</span>
+      {{end}}</td>
       <td>{{if .Abroad}}{{.Region}} {{.Country}}{{else}}Монгол{{end}}</td>
       <td>
         {{if eq .Status "ineligible"}}
@@ -95,7 +102,7 @@
         </details>
       </td>
     </tr>
-    {{else}}<tr><td colspan="7">Тоглогч алга.</td></tr>{{end}}
+    {{else}}<tr><td colspan="8">Тоглогч алга.</td></tr>{{end}}
   </table></div>
 </main>
 </body>
