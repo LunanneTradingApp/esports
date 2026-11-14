@@ -140,6 +140,7 @@ func main() {
 	// Unset keeps the Angel role required; only "false" turns it off.
 	rules.RoleRequired = os.Getenv("REQUIRE_ANGEL_ROLE") != "false"
 	rules.MonthsRequired = os.Getenv("REQUIRE_TWO_MONTH_MEMBERSHIP") != "false"
+	rules.MembershipRequired = os.Getenv("REQUIRE_SERVER_MEMBERSHIP") != "false"
 
 	if err != nil {
 		log.Fatal().Err(err).Msg("Bad configuration")

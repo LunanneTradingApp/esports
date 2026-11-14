@@ -8,3 +8,5 @@
 /deploy.sh
 /linux.sh
 /macos.sh
+/deploy.ps1
+/linux.ps1
