@@ -33,6 +33,7 @@ type draftTeam struct {
 	Members  []draftMember // captain first, then in pick order
 	Total    int           // sum of the members' levels
 	Upcoming []int         // numbers of the picks still to come for this team
+	Hidden   bool          // the wheel is still turning towards this team, so its order is not shown yet
 }
 
 // recentPick is one line of the pick ticker.
@@ -60,7 +61,23 @@ func (t draftTeam) Label() string {
 	if len(t.Members) > 0 {
 		return t.Members[0].Name + "-ийн баг"
 	}
-	return fmt.Sprintf("%d-р баг", t.DraftOrder)
+	return t.Order() + "-р баг"
+}
+
+// Order is the team's place in the wheel order, or "?" before the wheel lands on it.
+func (t draftTeam) Order() string {
+	if t.DraftOrder == nil || t.Hidden {
+		return "?"
+	}
+	return strconv.Itoa(*t.DraftOrder)
+}
+
+// Captain is the captain's username.
+func (t draftTeam) Captain() string {
+	if len(t.Members) == 0 {
+		return ""
+	}
+	return t.Members[0].Name
 }
 
 // draftState is the whole draft as stored: teams in wheel order, the players still to pick, and whose turn it is.
@@ -79,11 +96,15 @@ type draftState struct {
 	Rail       []railStep
 	FreshPick  int    // number of a pick made seconds ago, which the boards animate; set by the handler
 	Version    string // changes whenever anything on the board does, so a poll can skip unchanged boards
+	Spun       int    // teams the wheel has placed
+	NeedSpin   bool   // the next pick waits for the wheel to name the team that makes it
+	Spinning   bool   // the wheel was just spun and is still turning on viewers' screens; set by the handler
+	Wheel      *wheelView
 }
 
-func (d draftState) Started() bool { return d.Picks > 0 }
+func (d draftState) Started() bool { return d.Picks > 0 || d.Spun > 0 }
 
-func (d draftState) Done() bool { return len(d.Teams) > 0 && d.Turn < 0 }
+func (d draftState) Done() bool { return len(d.Teams) > 0 && d.Picks >= d.Total }
 
 // TurnTeam is the team picking next, or nil before captains are set and after the last pick.
 func (d draftState) TurnTeam() *draftTeam {
@@ -112,7 +133,7 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 	state := draftState{Tournament: cup, Turn: -1}
 
 	var teams []models.Team
-	if err := db.Where("tournament_id = ?", cup.ID).Order("draft_order").Find(&teams).Error; err != nil {
+	if err := db.Where("tournament_id = ?", cup.ID).Order("draft_order IS NULL, draft_order, id").Find(&teams).Error; err != nil {
 		return state, err
 	}
 
@@ -187,29 +208,47 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 		}
 		state.Spread = hi - lo
 
+		for _, t := range state.Teams {
+			if t.DraftOrder != nil {
+				state.Spun++
+			}
+		}
 		// Every round gives each team one player, so teams fill together; a short pool ends the draft early.
+		// In round one the wheel names each team just before its pick, so a team the wheel has not placed
+		// yet has no known turn: its picks show as "?".
 		state.Total = min(n*(cup.TeamSize-1), state.Picks+len(state.Pool))
 		if state.Picks < state.Total {
-			state.Turn = snakeIndex(state.Picks, n)
 			state.Round = state.Picks/n + 1
 			state.PickNo = state.Picks + 1
+			if idx := snakeIndex(state.Picks, n); idx < state.Spun {
+				state.Turn = idx
+			} else {
+				state.NeedSpin = true
+			}
 		}
 		for k := range state.Total {
 			team := snakeIndex(k, n)
-			step := railStep{No: k + 1, Order: team + 1, Team: state.Teams[team].Label(), State: "next", RoundStart: k > 0 && k%n == 0}
+			known := team < state.Spun
+			step := railStep{No: k + 1, Team: "?", State: "next", RoundStart: k > 0 && k%n == 0}
+			if known {
+				step.Order, step.Team = team+1, state.Teams[team].Label()
+			}
 			switch {
 			case k < state.Picks:
 				step.State = "done"
 			case k == state.Picks:
 				step.State = "now"
 			}
-			if k >= state.Picks {
+			if k >= state.Picks && known {
 				state.Teams[team].Upcoming = append(state.Teams[team].Upcoming, k+1)
 			}
-			if k > state.Picks && k <= state.Picks+2 {
+			if k > state.Picks && k <= state.Picks+2 && known {
 				state.Queue = append(state.Queue, state.Teams[team].Label())
 			}
 			state.Rail = append(state.Rail, step)
+		}
+		if err := state.loadWheel(db); err != nil {
+			return state, err
 		}
 	}
 
@@ -232,7 +271,7 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 		m := byPlayer[p.PlayerID]
 		state.Recent = append(state.Recent, recentPick{p.PickNo, teamOf[p.PlayerID], m.Name, m.Level, p.MadeAt})
 	}
-	state.Version = fmt.Sprintf("%d.%d.%d.%d", len(picks), len(state.Teams), len(state.Pool), newest.UnixNano())
+	state.Version = fmt.Sprintf("%d.%d.%d.%d.%d", len(picks), len(state.Teams), len(state.Pool), state.Spun, newest.UnixNano())
 	return state, nil
 }
 
@@ -370,14 +409,14 @@ func (s *Server) adminDraftCaptains(c fiber.Ctx) error {
 		}
 
 		cup := state.Tournament.ID
-		if err := tx.Where("tournament_id = ?", cup).Delete(&models.TeamMember{}).Error; err != nil {
-			return err
+		for _, table := range []any{&models.TeamMember{}, &models.Team{}, &models.WheelSpin{}} {
+			if err := tx.Where("tournament_id = ?", cup).Delete(table).Error; err != nil {
+				return err
+			}
 		}
-		if err := tx.Where("tournament_id = ?", cup).Delete(&models.Team{}).Error; err != nil {
-			return err
-		}
-		for i, id := range ids {
-			team := models.Team{TournamentID: cup, CaptainPlayerID: id, DraftOrder: i + 1}
+		// The wheel sets the order later; until then teams have none.
+		for _, id := range ids {
+			team := models.Team{TournamentID: cup, CaptainPlayerID: id}
 			if err := tx.Create(&team).Error; err != nil {
 				return err
 			}
@@ -398,9 +437,39 @@ func (s *Server) adminDraftCaptains(c fiber.Ctx) error {
 
 var errNotReady = errors.New("not draft ready")
 
-// adminDraftPick gives the player to the team whose turn it is. The form carries the pick number the
-// organizer saw, so a double click or a second organizer's stale page cannot make an extra pick.
+// adminDraftPick picks for the team whose turn it is, for when a captain cannot pick themselves.
 func (s *Server) adminDraftPick(c fiber.Ctx) error {
+	return s.draftResult(c, s.makePick(c, organizer(c), nil))
+}
+
+var errNotYourTurn = errors.New("not your turn")
+
+// captainPick lets the captain whose turn it is pick from the public board.
+func (s *Server) captainPick(c fiber.Ctx) error {
+	me, session := s.Current(c)
+	if me == nil || !s.checkCSRF(c, session) {
+		return c.SendStatus(fiber.StatusForbidden)
+	}
+	err := s.makePick(c, me.DiscordID, func(turn draftTeam) error {
+		if turn.CaptainPlayerID != me.ID {
+			return errNotYourTurn
+		}
+		return nil
+	})
+	switch {
+	case err == nil:
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/draft")
+	case errors.Is(err, errNotYourTurn):
+		return c.Status(fiber.StatusForbidden).SendString("Одоо таны ээлж биш байна.")
+	case errors.Is(err, errConflict):
+		return c.Status(fiber.StatusConflict).SendString("Draft өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү.")
+	}
+	return err
+}
+
+// makePick gives the form's player to the team whose turn it is. The form carries the pick number its page
+// showed, so a double click or a stale page cannot make an extra pick; allow can refuse the turn's team.
+func (s *Server) makePick(c fiber.Ctx, madeBy string, allow func(draftTeam) error) error {
 	playerID := parseID(c.FormValue("player_id"))
 	expect, _ := strconv.Atoi(c.FormValue("pick"))
 
@@ -416,6 +485,11 @@ func (s *Server) adminDraftPick(c fiber.Ctx) error {
 		if turn == nil || expect != state.PickNo {
 			return errConflict
 		}
+		if allow != nil {
+			if err := allow(*turn); err != nil {
+				return err
+			}
+		}
 		i := slices.IndexFunc(state.Pool, func(p draftMember) bool { return p.PlayerID == playerID })
 		if i < 0 {
 			return errConflict
@@ -423,7 +497,7 @@ func (s *Server) adminDraftPick(c fiber.Ctx) error {
 		team, player = *turn, state.Pool[i]
 		pick = models.DraftPick{
 			TournamentID: state.Tournament.ID, Round: state.Round, PickNo: state.PickNo,
-			TeamID: turn.ID, PlayerID: playerID, MadeBy: organizer(c), MadeAt: s.Now(),
+			TeamID: turn.ID, PlayerID: playerID, MadeBy: madeBy, MadeAt: s.Now(),
 		}
 		if err := tx.Create(&pick).Error; err != nil {
 			return err
@@ -431,10 +505,10 @@ func (s *Server) adminDraftPick(c fiber.Ctx) error {
 		return tx.Create(&models.TeamMember{TournamentID: state.Tournament.ID, TeamID: turn.ID, PlayerID: playerID, PickedRound: state.Round}).Error
 	})
 	if err == nil {
-		log.Info().Str("organizer", organizer(c)).Int("pick", pick.PickNo).Uint("team", team.ID).Uint("player", playerID).Msg("Draft pick")
+		log.Info().Str("by", madeBy).Int("pick", pick.PickNo).Uint("team", team.ID).Uint("player", playerID).Msg("Draft pick")
 		go s.postDraft(pickMessage(pick.PickNo, team.Label(), player))
 	}
-	return s.draftResult(c, err)
+	return err
 }
 
 // adminDraftUndo takes back the last pick; the form carries its number, so a double click undoes one pick only.
@@ -520,36 +594,64 @@ func pickMessage(pickNo int, team string, player draftMember) string {
 // discordEscape stops a username like "glsn._" from turning the rest of a message italic.
 var discordEscape = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "~", `\~`, "`", "\\`", "|", `\|`, ">", `\>`, "#", `\#`, "@", "@​").Replace
 
-// publicDraft is what anyone sees of the draft: names, levels and locations only.
+// publicDraft is what anyone sees of the draft: names, levels and locations only. The captain whose
+// turn it is also gets pick buttons.
 type publicDraft struct {
-	Draft draftState
-	OBS   bool
+	Draft  draftState
+	OBS    bool
+	MyTurn bool
+	CSRF   string
+}
+
+// publicBoard loads the board as a viewer sees it now.
+func (s *Server) publicBoard(c fiber.Ctx) (publicDraft, error) {
+	state, err := loadDraft(s.DB)
+	if err != nil {
+		return publicDraft{}, err
+	}
+	now := s.Now()
+	state.applySpin(now)
+	state.markFresh(now)
+	page := publicDraft{Draft: state, OBS: c.Query("obs") == "1"}
+	if me, session := s.Current(c); me != nil && !page.OBS {
+		if turn := state.TurnTeam(); turn != nil && turn.CaptainPlayerID == me.ID {
+			page.MyTurn, page.CSRF = true, session.CSRFToken
+		}
+	}
+	return page, nil
 }
 
 // draft is the public draft board; ?obs=1 drops the header for a stream overlay.
 func (s *Server) draft(c fiber.Ctx) error {
-	state, err := loadDraft(s.DB)
+	page, err := s.publicBoard(c)
 	if err != nil {
 		return err
 	}
-	state.markFresh(s.Now())
-	c.Set("Cache-Control", "no-cache")
-	return s.render(c, "draft", publicDraft{Draft: state, OBS: c.Query("obs") == "1"})
+	c.Set("Cache-Control", "no-store")
+	return s.render(c, "draft", page)
 }
 
 // draftBoard is the part of the public board htmx refreshes every few seconds.
 func (s *Server) draftBoard(c fiber.Ctx) error {
-	state, err := loadDraft(s.DB)
+	page, err := s.publicBoard(c)
 	if err != nil {
 		return err
 	}
 	c.Set("Cache-Control", "no-store")
 	// htmx leaves the page alone on 204, so an unchanged board neither flickers nor replays its animation.
-	if c.Query("v") == state.Version {
+	// The version includes the viewer's own turn, so a captain's buttons appear when their turn comes.
+	if c.Query("v") == page.Version() {
 		return c.SendStatus(fiber.StatusNoContent)
 	}
-	state.markFresh(s.Now())
-	return s.render(c, "draftboard", publicDraft{Draft: state, OBS: c.Query("obs") == "1"})
+	return s.render(c, "draftboard", page)
+}
+
+// Version is the board's version as this viewer sees it.
+func (p publicDraft) Version() string {
+	if p.MyTurn {
+		return p.Draft.Version + ".me"
+	}
+	return p.Draft.Version
 }
 
 // teamCardData is one team card: the team, whether it picks next, and its empty slots.
@@ -579,5 +681,11 @@ func teamCardOf(t *draftTeam) teamCardData {
 
 // byTotal orders teams strongest first, then by wheel order; the bracket seeds from it.
 func byTotal(a, b draftTeam) int {
-	return cmp.Or(cmp.Compare(b.Total, a.Total), cmp.Compare(a.DraftOrder, b.DraftOrder))
+	order := func(t draftTeam) int {
+		if t.DraftOrder == nil {
+			return 1 << 30
+		}
+		return *t.DraftOrder
+	}
+	return cmp.Or(cmp.Compare(b.Total, a.Total), cmp.Compare(order(a), order(b)), cmp.Compare(a.ID, b.ID))
 }

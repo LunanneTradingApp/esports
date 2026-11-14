@@ -33,6 +33,8 @@ type Server struct {
 	SteamKey string
 	// DraftChannel is the Discord text channel ID draft picks are posted to; empty posts nothing.
 	DraftChannel string
+	// Random picks a number in [0, n) for the captains' wheel; nil uses crypto/rand.
+	Random func(n int) int
 
 	parseOnce sync.Once
 	templates *template.Template
@@ -53,6 +55,7 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Get("/draft", s.draft)
 	app.Get("/draft/board", s.draftBoard)
 	app.Post("/team/name", s.teamName)
+	app.Post("/draft/pick", s.captainPick)
 	app.Get("/bracket", s.bracket)
 	app.Get("/bracket/board", s.bracketBoard)
 	app.Post("/payments/sms", s.sms)

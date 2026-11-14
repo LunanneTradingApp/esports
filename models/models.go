@@ -41,8 +41,9 @@ type Team struct {
 	Name         string `gorm:"not null;default:''"`
 	// CaptainPlayerID is unique per tournament: one player captains at most one team.
 	CaptainPlayerID uint `gorm:"not null;uniqueIndex:idx_team_captain"`
-	// DraftOrder is the team's place in the first draft round, from the captains' wheel spin, starting at 1.
-	DraftOrder int `gorm:"not null;uniqueIndex:idx_team_order"`
+	// DraftOrder is the team's place in the first draft round, from 1, set when the wheel lands on its
+	// captain; nil until then. SQLite lets many teams share NULL under the unique index.
+	DraftOrder *int `gorm:"uniqueIndex:idx_team_order"`
 	// Seed is the team's bracket position; nil until the bracket is made.
 	Seed *int
 
@@ -60,6 +61,18 @@ type TeamMember struct {
 	PickedRound int `gorm:"not null;default:0"`
 
 	CreatedAt time.Time
+}
+
+// WheelSpin is one spin of the captains' wheel: which team it landed on and which teams were on it,
+// in the order drawn, so every viewer's wheel shows the same segments and stops on the same one.
+type WheelSpin struct {
+	ID           uint   `gorm:"primaryKey"`
+	TournamentID uint   `gorm:"not null;index"`
+	TeamID       uint   `gorm:"not null"`
+	Order        int    `gorm:"not null"`
+	Candidates   string `gorm:"not null"` // team IDs, comma-separated
+	SpunBy       string
+	SpunAt       time.Time
 }
 
 // DraftPick is one pick of the live draft, in order. An undone pick keeps its row with UndoneAt set,

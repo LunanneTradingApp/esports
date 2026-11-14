@@ -203,16 +203,16 @@ func twoTournaments(t *testing.T, db *gorm.DB) (uint, uint) {
 func TestTeamLimitsPerTournament(t *testing.T) {
 	db := testDB(t)
 	cup, other := twoTournaments(t, db)
-	if err := db.Create(&Team{TournamentID: cup, CaptainPlayerID: 1, DraftOrder: 1}).Error; err != nil {
+	if err := db.Create(&Team{TournamentID: cup, CaptainPlayerID: 1, DraftOrder: order(1)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if db.Create(&Team{TournamentID: cup, CaptainPlayerID: 1, DraftOrder: 2}).Error == nil {
+	if db.Create(&Team{TournamentID: cup, CaptainPlayerID: 1, DraftOrder: order(2)}).Error == nil {
 		t.Fatal("one player captained two teams in a tournament")
 	}
-	if db.Create(&Team{TournamentID: cup, CaptainPlayerID: 2, DraftOrder: 1}).Error == nil {
+	if db.Create(&Team{TournamentID: cup, CaptainPlayerID: 2, DraftOrder: order(1)}).Error == nil {
 		t.Fatal("two teams shared a draft order")
 	}
-	if err := db.Create(&Team{TournamentID: other, CaptainPlayerID: 1, DraftOrder: 1}).Error; err != nil {
+	if err := db.Create(&Team{TournamentID: other, CaptainPlayerID: 1, DraftOrder: order(1)}).Error; err != nil {
 		t.Fatalf("same captain and order in another tournament: %v", err)
 	}
 }
@@ -220,9 +220,9 @@ func TestTeamLimitsPerTournament(t *testing.T) {
 func TestPlayerInOneTeamPerTournament(t *testing.T) {
 	db := testDB(t)
 	cup, other := twoTournaments(t, db)
-	a := Team{TournamentID: cup, CaptainPlayerID: 1, DraftOrder: 1}
-	b := Team{TournamentID: cup, CaptainPlayerID: 2, DraftOrder: 2}
-	c := Team{TournamentID: other, CaptainPlayerID: 1, DraftOrder: 1}
+	a := Team{TournamentID: cup, CaptainPlayerID: 1, DraftOrder: order(1)}
+	b := Team{TournamentID: cup, CaptainPlayerID: 2, DraftOrder: order(2)}
+	c := Team{TournamentID: other, CaptainPlayerID: 1, DraftOrder: order(1)}
 	for _, team := range []*Team{&a, &b, &c} {
 		if err := db.Create(team).Error; err != nil {
 			t.Fatal(err)
@@ -236,5 +236,17 @@ func TestPlayerInOneTeamPerTournament(t *testing.T) {
 	}
 	if err := db.Create(&TeamMember{TournamentID: other, TeamID: c.ID, PlayerID: 7, PickedRound: 1}).Error; err != nil {
 		t.Fatalf("same player in another tournament: %v", err)
+	}
+}
+
+func order(n int) *int { return &n }
+
+func TestUnspunTeamsShareNoOrder(t *testing.T) {
+	db := testDB(t)
+	cup, _ := twoTournaments(t, db)
+	for captain := uint(1); captain <= 3; captain++ {
+		if err := db.Create(&Team{TournamentID: cup, CaptainPlayerID: captain}).Error; err != nil {
+			t.Fatalf("team without an order: %v", err)
+		}
 	}
 }

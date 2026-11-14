@@ -159,7 +159,8 @@
   .rail li.done { background: #26262c; color: var(--text); box-shadow: none; }
   .rail li.now { background: var(--red); color: #fff; box-shadow: none; }
   .rail li.round-start { margin-left: 12px; }
-  .cols { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 10px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  body.obs .cols { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
   @media (max-width: 900px) { .cols { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); } .cols .turn { order: -1; } }
   .team { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; min-width: 0; }
   .team header { display: flex; align-items: baseline; gap: 10px; padding: 14px 16px 12px; }
@@ -201,6 +202,49 @@
   /* stays in view while the organizer scrolls the pool, so every pick shows whose turn it is */
   .pick-for { position: sticky; top: 0; z-index: 2; max-width: none; margin: 0 0 10px; padding: 12px 18px; background: var(--red); color: #fff; font-weight: 700; }
   .pick-for strong { font-weight: 900; font-style: italic; text-transform: uppercase; }
+  .pick-for span { display: block; font-size: .8rem; font-weight: 600; }
+  .pick-for.wait { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .spin-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 8px; }
+  .spin-form .btn { margin: 0; }
+
+  /* the captains' wheel: ink slices, white names, the red pointer marks where it stops */
+  .wheel-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 40px; padding: 20px 24px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+  .wheel { flex: 0 1 380px; min-width: 240px; }
+  .wheel svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .wheel-rot { transform-box: view-box; transform-origin: 200px 200px; transform: rotate(var(--end)); }
+  .wheel-rot.turn { animation: wheel-turn 6.5s cubic-bezier(.12, .62, .08, 1) both; }
+  @keyframes wheel-turn { from { transform: rotate(0deg); } to { transform: rotate(var(--end)); } }
+  .seg path, .seg circle { fill: #232329; stroke: var(--ink); stroke-width: 2; }
+  .seg.alt path, .seg.alt circle { fill: #2f2f37; }
+  .seg text { fill: #f4f4f5; font-family: Montserrat, system-ui, sans-serif; font-weight: 800; text-anchor: middle; dominant-baseline: middle; }
+  .seg.win path, .seg.win circle { fill: var(--red); }
+  .spinning .seg.win path, .spinning .seg.win circle { animation: win-light .5s 6.4s both; fill: #232329; }
+  .spinning .seg.alt.win path, .spinning .seg.alt.win circle { fill: #2f2f37; }
+  @keyframes win-light { to { fill: var(--red); } }
+  .wheel .hub { fill: var(--ink); stroke: #3a3a42; stroke-width: 2; }
+  .wheel .pointer { fill: var(--red); stroke: var(--ink); stroke-width: 3; }
+  .wheel-side { flex: 1 1 260px; display: grid; gap: 16px; }
+  .wheel-result { margin: 0; max-width: none; color: var(--text); display: grid; gap: 4px; }
+  .wheel-result span { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+  .wheel-result strong { font-size: clamp(1.5rem, 3.4vw, 2.2rem); font-weight: 900; font-style: italic; text-transform: uppercase; line-height: 1.05; }
+  .spinning .wheel-result:not(.waiting) { animation: appear .4s 6.4s both; }
+  @keyframes appear { from { opacity: 0; transform: translateY(6px); } }
+  .placed { list-style: none; display: grid; gap: 4px; }
+  .placed li { display: flex; align-items: baseline; gap: 10px; font-weight: 700; }
+  .placed b { min-width: 1.4em; font-weight: 900; font-style: italic; color: #8a8a93; }
+  body.obs .wheel-wrap { position: fixed; inset: 0; z-index: 5; justify-content: center; padding: 60px; background: rgba(18,18,20,.94); box-shadow: none; }
+  body.obs .wheel { flex-basis: 560px; }
+
+  /* the captain whose turn it is picks here */
+  .my-turn { padding: 20px 24px; background: var(--panel); box-shadow: inset 0 0 0 2px var(--red); }
+  .my-turn h2 { margin: 0 0 6px; font-size: 1.4rem; }
+  .my-turn p { color: var(--text); }
+  .pick-grid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 12px; }
+  .pick-grid form { margin: 0; }
+  .pick-grid button { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--ink); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px #3a3a42; font: inherit; font-weight: 700; text-align: left; cursor: pointer; transition: box-shadow .15s, background .15s; }
+  .pick-grid button:hover, .pick-grid button:focus-visible { box-shadow: inset 0 0 0 2px var(--red); background: #1f1f24; }
+  .pick-grid .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pick-grid small { color: var(--muted); font-weight: 600; font-size: .75rem; }
   .captains .row { max-width: 420px; }
   .captains select { flex: 1; }
   form.inline { display: inline-block; margin: 12px 0 8px; }
@@ -284,6 +328,7 @@
     .btn:active { scale: none; }
     #pay-status .status::before { animation: none; }
     .team li.fresh { animation: none; background: rgba(233,2,50,.18); }
+    .wheel-rot.turn { animation-duration: .01s; animation-delay: 6.4s; }
     .power span::after { transition: none; }
     body.obs .reveal { animation-name: reveal-fade; }
     @keyframes reveal-fade { 0%, 100% { opacity: 0; } 4%, 90% { opacity: 1; } }

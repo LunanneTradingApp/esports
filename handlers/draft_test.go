@@ -54,9 +54,18 @@ func (ts *testServer) setCaptains(t *testing.T, cookie *http.Cookie, csrf string
 	return ts.post(t, "/admin/draft/captains", form, cookie)
 }
 
+// pick makes an organizer pick, spinning the wheel first when the pick waits for it.
 func (ts *testServer) pick(t *testing.T, cookie *http.Cookie, csrf string, pickNo int, player uint) *http.Response {
 	t.Helper()
+	if d := ts.draftState(t); d.NeedSpin {
+		ts.spin(t, cookie, csrf, d.Spun)
+	}
 	return ts.post(t, "/admin/draft/pick", url.Values{"csrf": {csrf}, "pick": {strconv.Itoa(pickNo)}, "player_id": {strconv.Itoa(int(player))}}, cookie)
+}
+
+func (ts *testServer) spin(t *testing.T, cookie *http.Cookie, csrf string, spun int) *http.Response {
+	t.Helper()
+	return ts.post(t, "/admin/draft/spin", url.Values{"csrf": {csrf}, "spun": {strconv.Itoa(spun)}}, cookie)
 }
 
 func TestDraftCaptains(t *testing.T) {
@@ -86,7 +95,7 @@ func TestDraftCaptains(t *testing.T) {
 	if len(state.Teams) != 2 || state.Teams[0].CaptainPlayerID != p[0].ID || state.Teams[1].CaptainPlayerID != p[1].ID {
 		t.Fatalf("teams %+v", state.Teams)
 	}
-	if len(state.Teams[0].Members) != 1 || state.Teams[0].Members[0].Round != 0 || len(state.Pool) != 8 || state.PickNo != 1 || state.Turn != 0 {
+	if len(state.Teams[0].Members) != 1 || state.Teams[0].Members[0].Round != 0 || len(state.Pool) != 8 || state.PickNo != 1 || state.Turn != -1 || !state.NeedSpin {
 		t.Fatalf("state %+v", state)
 	}
 
@@ -206,7 +215,7 @@ func TestDraftPagesAccess(t *testing.T) {
 	ts.pick(t, org, orgCSRF, 1, p[2].ID)
 
 	page := body(t, ts.get(t, "/admin/draft", org))
-	for _, want := range []string{"p1-ийн баг", "p2-ийн баг", "2-р сонголт", "1-р сонголтыг буцаах", "Сонгож байна"} {
+	for _, want := range []string{"p1-ийн баг", "p2-ийн баг", "2-р ээлжийг тодруулна", "1-р сонголтыг буцаах", "Хүрд эргүүлэх", "Эхлээд хүрдийг эргүүлнэ"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("admin page lacks %q", want)
 		}
@@ -234,15 +243,22 @@ func TestDraftBoardQueueAndSlots(t *testing.T) {
 	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
 	ts.pick(t, cookie, csrf, 1, p[3].ID)
 
+	// Pick 2 waits for the wheel to name the second team.
 	d := ts.draftState(t)
-	// 3 teams of 5 take 12 picks; pick 2 is B's, then C, then C again.
-	if d.Total != 12 || d.Turn != 1 || fmt.Sprint(d.Queue) != "[p3-ийн баг p3-ийн баг]" {
-		t.Fatalf("total %d turn %d queue %v", d.Total, d.Turn, d.Queue)
+	if !d.NeedSpin || d.Turn != -1 || d.Spun != 1 || d.Wheel == nil || len(d.Wheel.Segs) != 2 || d.Wheel.SpinID != 0 {
+		t.Fatalf("before spin: need %v turn %d spun %d wheel %+v", d.NeedSpin, d.Turn, d.Spun, d.Wheel)
+	}
+	ts.spin(t, cookie, csrf, 1)
+
+	d = ts.draftState(t)
+	// 3 teams of 5 take 12 picks; pick 2 is B's; C is not placed yet, so its picks show as unknown.
+	if d.Total != 12 || d.Turn != 1 || len(d.Queue) != 0 || d.Wheel == nil || d.Wheel.Order != 2 || d.Wheel.Winner != "p2-ийн баг" {
+		t.Fatalf("total %d turn %d queue %v wheel %+v", d.Total, d.Turn, d.Queue, d.Wheel)
 	}
 	if fmt.Sprint(d.Teams[0].Upcoming) != "[6 7 12]" || d.Teams[0].Members[1].Pick != 1 {
 		t.Fatalf("team A upcoming %v members %+v", d.Teams[0].Upcoming, d.Teams[0].Members)
 	}
-	if len(d.Rail) != 12 || d.Rail[0].State != "done" || d.Rail[1].State != "now" || d.Rail[2].State != "next" || !d.Rail[3].RoundStart || d.Rail[3].Order != 3 {
+	if len(d.Rail) != 12 || d.Rail[0].State != "done" || d.Rail[1].State != "now" || d.Rail[2].State != "next" || !d.Rail[3].RoundStart || d.Rail[3].Order != 0 || d.Rail[4].Order != 2 {
 		t.Fatalf("rail %+v", d.Rail)
 	}
 	if len(d.Recent) != 1 || d.Recent[0].Player != "p4" || d.Recent[0].Team != "p1-ийн баг" {
@@ -266,7 +282,7 @@ func TestDraftBoardSkipsUnchanged(t *testing.T) {
 	ts.pick(t, cookie, csrf, 1, p[2].ID)
 	res := ts.get(t, "/draft/board?v="+v)
 	page := body(t, res)
-	if res.StatusCode != http.StatusOK || !strings.Contains(page, `class=" fresh"`) || !strings.Contains(page, "Сонгож байна") {
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, `class=" fresh"`) || !strings.Contains(page, "2-р ээлжийг тодруулна") {
 		t.Fatalf("changed board: %d", res.StatusCode)
 	}
 	// A pick older than a few seconds no longer animates.
@@ -282,5 +298,139 @@ func TestDraftBoardSkipsUnchanged(t *testing.T) {
 	}
 	if page := body(t, ts.get(t, "/draft?obs=1")); !strings.Contains(page, "obs-band") || !strings.Contains(page, "Wolves") {
 		t.Fatal("obs board")
+	}
+}
+
+func TestBuildWheel(t *testing.T) {
+	w := buildWheel([]string{"a", "b", "c", "d"}, 1)
+	// Slice 1 spans 0°–90° clockwise from the top; six turns less 135° puts its middle under the pointer.
+	if len(w.Segs) != 4 || w.End != "2025.00" || !w.Segs[1].Win || w.Segs[0].Win || !w.Segs[1].Alternate {
+		t.Fatalf("wheel %+v", w)
+	}
+	if one := buildWheel([]string{"only"}, 0); !one.Segs[0].Whole || one.End != "1980.00" {
+		t.Fatalf("one slice %+v", one)
+	}
+	if still := buildWheel([]string{"a", "b"}, -1); still.End != "0" {
+		t.Fatalf("still wheel %+v", still)
+	}
+}
+
+func TestWheelSpin(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 15)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
+	ts.Random = func(n int) int { return n - 1 } // land on the last captain left
+
+	if res := ts.spin(t, cookie, csrf, 1); res.StatusCode != http.StatusConflict {
+		t.Fatalf("stale spin count: %d", res.StatusCode)
+	}
+	if res := ts.spin(t, cookie, csrf, 0); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("spin: %d", res.StatusCode)
+	}
+	if res := ts.spin(t, cookie, csrf, 0); res.StatusCode != http.StatusConflict {
+		t.Fatalf("double click spun again: %d", res.StatusCode)
+	}
+	d := ts.draftState(t)
+	if d.Spun != 1 || d.Teams[0].CaptainPlayerID != p[2].ID || d.TurnTeam() == nil || d.TurnTeam().CaptainPlayerID != p[2].ID {
+		t.Fatalf("after spin %+v", d.Teams)
+	}
+	var spin models.WheelSpin
+	ts.DB.First(&spin)
+	if spin.Order != 1 || spin.TeamID != d.Teams[0].ID || strings.Count(spin.Candidates, ",") != 2 || spin.SpunBy != "900" {
+		t.Fatalf("spin row %+v", spin)
+	}
+	// The next spin waits for that captain's pick.
+	if res := ts.spin(t, cookie, csrf, 1); res.StatusCode != http.StatusConflict {
+		t.Fatalf("spin before the pick: %d", res.StatusCode)
+	}
+	// Captains cannot be changed once the wheel has turned.
+	if res := ts.setCaptains(t, cookie, csrf, p[3].ID, p[4].ID); res.StatusCode != http.StatusConflict {
+		t.Fatalf("captains after spin: %d", res.StatusCode)
+	}
+
+	// While the wheel turns on screen the public board keeps the winner back; a few seconds later it shows.
+	page := body(t, ts.get(t, "/draft"))
+	if !strings.Contains(page, "Хүрд эргэж байна") || !strings.Contains(page, `class="wheel-rot turn"`) || strings.Contains(page, "Сонгож байна") {
+		t.Fatal("spinning board")
+	}
+	ts.Now = func() time.Time { return spin.SpunAt.Add(10 * time.Second) }
+	page = body(t, ts.get(t, "/draft"))
+	if !strings.Contains(page, "Сонгож байна") || strings.Contains(page, "wheel-rot turn") || !strings.Contains(page, "1-р ээлж") {
+		t.Fatal("landed board")
+	}
+
+	org := &models.Player{}
+	ts.DB.Where("discord_id = ?", "900").First(org)
+	player := ts.addPlayer(t, models.Player{DiscordID: "777"})
+	pc, pcsrf := ts.login(t, player)
+	if res := ts.post(t, "/admin/draft/spin", url.Values{"csrf": {pcsrf}, "spun": {"1"}}, pc); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("player spun: %d", res.StatusCode)
+	}
+}
+
+func TestCaptainPicksOnTheirTurn(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 10)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID)
+	ts.spin(t, cookie, csrf, 0)
+	ts.Now = func() time.Time { return time.Now().Add(time.Minute) } // past the wheel's turn
+
+	a, aCSRF := ts.login(t, p[0])
+	b, bCSRF := ts.login(t, p[1])
+	form := func(token string, player uint, pick int) url.Values {
+		return url.Values{"csrf": {token}, "player_id": {strconv.Itoa(int(player))}, "pick": {strconv.Itoa(pick)}}
+	}
+
+	page := body(t, ts.get(t, "/draft", a))
+	if !strings.Contains(page, "Таны <em>ээлж</em>") || !strings.Contains(page, `action="/draft/pick"`) {
+		t.Fatal("captain A sees no pick buttons on their turn")
+	}
+	if page := body(t, ts.get(t, "/draft", b)); strings.Contains(page, `action="/draft/pick"`) {
+		t.Fatal("captain B sees pick buttons out of turn")
+	}
+	if page := body(t, ts.get(t, "/draft?obs=1", a)); strings.Contains(page, `action="/draft/pick"`) {
+		t.Fatal("the overlay shows pick buttons")
+	}
+
+	if res := ts.post(t, "/draft/pick", form(bCSRF, p[2].ID, 1), b); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("B picked on A's turn: %d", res.StatusCode)
+	}
+	if res := ts.post(t, "/draft/pick", form("bad", p[2].ID, 1), a); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("bad csrf: %d", res.StatusCode)
+	}
+	if res := ts.post(t, "/draft/pick", form(aCSRF, p[2].ID, 2), a); res.StatusCode != http.StatusConflict {
+		t.Fatalf("stale pick number: %d", res.StatusCode)
+	}
+	res := ts.post(t, "/draft/pick", form(aCSRF, p[2].ID, 1), a)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/draft" {
+		t.Fatalf("A's pick: %d", res.StatusCode)
+	}
+	var pick models.DraftPick
+	ts.DB.First(&pick)
+	if pick.MadeBy != p[0].DiscordID || pick.PlayerID != p[2].ID {
+		t.Fatalf("pick row %+v", pick)
+	}
+
+	// The organizer can still pick for a captain.
+	ts.spin(t, cookie, csrf, 1)
+	if res := ts.pick(t, cookie, csrf, 2, p[3].ID); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer pick for B: %d", res.StatusCode)
+	}
+}
+
+func TestSpinningKeepsColumnOrder(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 15)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
+	ts.Random = func(n int) int { return n - 1 }
+	ts.spin(t, cookie, csrf, 0)
+
+	d := ts.draftState(t)
+	d.applySpin(ts.Now())
+	if !d.Spinning || d.Teams[0].CaptainPlayerID != p[0].ID || d.Teams[2].CaptainPlayerID != p[2].ID || d.Teams[2].Order() != "?" {
+		t.Fatalf("spinning columns %v %v %v", d.Teams[0].CaptainPlayerID, d.Teams[2].CaptainPlayerID, d.Teams[2].Order())
 	}
 }

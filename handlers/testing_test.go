@@ -75,6 +75,7 @@ func newTestServer(t *testing.T) *testServer {
 		BaseURL:  "http://localhost",
 		Admins:   map[string]bool{"900": true},
 		BankName: "LUNANNE", BankNumber: "5000123456", Templates: os.DirFS(".."),
+		Random: func(int) int { return 0 }, // the wheel lands on the first captain left, in the order they were entered
 	}
 	app := fiber.New()
 	s.Routes(app)
