@@ -61,6 +61,8 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 	}
 
 	server.Routes(app)
+	// Before serving, so a flag turned off at deploy shows codes to players who already logged in.
+	server.AssignMissingPayCodes()
 	go server.DraftRoleLoop()
 
 	app.Get("/og.jpg", serveAsset("og.jpg", "jpg"))
