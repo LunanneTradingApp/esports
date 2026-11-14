@@ -282,19 +282,30 @@ func (d *draftState) markFresh(now time.Time) {
 	}
 }
 
-// levelBand groups levels for the badge colour: 1–3, 4–6, 7–8, 9–10.
+// levelBand groups levels the way CS players already read them from FACEIT: 1, 2–3, 4–7, 8–9 and 10
+// each get their own colour on the badge.
 func levelBand(level *int) int {
 	switch {
 	case level == nil:
 		return 0
-	case *level >= 9:
+	case *level >= 10:
+		return 5
+	case *level >= 8:
 		return 4
-	case *level >= 7:
-		return 3
 	case *level >= 4:
+		return 3
+	case *level >= 2:
 		return 2
 	}
 	return 1
+}
+
+// levelArc is how much of the badge's gauge a level fills, out of the 80 units the ring shows.
+func levelArc(level *int) int {
+	if level == nil {
+		return 0
+	}
+	return min(max(*level, 1), 10) * 8
 }
 
 // adminDraftPage is the organizers' draft board.

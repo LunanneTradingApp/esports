@@ -12,7 +12,7 @@
     <tr>
       <td class="n">{{add $i 1}}</td>
       <td class="name">{{.Name}}{{if .Captain}}<span class="tag">Ахлагч</span>{{end}}{{if .Me}}<span class="tag me">Та</span>{{end}}</td>
-      <td>{{with .Level}}<span class="lvl">{{deref .}}</span>{{else}}<span class="lvl none">Шалгаж байна</span>{{end}}</td>
+      <td>{{if .Level}}{{template "lvl" .Level}}{{else}}<span class="lvl none">Шалгаж байна</span>{{end}}</td>
       <td>{{.Location}}</td>
     </tr>
     {{end}}

@@ -186,10 +186,18 @@
     35% { clip-path: inset(0 0 0 0); background: var(--red); }
     100% { clip-path: inset(0 0 0 0); background: transparent; }
   }
-  .lvl.b1 { background: #3a3a42; color: #ececef; }
-  .lvl.b2 { background: #a3a3ab; color: var(--ink); }
-  .lvl.b3 { background: #f4f4f5; color: var(--ink); }
-  .lvl.b4 { background: #f5c542; color: var(--ink); }
+  /* level badge: dark disc, a gauge with its gap at the bottom, filled by level and coloured by band */
+  .lvl-ring { --c: #eeeeef; width: 32px; height: 32px; flex: none; display: inline-block; vertical-align: middle; }
+  .lvl-ring.b2 { --c: #2bd94a; }
+  .lvl-ring.b3 { --c: #ffc800; }
+  .lvl-ring.b4 { --c: #ff6b1a; }
+  .lvl-ring.b5 { --c: #ff2a2a; }
+  .lvl-ring .disc { fill: #0c0c0e; stroke: #2a2a30; stroke-width: 1; }
+  .lvl-ring .track, .lvl-ring .arc { fill: none; stroke-width: 3.6; transform: rotate(126deg); transform-origin: 18px 18px; }
+  .lvl-ring .track { stroke: #2c2c33; }
+  .lvl-ring .arc { stroke: var(--c); stroke-linecap: round; }
+  .lvl-ring text { fill: var(--c); font: 900 15px Montserrat, system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+  body.obs .lvl-ring, .pool .lvl-ring, .wheel-side .lvl-ring { width: 36px; height: 36px; }
   .ticker { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 12px 16px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); font-size: .9rem; }
   .ticker li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
   .ticker li b { font-variant-numeric: tabular-nums; }

@@ -264,8 +264,11 @@ func TestDraftBoardQueueAndSlots(t *testing.T) {
 	if len(d.Recent) != 1 || d.Recent[0].Player != "p4" || d.Recent[0].Team != "p1-ийн баг" {
 		t.Fatalf("recent %+v", d.Recent)
 	}
-	if levelBand(level(3)) != 1 || levelBand(level(6)) != 2 || levelBand(level(8)) != 3 || levelBand(level(10)) != 4 || levelBand(nil) != 0 {
+	if levelBand(level(1)) != 1 || levelBand(level(3)) != 2 || levelBand(level(7)) != 3 || levelBand(level(9)) != 4 || levelBand(level(10)) != 5 || levelBand(nil) != 0 {
 		t.Fatal("bands")
+	}
+	if levelArc(level(1)) != 8 || levelArc(level(10)) != 80 || levelArc(nil) != 0 {
+		t.Fatal("arcs")
 	}
 }
 

@@ -167,7 +167,7 @@ func TestPlayersPool(t *testing.T) {
 	if top < 0 || top > low || low > shady {
 		t.Fatal("checked levels first, high to low")
 	}
-	if strings.Contains(page, `<span class="lvl">10</span>`) || !strings.Contains(page, `<span class="lvl">9</span>`) {
+	if strings.Contains(page, `aria-label="Түвшин 10"`) || !strings.Contains(page, `aria-label="Түвшин 9"`) {
 		t.Fatal("a suspect player's level must stay hidden")
 	}
 	for _, private := range []string{"steamcommunity", "Сэжигтэй", "suspect"} {
@@ -191,13 +191,13 @@ func TestRegisterShowsLevel(t *testing.T) {
 	cookie, _ := ts.login(t, p)
 
 	page := body(t, ts.get(t, "/register", cookie))
-	if strings.Contains(page, `<span class="lvl">6</span>`) || !strings.Contains(page, "draft-аас өмнө тогтооно") {
+	if strings.Contains(page, `aria-label="Түвшин 6"`) || !strings.Contains(page, "draft-аас өмнө тогтооно") {
 		t.Fatal("unchecked level shown")
 	}
 
 	ts.DB.Model(p).Updates(map[string]any{"review": rules.ReviewOK, "captain": true})
 	page = body(t, ts.get(t, "/register", cookie))
-	if !strings.Contains(page, `<span class="lvl">6</span>`) || !strings.Contains(page, "Та багийн ахлагч") || !strings.Contains(page, `href="/players"`) {
+	if !strings.Contains(page, `aria-label="Түвшин 6"`) || !strings.Contains(page, "Та багийн ахлагч") || !strings.Contains(page, `href="/players"`) {
 		t.Fatal("checked level, captain and pool link")
 	}
 }
