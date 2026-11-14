@@ -3,6 +3,7 @@
 <header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
 <main class="wide">
   <h1>Зохион <em>байгуулагч</em></h1>
+  {{template "adminnav" "players"}}
 
   <h2>Draft бэлтгэл</h2>
   {{with .Summary}}

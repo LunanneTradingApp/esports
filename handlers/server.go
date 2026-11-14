@@ -31,6 +31,8 @@ type Server struct {
 	WorkerSecret string
 	// SteamKey is the Steam Web API key; empty turns Steam lookups off.
 	SteamKey string
+	// DraftChannel is the Discord text channel ID draft picks are posted to; empty posts nothing.
+	DraftChannel string
 
 	parseOnce sync.Once
 	templates *template.Template
@@ -48,6 +50,8 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Get("/static/htmx.min.js", s.htmx)
 	app.Get("/", s.home)
 	app.Get("/players", s.players)
+	app.Get("/draft", s.draft)
+	app.Get("/draft/board", s.draftBoard)
 	app.Post("/payments/sms", s.sms)
 
 	s.adminRoutes(app)
@@ -55,7 +59,7 @@ func (s *Server) Routes(app *fiber.App) {
 
 func (s *Server) render(c fiber.Ctx, name string, data any) error {
 	s.parseOnce.Do(func() {
-		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID}).ParseFS(s.Templates, "templates/*.html"))
+		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID, "teamCard": teamCard}).ParseFS(s.Templates, "templates/*.html"))
 	})
 	var page bytes.Buffer
 	if err := s.templates.ExecuteTemplate(&page, name, data); err != nil {

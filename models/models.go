@@ -62,6 +62,20 @@ type TeamMember struct {
 	CreatedAt time.Time
 }
 
+// DraftPick is one pick of the live draft, in order. An undone pick keeps its row with UndoneAt set,
+// so the next pick reuses its number and the history stays.
+type DraftPick struct {
+	ID           uint `gorm:"primaryKey"`
+	TournamentID uint `gorm:"not null;index"`
+	Round        int  `gorm:"not null"`
+	PickNo       int  `gorm:"not null"`
+	TeamID       uint `gorm:"not null"`
+	PlayerID     uint `gorm:"not null"`
+	MadeBy       string
+	MadeAt       time.Time
+	UndoneAt     *time.Time
+}
+
 type Player struct {
 	ID                  uint   `gorm:"primaryKey"`
 	DiscordID           string `gorm:"uniqueIndex;not null"`

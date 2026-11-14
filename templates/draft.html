@@ -1,0 +1,112 @@
+{{define "adminnav"}}<nav class="tabs" aria-label="Зохион байгуулагч">
+    <a href="/admin"{{if eq . "players"}} aria-current="page"{{end}}>Тоглогч, төлбөр</a>
+    <a href="/admin/draft"{{if eq . "draft"}} aria-current="page"{{end}}>Draft</a>
+    <a href="/admin/bracket"{{if eq . "bracket"}} aria-current="page"{{end}}>Bracket</a>
+  </nav>{{end}}
+
+{{define "teamcard"}}<section class="team{{if .Turn}} turn{{end}}">
+  <header><span class="order">{{.Team.DraftOrder}}</span><h3>{{.Team.Label}}</h3><span class="total" title="Түвшний нийлбэр">Σ {{.Team.Total}}</span></header>
+  <ol>
+    {{range .Team.Members}}<li>{{with .Level}}<span class="lvl">{{deref .}}</span>{{else}}<span class="lvl none">–</span>{{end}} <span class="who">{{.Name}}</span>{{if eq .Round 0}}<span class="tag">Ахлагч</span>{{end}}</li>{{end}}
+    {{range .Empty}}<li class="slot">·</li>{{end}}
+  </ol>
+</section>{{end}}
+
+{{define "admindraft"}}{{template "top" "Draft"}}
+<body>
+<header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
+<main class="wide">
+  <h1>Live <em>draft</em></h1>
+  {{template "adminnav" "draft"}}
+  {{$csrf := .CSRF}}{{$d := .Draft}}
+
+  {{if not $d.Started}}
+  <h2>Ахлагчид</h2>
+  <p>Wheel of Names-ийн буусан дарааллаар ахлагчдыг оруулна. Эхнийх нь эхэлж сонгоно, дараалал тойрог бүрт эргэнэ (A-B-C, C-B-A). Эхний сонголт хийгдэх хүртэл өөрчилж болно.</p>
+  <p class="dim">{{len .Candidates}} тоглогч draft-д бэлэн. Ахлагчийн тоо = баг. <a href="/admin/draft?n={{add (len .Captains) 1}}">Мөр нэмэх</a>{{if gt (len .Captains) 2}} · <a href="/admin/draft?n={{add (len .Captains) -1}}">Мөр хасах</a>{{end}}</p>
+  <form method="post" action="/admin/draft/captains" class="captains">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    {{$cands := .Candidates}}
+    {{range $i, $id := .Captains}}
+    <label class="row"><span class="order">{{add $i 1}}</span>
+      <select name="captain">
+        <option value="">—</option>
+        {{range $cands}}<option value="{{.PlayerID}}"{{if eq .PlayerID $id}} selected{{end}}>{{.Name}} · {{with .Level}}{{deref .}}{{end}}</option>{{end}}
+      </select>
+    </label>
+    {{end}}
+    <button class="btn">{{if $d.Teams}}Ахлагчдыг шинэчлэх{{else}}Багуудыг үүсгэх{{end}}</button>
+  </form>
+  {{end}}
+
+  {{if $d.Teams}}
+  <h2>Багууд</h2>
+  <p class="status-line">
+    {{if $d.Done}}<b>Draft дууслаа.</b> {{$d.Picks}} сонголт.{{else}}{{with $d.TurnTeam}}<b>{{$d.Round}}-р тойрог · {{$d.PickNo}}-р сонголт.</b> Ээлж: <strong>{{.Label}}</strong>{{end}}{{end}}
+    · Хүчний зөрүү: <b>{{$d.Spread}}</b>
+  </p>
+  {{if $d.Started}}
+  <form method="post" action="/admin/draft/undo" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="pick" value="{{$d.Picks}}">
+    <input type="hidden" name="lvl" value="{{.Level}}"><input type="hidden" name="loc" value="{{.Location}}">
+    <button class="btn small">↩ {{$d.Picks}}-р сонголтыг буцаах</button>
+  </form>
+  {{end}}
+  <div class="teams">{{range $i, $t := $d.Teams}}{{template "teamcard" (teamCard $d $i)}}{{end}}</div>
+
+  {{if not $d.Done}}
+  <h2>Сонгогдоогүй <em>тоглогчид</em> <span class="dim">{{len $d.Pool}}</span></h2>
+  <form method="get" action="/admin/draft" class="row filters">
+    <select name="lvl" aria-label="Түвшин"><option value="">Бүх түвшин</option>{{range .Levels}}<option{{if eq (print .) $.Level}} selected{{end}}>{{.}}</option>{{end}}</select>
+    <select name="loc" aria-label="Байршил"><option value="">Бүх байршил</option>{{range .Locations}}<option{{if eq . $.Location}} selected{{end}}>{{.}}</option>{{end}}</select>
+    <button class="btn small">Шүүх</button>
+  </form>
+  <div class="scroll"><table class="pool">
+    <tr><th>Түвшин</th><th>Тоглогч</th><th>Байршил</th><th></th></tr>
+    {{range .Pool}}
+    <tr>
+      <td><span class="lvl">{{with .Level}}{{deref .}}{{end}}</span></td>
+      <td class="name">{{.Name}}</td>
+      <td>{{.Location}}</td>
+      <td><form method="post" action="/admin/draft/pick">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="pick" value="{{$d.PickNo}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
+        <input type="hidden" name="lvl" value="{{$.Level}}"><input type="hidden" name="loc" value="{{$.Location}}">
+        <button class="btn small">Сонгох</button>
+      </form></td>
+    </tr>
+    {{else}}
+    <tr><td colspan="4" class="dim">Шүүлтүүрт таарах тоглогч алга.</td></tr>
+    {{end}}
+  </table></div>
+  {{end}}
+  {{end}}
+  <p class="dim">Нийтийн самбар: <a href="/draft">/draft</a> · OBS: <a href="/draft?obs=1">/draft?obs=1</a></p>
+</main>
+</body>
+</html>
+{{end}}
+
+{{define "draft"}}{{template "top" "Draft"}}
+<body{{if .OBS}} class="obs"{{end}}>
+{{if not .OBS}}<header class="bar">{{template "brand"}}<nav><a href="/players">Тоглогчид</a><a href="/bracket">Bracket</a></nav></header>{{end}}
+<main class="wide">
+  {{if not .OBS}}<h1>Live <em>draft</em></h1>{{end}}
+  {{template "draftboard" .}}
+</main>
+<script src="/static/htmx.min.js"></script>
+</body>
+</html>
+{{end}}
+
+{{define "draftboard"}}{{$d := .Draft}}<div id="board" hx-get="/draft/board{{if .OBS}}?obs=1{{end}}" hx-trigger="every 3s" hx-swap="outerHTML">
+  {{if not $d.Teams}}
+  <p>Draft <strong class="date">11.16, 19:00</strong>-д Discord дээр эхэлнэ. Ахлагчдын дараалал тогтмогц багууд энд гарч ирнэ.</p>
+  {{else}}
+  <p class="status-line">{{if $d.Done}}<b>Draft дууслаа.</b> Багууд бүрдлээ.{{else}}{{with $d.TurnTeam}}<b>{{$d.Round}}-р тойрог · {{$d.PickNo}}-р сонголт.</b> Сонгож байна: <strong>{{.Label}}</strong>{{end}}{{end}}</p>
+  <div class="teams">{{range $i, $t := $d.Teams}}{{template "teamcard" (teamCard $d $i)}}{{end}}</div>
+  {{if and $d.Pool (not $d.Done)}}
+  <h2>Сонгогдоогүй <em>тоглогчид</em> <span class="dim">{{len $d.Pool}}</span></h2>
+  <ul class="left">{{range $d.Pool}}<li><span class="lvl">{{with .Level}}{{deref .}}{{end}}</span> {{.Name}}</li>{{end}}</ul>
+  {{end}}
+  {{end}}
+</div>{{end}}

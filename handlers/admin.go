@@ -82,6 +82,10 @@ func (s *Server) adminRoutes(app *fiber.App) {
 	admin.Post("/players/:id/paid", s.adminMarkPaid)
 	admin.Post("/players/:id/rank", s.adminRank)
 	admin.Get("/players.csv", s.adminExport)
+	admin.Get("/draft", s.adminDraft)
+	admin.Post("/draft/captains", s.adminDraftCaptains)
+	admin.Post("/draft/pick", s.adminDraftPick)
+	admin.Post("/draft/undo", s.adminDraftUndo)
 }
 
 func (s *Server) requireAdmin(c fiber.Ctx) error {

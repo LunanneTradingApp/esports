@@ -29,6 +29,8 @@ type Config struct {
 	WorkerSecret, BankName, BankNumber           string
 	BotToken, BotChatID                          string
 	SteamKey                                     string // optional
+	// DraftChannelID is the Discord text channel the bot posts each draft pick to; optional.
+	DraftChannelID string
 }
 
 // Load reads the configuration and names any missing variable.
@@ -65,5 +67,6 @@ func Load(getenv func(string) string) (Config, error) {
 		BotToken:        getenv("BOT_TOKEN"),
 		BotChatID:       getenv("BOT_CHAT_ID"),
 		SteamKey:        getenv("STEAM_API_KEY"),
+		DraftChannelID:  getenv("DISCORD_DRAFT_CHANNEL_ID"),
 	}, nil
 }

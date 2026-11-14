@@ -25,6 +25,7 @@ type fakeDiscord struct {
 	fail     bool
 	added    []string
 	addFail  bool
+	posts    []string
 }
 
 func (f *fakeDiscord) AuthURL(state string) string { return "https://discord.test/?state=" + state }
@@ -45,6 +46,11 @@ func (f *fakeDiscord) AddRole(userID, roleID string) error {
 		return errors.New("discord down")
 	}
 	f.added = append(f.added, userID+":"+roleID)
+	return nil
+}
+
+func (f *fakeDiscord) PostMessage(channelID, content string) error {
+	f.posts = append(f.posts, channelID+":"+content)
 	return nil
 }
 

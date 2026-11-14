@@ -58,6 +58,7 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 		BankNumber:   cfg.BankNumber,
 		WorkerSecret: cfg.WorkerSecret,
 		SteamKey:     cfg.SteamKey,
+		DraftChannel: cfg.DraftChannelID,
 		Templates:    assets,
 	}
 
