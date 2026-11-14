@@ -36,7 +36,7 @@
 
 {{/* The captains' wheel. Every viewer gets the same slices and the same stopping turn, so it lands on the
      same captain everywhere; the result line and the winning slice light up only once it has stopped. */}}
-{{define "wheel"}}{{with .Wheel}}<section id="wheel" class="wheel-wrap{{if .Animate}} spinning{{end}}" aria-label="Ахлагчдын хүрд">
+{{define "wheel"}}{{with .Wheel}}<section id="wheel" class="wheel-wrap{{if .Animate}} spinning{{end}}"{{with .SpinID}} data-spin="{{.}}"{{end}} aria-label="Ахлагчдын хүрд">
   <div class="wheel">
     <svg viewBox="0 0 400 400" role="img" aria-label="{{len .Segs}} ахлагчтай хүрд">
       <g class="wheel-rot{{if .Animate}} turn{{end}}" style="--end: {{.End}}deg">
@@ -60,8 +60,8 @@
 
 {{define "admindraft"}}{{template "top" "Draft"}}
 <body>
-<header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
-<main class="wide">
+<header class="bar">{{template "brand"}}<div class="bar-actions">{{template "soundtoggle"}}{{template "logout" .CSRF}}</div></header>
+<main class="wide" id="admin-main">
   <h1>Live <em>draft</em></h1>
   {{template "adminnav" "draft"}}
   {{$csrf := .CSRF}}{{$d := .Draft}}
@@ -89,7 +89,7 @@
   <h2>Багууд <span class="dim">хүчний зөрүү {{$d.Spread}}</span></h2>
   <div id="draft-board">
   {{if $d.NeedSpin}}
-  <form method="post" action="/admin/draft/spin" class="spin-form">
+  <form method="post" action="/admin/draft/spin" class="spin-form" hx-post="/admin/draft/spin" hx-target="#admin-main" hx-select="#admin-main" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="spun" value="{{$d.Spun}}">
     <button class="btn">Хүрд эргүүлэх · {{add $d.Spun 1}}-р ээлж</button>
     <span class="dim">Хүрд бүх үзэгчийн дэлгэц дээр зэрэг эргэнэ.</span>
@@ -157,20 +157,23 @@
   {{end}}
   {{end}}
   <p class="dim">Нийтийн самбар: <a href="/draft">/draft</a> · OBS (1920×1080): <a href="/draft?obs=1">/draft?obs=1</a></p>
-  {{/* Once the wheel stops, reload to show the result and the pick buttons. */}}{{if $d.Spinning}}<script>setTimeout(() => { keepScroll(document.getElementById('draft-board')); location.reload(); }, 7000);</script>{{end}}
+  {{/* Once the wheel stops, reload to show the result and the pick buttons. */}}{{if $d.Spinning}}<script>setTimeout(() => htmx.ajax('GET', '/admin/draft', { target: '#admin-main', select: '#admin-main', swap: 'outerHTML' }), 7000);</script>{{end}}
 </main>
+<script src="/static/htmx.min.js"></script>
+{{template "sfx"}}
 </body>
 </html>
 {{end}}
 
 {{define "draft"}}{{template "top" "Draft"}}
 <body{{if .OBS}} class="obs"{{end}}>
-{{if not .OBS}}<header class="bar">{{template "brand"}}<nav><a href="/players">Тоглогчид</a><a href="/bracket">Bracket</a></nav></header>{{end}}
+{{if not .OBS}}<header class="bar">{{template "brand"}}<nav>{{template "soundtoggle"}}<a href="/players">Тоглогчид</a><a href="/bracket">Bracket</a></nav></header>{{end}}
 <main class="wide">
   {{if not .OBS}}<h1>Live <em>draft</em></h1>{{end}}
   {{template "draftboard" .}}
 </main>
 <script src="/static/htmx.min.js"></script>
+{{template "sfx"}}
 </body>
 </html>
 {{end}}

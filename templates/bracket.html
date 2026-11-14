@@ -56,12 +56,13 @@
 
 {{define "bracket"}}{{template "top" "Bracket"}}
 <body{{if .OBS}} class="obs obs-bracket"{{end}}>
-{{if not .OBS}}<header class="bar">{{template "brand"}}<nav><a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>{{end}}
+{{if not .OBS}}<header class="bar">{{template "brand"}}<nav>{{template "soundtoggle"}}<a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>{{end}}
 <main class="wide">
   {{if not .OBS}}<h1>Тоглолтын <em>схем</em></h1>{{end}}
   {{template "bracketboard" .}}
 </main>
 <script src="/static/htmx.min.js"></script>
+{{template "sfx"}}
 {{template "rollscript"}}
 <script>
   // Pointing at a team lights up every match and row it appears in, so its road through the bracket shows.
@@ -118,8 +119,8 @@
 
 {{define "adminbracket"}}{{template "top" "Bracket"}}
 <body>
-<header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
-<main class="wide"{{with .Bracket.Roll}} data-roll-id="{{.}}"{{end}}>
+<header class="bar">{{template "brand"}}<div class="bar-actions">{{template "soundtoggle"}}{{template "logout" .CSRF}}</div></header>
+<main class="wide" id="admin-main"{{with .Bracket.Roll}} data-roll-id="{{.}}"{{end}}>
   <h1>Тоглолтын <em>схем</em></h1>
   {{template "adminnav" "bracket"}}
   {{$csrf := .CSRF}}{{$b := .Bracket}}
@@ -135,7 +136,7 @@
       <tr><th>Seed</th><th>Баг</th><th>Σ түвшин</th></tr>
       {{range $b.Seeded}}<tr><td class="n">{{.Seed}}</td><td class="name">{{.Label}}</td><td>{{.Total}}</td></tr>{{end}}
     </table></div>
-    <form method="post" action="/admin/bracket/create" class="setup">
+    <form method="post" action="/admin/bracket/create" class="setup" hx-post="/admin/bracket/create" hx-target="#admin-main" hx-select="#admin-main" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf" value="{{$csrf}}">
       <fieldset><legend>Хослол</legend>
         <label class="choice"><input type="radio" name="order" value="shuffle" checked> Сугалаагаар: багуудыг санамсаргүй холино</label>
@@ -203,6 +204,8 @@
   {{end}}
   <p class="dim">Нийтийн хуудас: <a href="/bracket">/bracket</a> · OBS: <a href="/bracket?obs=1">/bracket?obs=1</a></p>
 </main>
+<script src="/static/htmx.min.js"></script>
+{{template "sfx"}}
 {{template "rollscript"}}
 </body>
 </html>
@@ -222,9 +225,13 @@
       const names = [...new Set(finals)];
       const row = s => s.closest('.m-side, tr, li, .clock-now') || s;
       slots.forEach(s => { s.classList.add('rolling'); row(s).classList.add('rolling-row'); });
-      const tick = setInterval(() => slots.forEach(s => {
-        if (s.classList.contains('rolling')) s.textContent = names[Math.floor(Math.random() * names.length)];
-      }), 70);
+      let beat = 0;
+      const tick = setInterval(() => {
+        slots.forEach(s => {
+          if (s.classList.contains('rolling')) s.textContent = names[Math.floor(Math.random() * names.length)];
+        });
+        if (beat++ % 2 === 0 && window.sfx) sfx.play('roll');
+      }, 70);
       names.forEach((name, i) => setTimeout(() => {
         slots.forEach((s, k) => {
           if (finals[k] !== name) return;
@@ -232,6 +239,7 @@
           s.classList.replace('rolling', 'locked');
           row(s).classList.remove('rolling-row');
         });
+        if (window.sfx) sfx.play(i === names.length - 1 ? 'done' : 'lock');
         if (i === names.length - 1) clearInterval(tick);
       }, 1200 + i * 550));
     };

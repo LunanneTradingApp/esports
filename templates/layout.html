@@ -378,6 +378,12 @@
   .places .who { color: var(--muted); font-size: .88rem; }
   @media (max-width: 560px) { .places li { grid-template-columns: 4.5ch 1fr; } .places .who { grid-column: 2; } }
   .place { color: var(--text) !important; font-weight: 900; font-style: italic; white-space: nowrap; }
+  .sound-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; background: none; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.6); color: #fff; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; }
+  .sound-toggle:hover { box-shadow: inset 0 0 0 1.5px #fff; }
+  .sound-toggle .waves { display: none; }
+  .sound-toggle[aria-pressed="true"] .waves { display: inline; }
+  .sound-toggle[aria-pressed="true"] .mute { display: none; }
+  .bar-actions { display: flex; align-items: center; gap: 12px; }
   @media (prefers-reduced-motion: reduce) {
     .btn, .copy, input, select { transition: none; }
     .btn:active { scale: none; }
@@ -407,3 +413,104 @@
 </body>
 </html>
 {{end}}
+
+{{/* Sound on/off for the draft and bracket pages. Browsers only play sound after a click on the page, so
+     viewers turn it on here; the stream overlay (?obs=1) plays sound without it. */}}
+{{define "soundtoggle"}}<button type="button" class="sound-toggle" data-sound aria-pressed="false" title="Хүрд, сугалааны дуу">
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"></path><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path><path class="mute" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
+  <span>Дуу</span>
+</button>{{end}}
+
+{{/* Sound effects, made with Web Audio so there are no audio files: wheel ticks as the pointer passes each
+     slice and a chime when it stops; slot-roll ticks, a clack as each team locks in, and a finish. */}}
+{{define "sfx"}}<script>
+  window.sfx = (() => {
+    const KEY = 'lunanne-sound';
+    let ctx = null, master = null;
+    const obs = () => document.body.classList.contains('obs');
+    const on = () => {
+      if (obs()) return true;
+      try { return localStorage.getItem(KEY) === 'on'; } catch (e) { return false; }
+    };
+    const audio = () => {
+      if (!on()) return null;
+      if (!ctx) {
+        const C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        ctx = new C();
+        master = ctx.createGain();
+        master.gain.value = 0.8;
+        master.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    };
+    // One short tone with a fast attack and an exponential fall; f2 bends the pitch over its length.
+    const voice = (at, f, dur, type, gain, f2) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f, at);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + dur);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(gain, at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g).connect(master);
+      o.start(at);
+      o.stop(at + dur + 0.03);
+    };
+    const sounds = {
+      tick: t => voice(t, 2300, 0.022, 'square', 0.03, 1500),
+      roll: t => voice(t, 1600, 0.012, 'square', 0.015),
+      land: t => { voice(t, 196, 0.18, 'triangle', 0.18, 98); voice(t + 0.06, 784, 0.5, 'sine', 0.12); voice(t + 0.14, 1175, 0.7, 'sine', 0.09); },
+      lock: t => { voice(t, 520, 0.08, 'triangle', 0.14, 200); voice(t, 3000, 0.01, 'square', 0.03); },
+      done: t => [523, 659, 784, 1047].forEach((f, i) => voice(t + i * 0.07, f, 0.45, 'sine', 0.09)),
+    };
+    // play(name, delay) schedules a sound delay seconds from now.
+    const play = (name, delay = 0) => {
+      if (!audio()) return;
+      sounds[name](ctx.currentTime + delay);
+    };
+
+    // The wheel turns along cubic-bezier(.12,.62,.08,1) for 6.5 s; tick each time a slice edge passes the pointer.
+    const turn = 6.5, handled = new Set();
+    const wheel = root => {
+      root.querySelectorAll('.wheel-rot.turn').forEach(g => {
+        const id = g.closest('[data-spin]') ? g.closest('[data-spin]').dataset.spin : '';
+        if (!id || handled.has(id) || !audio()) return;
+        handled.add(id);
+        const end = parseFloat(g.style.getPropertyValue('--end'));
+        const slices = g.querySelectorAll('.seg').length;
+        if (!end || !slices) return;
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const seg = 360 / slices, b = (a, c, u) => 3 * a * u * (1 - u) * (1 - u) + 3 * c * u * u * (1 - u) + u * u * u;
+          let edge = seg, last = -1;
+          for (let i = 1; i <= 3000; i++) {
+            const u = i / 3000, x = b(0.12, 0.08, u) * turn, angle = b(0.62, 1, u) * end;
+            while (angle >= edge) {
+              if (x - last > 0.03) { play('tick', x); last = x; }
+              edge += seg;
+            }
+          }
+        }
+        play('land', turn - 0.1);
+      });
+    };
+
+    const button = () => document.querySelectorAll('[data-sound]').forEach(b => b.setAttribute('aria-pressed', on() ? 'true' : 'false'));
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-sound]');
+      if (b) {
+        try { localStorage.setItem(KEY, on() ? 'off' : 'on'); } catch (err) { /* storage blocked: stays off */ }
+        button();
+        if (on()) play('tick');
+        return;
+      }
+      audio(); // any click lets the browser start sound that is turned on
+    });
+    // Buttons that post without leaving the page show the server's refusal, as a normal post would.
+    document.addEventListener('htmx:responseError', e => alert(e.detail.xhr.responseText || 'Алдаа гарлаа. Дахин оролдоно уу.'));
+    addEventListener('DOMContentLoaded', () => { button(); wheel(document); });
+    document.addEventListener('htmx:afterSettle', e => { button(); wheel(e.target); });
+    return { play };
+  })();
+</script>{{end}}

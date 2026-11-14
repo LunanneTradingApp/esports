@@ -332,7 +332,7 @@ func TestWheelSpin(t *testing.T) {
 		t.Fatalf("spin: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	// The organizer's page turns the wheel too, holds the result back, and reloads once it stops.
-	if page := body(t, ts.get(t, "/admin/draft", cookie)); !strings.Contains(page, `class="wheel-rot turn"`) || !strings.Contains(page, "location.reload") || strings.Contains(page, `action="/admin/draft/pick"`) {
+	if page := body(t, ts.get(t, "/admin/draft", cookie)); !strings.Contains(page, `class="wheel-rot turn"`) || !strings.Contains(page, "htmx.ajax") || strings.Contains(page, `action="/admin/draft/pick"`) {
 		t.Fatal("admin page while the wheel turns")
 	}
 	if res := ts.spin(t, cookie, csrf, 0); res.StatusCode != http.StatusConflict {
