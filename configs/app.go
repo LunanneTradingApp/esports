@@ -28,6 +28,7 @@ type Config struct {
 	Admins                                       map[string]bool
 	WorkerSecret, BankName, BankNumber           string
 	BotToken, BotChatID                          string
+	SteamKey                                     string // optional
 }
 
 // Load reads the configuration and names any missing variable.
@@ -63,5 +64,6 @@ func Load(getenv func(string) string) (Config, error) {
 		BankNumber:      getenv("BANK_ACCOUNT_NUMBER"),
 		BotToken:        getenv("BOT_TOKEN"),
 		BotChatID:       getenv("BOT_CHAT_ID"),
+		SteamKey:        getenv("STEAM_API_KEY"),
 	}, nil
 }
