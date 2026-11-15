@@ -368,7 +368,10 @@ func TestBracketAdminOnlyAndSchedule(t *testing.T) {
 	if res := ts.post(t, "/admin/matches/1/result", url.Values{"csrf": {pcsrf}}, pc); res.StatusCode != http.StatusNotFound {
 		t.Fatalf("player posted a result: %d", res.StatusCode)
 	}
-	if res := ts.get(t, "/bracket"); res.StatusCode != http.StatusOK || !strings.Contains(body(t, res), "draft дууссаны дараа") {
+	// Before the bracket exists the page promises nothing about how teams will be paired: the organizer
+	// chooses between a shuffle draw and seeding by level total only when making it.
+	empty := body(t, ts.get(t, "/bracket"))
+	if !strings.Contains(empty, "draft дууссаны дараа") || !strings.Contains(empty, "тоглолтын схем энд гарна") || strings.Contains(empty, "нийлбэрээр") {
 		t.Fatal("empty public bracket")
 	}
 
