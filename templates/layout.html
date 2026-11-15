@@ -11,8 +11,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,600;0,800;1,800;1,900&display=swap" rel="stylesheet">
 <script>
-  // Forms post and the server redirects back, which would land at the top of the page. Remember where the
-  // submitting form sat and put the same block back at the same height when that page loads again.
+  // Forms post and the server redirects back, and filters, searches and tabs reload the same page with a new
+  // query; each would land at the top. Remember where the form or link sat and put the same block back at
+  // the same height when that page loads again.
   (() => {
     const key = 'lunanne-scroll';
     window.keepScroll = el => {
@@ -20,10 +21,20 @@
         sessionStorage.setItem(key, JSON.stringify({ p: location.pathname, id: el ? el.id : '', top: el ? el.getBoundingClientRect().top : 0, y: scrollY, t: Date.now() }));
       } catch (e) { /* storage blocked: the page just opens at the top */ }
     };
+    const samePage = url => {
+      const u = new URL(url, location.href);
+      return u.origin === location.origin && u.pathname === location.pathname;
+    };
     document.addEventListener('submit', e => {
       const f = e.target;
-      if (f.method !== 'post' || f.hasAttribute('data-top')) return;
+      if (f.hasAttribute('data-top') || (f.method !== 'post' && !samePage(f.action))) return;
       keepScroll(f.closest('[id]'));
+    });
+    // A tab or filter link that only changes the query of this page keeps the place too.
+    document.addEventListener('click', e => {
+      const a = e.target.closest('a[href]');
+      if (!a || a.target || a.hasAttribute('download') || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+      if (samePage(a.href) && !new URL(a.href, location.href).hash) keepScroll(a.closest('[id]'));
     });
     addEventListener('DOMContentLoaded', () => {
       let s;
