@@ -436,8 +436,31 @@ func TestCaptainRowsAndCrown(t *testing.T) {
 	if n := len(ts.draftState(t).Teams); n != 2 {
 		t.Fatalf("teams after saving an empty row: %d", n)
 	}
-	if public := body(t, ts.get(t, "/draft")); strings.Contains(public, `>C</abbr>`) || !strings.Contains(public, `class="crown"`) {
+	public := body(t, ts.get(t, "/draft"))
+	if strings.Contains(public, `>C</abbr>`) || !strings.Contains(public, `class="crown"`) {
 		t.Fatal("the public board must use the crown")
+	}
+
+	// The board shows the team still without a captain as an empty card, and the organizer is warned
+	// before the wheel turns with a team left out.
+	if d := ts.draftState(t); d.Waiting != 1 || d.Columns() != 3 {
+		t.Fatalf("waiting %d, columns %d", d.Waiting, d.Columns())
+	}
+	if strings.Count(public, "Ахлагч сонгогдохыг хүлээж байна") != 1 || !strings.Contains(public, `style="--n: 3"`) || !strings.Contains(public, "3-р баг") {
+		t.Fatal("the public board lacks the empty card")
+	}
+	if admin := body(t, ts.get(t, "/admin/draft", cookie)); !strings.Contains(admin, "1 багийн ахлагч сонгогдоогүй") {
+		t.Fatal("the organizer is not warned about the team without a captain")
+	}
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
+	if page := body(t, ts.get(t, "/draft")); strings.Contains(page, "Ахлагч сонгогдохыг хүлээж байна") || ts.draftState(t).Waiting != 0 {
+		t.Fatal("an empty card stays after every team has its captain")
+	}
+	// Once the wheel has turned the teams are fixed, so no empty card shows even if players are left over.
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID)
+	ts.spin(t, cookie, csrf, 0)
+	if d := ts.draftState(t); d.Waiting != 0 {
+		t.Fatalf("waiting after the wheel turned: %d", d.Waiting)
 	}
 }
 

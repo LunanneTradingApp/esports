@@ -114,10 +114,15 @@ type draftState struct {
 	Spun       int    // teams the wheel has placed
 	NeedSpin   bool   // the next pick waits for the wheel to name the team that makes it
 	Spinning   bool   // the wheel was just spun and is still turning on viewers' screens; set by the handler
+	Waiting    int    // full teams the ready players make that still wait for a captain, until the wheel turns
 	Wheel      *wheelView
 }
 
 func (d draftState) Started() bool { return d.Picks > 0 || d.Spun > 0 }
+
+// Columns is how many team cards the board shows: the teams, then an empty card for each one still waiting
+// for its captain.
+func (d draftState) Columns() int { return len(d.Teams) + d.Waiting }
 
 func (d draftState) Done() bool { return len(d.Teams) > 0 && d.Picks >= d.Total }
 
@@ -233,6 +238,11 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 			if t.DraftOrder != nil {
 				state.Spun++
 			}
+		}
+		// Before the wheel turns, every captain is a team member and everyone else is in the pool, so the
+		// ready players make (pool + captains) / team size full teams; those without a captain yet wait.
+		if !state.Started() {
+			state.Waiting = max((len(state.Pool)+n)/cup.TeamSize-n, 0)
 		}
 		// Every round gives each team one player, so teams fill together; a short pool ends the draft early.
 		// In round one the wheel names each team just before its pick, so a team the wheel has not placed

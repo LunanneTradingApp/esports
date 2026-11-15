@@ -75,7 +75,12 @@
 {{define "board"}}{{template "clock" .}}
   {{template "rail" .}}
   {{template "wheel" .}}
-  <div class="cols{{if gt (len .Teams) 5}} dense{{end}}" style="--n: {{len .Teams}}">{{range $i, $t := .Teams}}{{template "teamcard" (teamCard $ $i)}}{{end}}</div>{{end}}
+  <div class="cols{{if gt .Columns 5}} dense{{end}}" style="--n: {{.Columns}}">{{range $i, $t := .Teams}}{{template "teamcard" (teamCard $ $i)}}{{end}}{{range $k := seq .Waiting}}<section class="team waiting">
+    <header><span class="order">?</span><h2>{{add (len $.Teams) $k}}-р баг</h2></header>
+    <p class="waiting-note">Ахлагч сонгогдохыг хүлээж байна</p>
+    <ol>{{range seq $.Tournament.TeamSize}}<li class="slot"></li>{{end}}</ol>
+  </section>{{end}}</div>
+  {{/* The outline cards are teams the ready players make whose captain is not chosen yet. */}}{{end}}
 
 {{define "admindraft"}}{{template "top" "Draft"}}
 <body>
@@ -112,6 +117,7 @@
     <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="spun" value="{{$d.Spun}}">
     <button class="btn">Хүрд эргүүлэх · {{add $d.Spun 1}}-р ээлж</button>
     <span class="dim">Хүрд бүх үзэгчийн дэлгэц дээр зэрэг эргэнэ.</span>
+    {{with $d.Waiting}}<p class="error">{{.}} багийн ахлагч сонгогдоогүй байна. Хүрдийг эргүүлбэл тэдгээр баг гарахгүй; эхлээд дээрх хоосон мөрөнд ахлагч сонгоно уу.</p>{{end}}
   </form>
   {{end}}
   <div class="board admin-board">
