@@ -230,7 +230,8 @@
   .team li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; font-weight: 600; }
   .team li .who { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .team li .no { font-size: .75rem; font-weight: 700; color: #8a8a93; font-variant-numeric: tabular-nums; }
-  .team li .c { display: grid; place-items: center; width: 20px; height: 20px; font-size: .68rem; font-weight: 900; text-decoration: none; box-shadow: inset 0 0 0 1.5px #fff; cursor: help; }
+  .crown { display: inline-grid; place-items: center; flex: none; width: 22px; height: 18px; color: #fff; cursor: help; }
+  .crown svg { display: block; width: 100%; height: 100%; fill: currentColor; }
   .team li.slot { justify-content: flex-end; background: repeating-linear-gradient(-55deg, rgba(255,255,255,.04) 0 6px, transparent 6px 12px); box-shadow: inset 0 0 0 1px #29292f; }
   .team li.slot.next { box-shadow: inset 0 0 0 1.5px var(--red); }
   .team li.slot.next .no { color: var(--red-text); }
@@ -411,7 +412,6 @@
   .champ h2 { margin: 0; min-width: 0; font-size: clamp(2rem, 9vw, 5.5rem); line-height: .92; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
   .champ h2::after { content: ""; display: block; width: 96px; height: 8px; margin-top: 18px; background: var(--red); transform: skewX(-20deg); }
   .champ-line { margin: 14px 0 16px; color: var(--text); font-weight: 700; text-transform: uppercase; letter-spacing: .1em; font-size: .85rem; }
-  .champ .c { display: inline-grid; place-items: center; width: 20px; height: 20px; font-size: .68rem; font-weight: 900; text-decoration: none; box-shadow: inset 0 0 0 1.5px #fff; }
   .places { list-style: none; display: grid; gap: 2px; margin-top: 12px; }
   .places li { display: grid; grid-template-columns: 4.5ch minmax(0, 20ch) 1fr; align-items: baseline; gap: 16px; padding: 10px 12px; background: var(--panel); }
   .places .tn { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -451,8 +451,8 @@
   body.obs .cols.dense .who-cell { gap: 6px; }
   body.obs .cols.dense .who-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.15; }
   body.obs .cols.dense li:not(.slot) .no { display: none; }
-  body.obs .cols.dense li .c { position: absolute; left: 52px; top: 2px; width: 14px; height: 14px; font-size: .5rem; background: var(--red); box-shadow: none; }
-  .team li .no, .team li .c, .team li .lvl-ring { flex: none; }
+  body.obs .cols.dense li .crown { position: absolute; left: 50px; top: 0; width: 16px; height: 13px; padding: 2px; box-sizing: content-box; background: var(--red); }
+  .team li .no, .team li .crown, .team li .lvl-ring { flex: none; }
   .team ol { grid-template-columns: minmax(0, 1fr); }
   .team li { min-width: 0; }
   .who-line { display: inline-flex; align-items: center; gap: 12px; min-width: 0; vertical-align: middle; }

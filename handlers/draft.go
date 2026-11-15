@@ -384,9 +384,14 @@ func (s *Server) adminDraft(c fiber.Ctx) error {
 		for _, t := range state.Teams {
 			page.Captains = append(page.Captains, t.CaptainPlayerID)
 		}
-		// Until the wheel turns the captains can still change, so «Мөр нэмэх» and «Мөр хасах» (?n=) add an
-		// empty row or drop the last one; saving the form then makes or removes that team.
-		if n, err := strconv.Atoi(c.Query("n")); err == nil && n >= 2 && n <= len(ready) && !state.Started() {
+		// Until the wheel turns the captains can still change. The form keeps a row for every full team the
+		// ready players make, so a team still waiting for its captain shows as an empty row, and «Мөр нэмэх»
+		// and «Мөр хасах» (?n=) add an empty row or drop the last one; saving makes or removes that team.
+		n := max(len(page.Captains), len(ready)/state.Tournament.TeamSize)
+		if q, err := strconv.Atoi(c.Query("n")); err == nil && q >= 2 && q <= len(ready) {
+			n = q
+		}
+		if !state.Started() {
 			for len(page.Captains) < n {
 				page.Captains = append(page.Captains, 0)
 			}

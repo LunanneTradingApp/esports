@@ -413,6 +413,34 @@ func TestWheelSpin(t *testing.T) {
 	}
 }
 
+// The captains' form shows a row for every full team the ready players make, chosen or not, so a team
+// still waiting for its captain shows as an empty row. A captain is marked with a crown, not a «C».
+func TestCaptainRowsAndCrown(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 15) // three full teams
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID)
+
+	page := body(t, ts.get(t, "/admin/draft", cookie))
+	if got := strings.Count(page, `<select name="captain">`); got != 3 {
+		t.Fatalf("rows with two of three captains chosen: %d", got)
+	}
+	if strings.Count(page, `<option value="" selected>—</option>`) != 1 {
+		t.Fatal("the third row must be empty")
+	}
+	if strings.Contains(page, `>C</abbr>`) || !strings.Contains(page, `class="crown"`) || !strings.Contains(page, `aria-label="Ахлагч"`) {
+		t.Fatal("a captain must be marked with the crown")
+	}
+	// Saving with the empty row keeps the two teams.
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, 0)
+	if n := len(ts.draftState(t).Teams); n != 2 {
+		t.Fatalf("teams after saving an empty row: %d", n)
+	}
+	if public := body(t, ts.get(t, "/draft")); strings.Contains(public, `>C</abbr>`) || !strings.Contains(public, `class="crown"`) {
+		t.Fatal("the public board must use the crown")
+	}
+}
+
 // The wheel has nothing to decide once one captain is left: that captain takes the last place as soon as
 // the captain before them has picked.
 func TestLastCaptainNeedsNoSpin(t *testing.T) {

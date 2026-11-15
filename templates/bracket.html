@@ -19,7 +19,7 @@
 {{define "results"}}{{with .Champion}}<section class="champ">
   <div class="champ-head">{{template "mono" .}}<h2>{{.Label}}</h2></div>
   <p class="champ-line">LUNANNE CS2 Cup 2026-ийн аварга</p>
-  <ul class="chips">{{range .Members}}<li>{{template "lvl" .Level}} {{template "who" .}}{{if eq .Round 0}} <abbr class="c" title="Ахлагч">C</abbr>{{end}}</li>{{end}}</ul>
+  <ul class="chips">{{range .Members}}<li>{{template "lvl" .Level}} {{template "who" .}}{{if eq .Round 0}} {{template "crown"}}{{end}}</li>{{end}}</ul>
 </section>{{end}}
 {{if .Placements}}<h2>Эцсийн <em>байр</em></h2>
 <ol class="places">
