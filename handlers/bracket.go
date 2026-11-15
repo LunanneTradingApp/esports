@@ -70,7 +70,6 @@ type matchView struct {
 	Wins1, Wins2 int
 	Next         bool   // the next match to be played
 	Code         string // a short name for the match, like A or B in the playoff and A·2 in a group
-	Empty        bool   // a playoff place no team can reach, kept for the tree's shape and hidden
 }
 
 // earlier orders ready matches for "next match": a set start time first, then groups before the playoff, then bracket order.
@@ -105,8 +104,7 @@ func side(m matchView, n int) sideView {
 		t = m.Team2
 	}
 	won := m.won(n)
-	// A pass's team comes in on side 1; side 2 stays the bye.
-	return sideView{T: t, Won: won, Lost: m.Status == models.MatchDone && !won, Bye: m.Status == models.MatchBye && n == 2, Score: m.Score(n)}
+	return sideView{T: t, Won: won, Lost: m.Status == models.MatchDone && !won, Bye: m.Status == models.MatchBye, Score: m.Score(n)}
 }
 
 // pairs groups a round's matches two by two, the pairs whose winners meet next, so the tree can draw their connector.
@@ -330,27 +328,9 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		g.Standings = groupStandings(g.Matches)
 		state.Groups = append(state.Groups, *g)
 	}
-	// An empty place: a first-round bye with no team, or a later match whose two feeders are empty.
-	for r := range state.Playoff {
-		for i := range state.Playoff[r].Matches {
-			m := &state.Playoff[r].Matches[i]
-			if m.Status != models.MatchBye || m.Team1ID != nil || m.Team2ID != nil {
-				continue
-			}
-			if r == 0 {
-				m.Empty = true
-				continue
-			}
-			prev := state.Playoff[r-1].Matches
-			m.Empty = 2*i+1 < len(prev) && prev[2*i].Empty && prev[2*i+1].Empty
-		}
-	}
 	code := 0
 	for r := range state.Playoff {
 		for m := range state.Playoff[r].Matches {
-			if state.Playoff[r].Matches[m].Empty {
-				continue
-			}
 			state.Playoff[r].Matches[m].Code = matchCode(code)
 			code++
 		}
@@ -362,10 +342,6 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 	}
 	for i := range state.Playoff {
 		state.Playoff[i].Name = roundName(i+1, playoffRounds)
-		// A quarter-final is eight teams in four matches; a round with a pass or an empty place is not one.
-		if playoffRounds-(i+1) == 2 && slices.ContainsFunc(state.Playoff[i].Matches, func(m matchView) bool { return m.Status == models.MatchBye }) {
-			state.Playoff[i].Name = fmt.Sprintf("%d-р тойрог", i+1)
-		}
 		state.Playoff[i].BestOf = state.Playoff[i].Matches[0].BestOf
 	}
 	for _, g := range state.Groups {
@@ -542,53 +518,9 @@ func seedOrder(size int) []int {
 	return order
 }
 
-// pairAllSlots marks which first-round slots of a bracket of size slots (a power of two) hold one of
-// n teams, so that every round pairs all its teams: 10 teams play 5 matches, then 5 teams play 2 while
-// one goes on, then 3 play 1 while one goes on, then the final. A team going on without playing (a
-// pass) sits in the first slot of its match, and no pass sits below another, so no team passes twice.
-func pairAllSlots(n, size int) []bool {
-	rounds := bits.TrailingZeros(uint(size))
-	teams := make([]int, rounds+1) // teams[r]: how many teams play round r
-	teams[1] = n
-	for r := 1; r < rounds; r++ {
-		teams[r+1] = (teams[r] + 1) / 2
-	}
-	type pass struct{ round, slot int } // the slot, among round's input slots, of a team that passes it
-	var passes []pass
-	belowPass := func(round, out int) bool {
-		for _, p := range passes {
-			if out>>(p.round-round-1) == p.slot {
-				return true
-			}
-		}
-		return false
-	}
-	held := []bool{true} // the champion's place; each round down, a held place splits into its match's two
-	for r := rounds; r >= 1; r-- {
-		left := teams[r] % 2
-		in := make([]bool, 2*len(held))
-		for out, on := range held {
-			if !on {
-				continue
-			}
-			in[2*out] = true
-			if left > 0 && !belowPass(r, out) {
-				left--
-				passes = append(passes, pass{r, 2 * out})
-				continue
-			}
-			in[2*out+1] = true
-		}
-		held = in
-	}
-	return held
-}
-
-// buildPlayoff makes a single-elimination bracket for teams in seed order. Every round pairs all its
-// teams; in a round with an odd number of teams one team goes on without playing (a pass, shown as a bye):
-// in the first round the first seed, later the place the bracket leaves for it. Places no team can
-// reach are empty matches, kept so the tree keeps its shape and hidden on the pages. Early rounds play
-// bo, the semi-finals semiBo and the final finalBo.
+// buildPlayoff makes a single-elimination bracket for teams in seed order. Missing seeds become
+// byes: the top seeds go through to round 2 without playing. Early rounds play bo, the semi-finals
+// semiBo and the final finalBo.
 func buildPlayoff(tx *gorm.DB, cup uint, teams []uint, bo, semiBo, finalBo int) error {
 	n := len(teams)
 	if n < 2 {
@@ -599,24 +531,12 @@ func buildPlayoff(tx *gorm.DB, cup uint, teams []uint, bo, semiBo, finalBo int) 
 		size *= 2
 	}
 	rounds := bits.TrailingZeros(uint(size))
-	// held[r][i]: input slot i of round r can get a team.
-	held := make([][]bool, rounds+1)
-	held[1] = pairAllSlots(n, size)
-	for r := 1; r < rounds; r++ {
-		held[r+1] = make([]bool, len(held[r])/2)
-		for i := range held[r+1] {
-			held[r+1][i] = held[r][2*i] || held[r][2*i+1]
-		}
-	}
 	ids := make([][]uint, rounds+2)
 	for r := rounds; r >= 1; r-- {
 		count := size >> r
 		ids[r] = make([]uint, count)
 		for p := range count {
 			m := models.Match{TournamentID: cup, Stage: models.StagePlayoff, Round: r, Position: p + 1, BestOf: bo, Status: models.MatchPending}
-			if !held[r][2*p+1] {
-				m.Status = models.MatchBye // a pass, or an empty match when neither side can get a team
-			}
 			if r == rounds-1 {
 				m.BestOf = semiBo
 			}
@@ -632,34 +552,20 @@ func buildPlayoff(tx *gorm.DB, cup uint, teams []uint, bo, semiBo, finalBo int) 
 			ids[r][p] = m.ID
 		}
 	}
-	// Seeds fill the first-round slots: the first seed takes a first-round pass if there is one, the rest
-	// go in bracket order, so the top seeds meet last.
 	order := seedOrder(size)
-	var places []int
-	for p := range size / 2 {
-		if held[1][2*p] && !held[1][2*p+1] {
-			places = append(places, 2*p)
+	team := func(seed int) *uint {
+		if seed > n {
+			return nil
 		}
-	}
-	var rest []int
-	for i, on := range held[1] {
-		if on && !slices.Contains(places, i) {
-			rest = append(rest, i)
-		}
-	}
-	slices.SortFunc(rest, func(a, b int) int { return cmp.Compare(order[a], order[b]) })
-	places = append(places, rest...)
-	slot := make([]*uint, size)
-	for seed, i := range places {
-		id := teams[seed]
-		slot[i] = &id
+		id := teams[seed-1]
+		return &id
 	}
 	for p := range size / 2 {
 		var m models.Match
 		if err := tx.First(&m, ids[1][p]).Error; err != nil {
 			return err
 		}
-		m.Team1ID, m.Team2ID = slot[2*p], slot[2*p+1]
+		m.Team1ID, m.Team2ID = team(order[2*p]), team(order[2*p+1])
 		var through *uint
 		switch {
 		case m.Team1ID != nil && m.Team2ID != nil:
@@ -667,7 +573,7 @@ func buildPlayoff(tx *gorm.DB, cup uint, teams []uint, bo, semiBo, finalBo int) 
 		case m.Team1ID != nil:
 			m.Status, m.WinnerTeamID, through = models.MatchBye, m.Team1ID, m.Team1ID
 		default:
-			continue // an empty match
+			m.Status, m.WinnerTeamID, through = models.MatchBye, m.Team2ID, m.Team2ID
 		}
 		if err := tx.Save(&m).Error; err != nil {
 			return err
@@ -681,8 +587,7 @@ func buildPlayoff(tx *gorm.DB, cup uint, teams []uint, bo, semiBo, finalBo int) 
 	return nil
 }
 
-// setSlot puts team (or nobody) into the side of the next match that m feeds. A pass sends the team
-// straight on to the match after it.
+// setSlot puts team (or nobody) into the side of the next match that m feeds.
 func setSlot(tx *gorm.DB, m models.Match, team *uint) error {
 	if m.NextMatchID == nil {
 		return nil
@@ -690,13 +595,6 @@ func setSlot(tx *gorm.DB, m models.Match, team *uint) error {
 	var next models.Match
 	if err := tx.First(&next, *m.NextMatchID).Error; err != nil {
 		return err
-	}
-	if next.Status == models.MatchBye {
-		next.Team1ID, next.WinnerTeamID = team, team
-		if err := tx.Save(&next).Error; err != nil {
-			return err
-		}
-		return setSlot(tx, next, team)
 	}
 	if m.NextSlot == 1 {
 		next.Team1ID = team
@@ -1022,14 +920,6 @@ func (s *Server) lockedByLater(tx *gorm.DB, m models.Match) error {
 	var next models.Match
 	if err := tx.First(&next, *m.NextMatchID).Error; err != nil {
 		return err
-	}
-	// A pass carried the winner on: the match that counts is where it plays next.
-	for next.Status == models.MatchBye && next.NextMatchID != nil {
-		var after models.Match // a fresh value: gorm would also keep the loaded match's id as a condition
-		if err := tx.First(&after, *next.NextMatchID).Error; err != nil {
-			return err
-		}
-		next = after
 	}
 	if next.Status == models.MatchDone {
 		return errLaterPlayed

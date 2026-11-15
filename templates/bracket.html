@@ -32,7 +32,7 @@
 
 {{define "tree"}}{{$last := len .}}<div class="tree" style="--rounds: {{len .}}">{{range $r := .}}<section class="t-round{{if eq .Round $last}} t-final{{end}}">
   <h2>{{.Name}}</h2>
-  <div class="t-body">{{range pairs .Matches}}<div class="t-pair{{if (index . 0).Empty}} top-empty{{end}}{{if and (eq (len .) 2) (index . 1).Empty}} bottom-empty{{end}}">{{range .}}<div class="t-slot{{if .Empty}} empty{{end}}">{{if not .Empty}}{{template "matchcard" .}}{{end}}</div>{{end}}</div>{{end}}</div>
+  <div class="t-body">{{range pairs .Matches}}<div class="t-pair">{{range .}}<div class="t-slot">{{template "matchcard" .}}</div>{{end}}</div>{{end}}</div>
 </section>{{end}}</div>{{end}}
 
 {{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board"{{with $b.Roll}} data-roll-id="{{.}}" data-roll-ms="{{$b.RollMS}}"{{end}} hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $b.Matches}}10s{{else if $b.Draft.Done}}1s{{else}}3s{{end}}" hx-swap="outerHTML">
@@ -203,7 +203,7 @@
     </form>
     <p class="dim">Группийн үр дүнг засах бол эхлээд playoff-ыг устгана; группийн тоглолтууд хэвээр үлдэнэ. Playoff-т үр дүн орсны дараа устгах боломжгүй.</p>
     {{end}}{{end}}
-    {{range $b.Playoff}}<section class="admin-round"><h2>{{.Name}} <span class="dim">BO{{.BestOf}}</span></h2><div class="g-matches">{{range .Matches}}{{if not .Empty}}{{template "matchadmin" (madmin . $csrf)}}{{end}}{{end}}</div></section>{{end}}
+    {{range $b.Playoff}}<section class="admin-round"><h2>{{.Name}} <span class="dim">BO{{.BestOf}}</span></h2><div class="g-matches">{{range .Matches}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div></section>{{end}}
     {{end}}
 
     <details>
