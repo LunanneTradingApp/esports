@@ -21,7 +21,7 @@
   <a class="btn small" href="/admin/players.csv" download>CSV татах</a>
 
   <h2>Төлбөр</h2>
-  <nav class="tabs" aria-label="Төлбөрийн шүүлтүүр">
+  <nav class="tabs" id="pay-tabs" aria-label="Төлбөрийн шүүлтүүр">
     {{range .Tabs}}<a href="/admin?pay={{.Key}}&amp;q={{$.Q}}&amp;status={{$.Status}}"{{if eq .Key $.Pay}} aria-current="page"{{end}}>{{.Label}} <span class="dim">{{.Count}}</span></a>{{end}}
   </nav>
   <div class="scroll"><table>
@@ -63,7 +63,7 @@
   </table></div>
 
   <h2>Тоглогчид ({{len .Players}})</h2>
-  <form class="row" method="get" action="/admin">
+  <form class="row" id="player-filters" method="get" action="/admin">
     <input type="hidden" name="pay" value="{{.Pay}}">
     <input type="search" name="q" value="{{.Q}}" placeholder="Нэр, Discord ID, код" aria-label="Хайх">
     <select name="status" aria-label="Төлөв"><option value="">Бүх төлөв</option>

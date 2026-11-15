@@ -136,7 +136,7 @@
   <section id="pool" class="pick-pool">
     <h2>Сонгогдоогүй <em>тоглогчид</em> <span class="dim">{{len $d.Pool}}</span></h2>
     {{with $d.TurnTeam}}<p class="pick-for">Сонголт {{$d.PickNo}} → <strong>{{.Label}}</strong> <span>Ахлагч өөрөө /draft хуудаснаас сонгоно. Шаардлагатай бол энд сонгож өгнө.</span></p>{{else}}<p class="pick-for wait">Эхлээд хүрдийг эргүүлнэ</p>{{end}}
-    <form method="get" action="/admin/draft#pool" class="row filters">
+    <form method="get" action="/admin/draft" class="row filters">
       <input type="search" id="pool-search" placeholder="Нэрээр хайх" aria-label="Нэрээр хайх" autocomplete="off">
       <select name="lvl" aria-label="Түвшин"><option value="">Бүх түвшин</option>{{range .Levels}}<option{{if eq (print .) $.Level}} selected{{end}}>{{.}}</option>{{end}}</select>
       <select name="loc" aria-label="Байршил"><option value="">Бүх байршил</option>{{range .Locations}}<option{{if eq . $.Location}} selected{{end}}>{{.}}</option>{{end}}</select>
