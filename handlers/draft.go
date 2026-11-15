@@ -240,9 +240,11 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 			}
 		}
 		// Before the wheel turns, every captain is a team member and everyone else is in the pool, so the
-		// ready players make (pool + captains) / team size full teams; those without a captain yet wait.
+		// ready players make (pool + captains) / team size full teams. The organizer may plan more on the
+		// captains' form; every planned team without a captain yet waits.
 		if !state.Started() {
-			state.Waiting = max((len(state.Pool)+n)/cup.TeamSize-n, 0)
+			planned := max(cup.DraftTeams, (len(state.Pool)+n)/cup.TeamSize)
+			state.Waiting = max(planned-n, 0)
 		}
 		// Every round gives each team one player, so teams fill together; a short pool ends the draft early.
 		// In round one the wheel names each team just before its pick, so a team the wheel has not placed
@@ -397,7 +399,7 @@ func (s *Server) adminDraft(c fiber.Ctx) error {
 		// Until the wheel turns the captains can still change. The form keeps a row for every full team the
 		// ready players make, so a team still waiting for its captain shows as an empty row, and «Мөр нэмэх»
 		// and «Мөр хасах» (?n=) add an empty row or drop the last one; saving makes or removes that team.
-		n := max(len(page.Captains), len(ready)/state.Tournament.TeamSize)
+		n := max(len(page.Captains), state.Columns())
 		if q, err := strconv.Atoi(c.Query("n")); err == nil && q >= 2 && q <= len(ready) {
 			n = q
 		}
@@ -445,7 +447,11 @@ func (s *Server) adminDraft(c fiber.Ctx) error {
 func (s *Server) adminDraftCaptains(c fiber.Ctx) error {
 	var ids []uint
 	seen := map[uint]bool{}
-	for _, raw := range c.Request().PostArgs().PeekMulti("captain") {
+	rows := c.Request().PostArgs().PeekMulti("captain")
+	if len(rows) > maxTeams {
+		return c.Status(fiber.StatusUnprocessableEntity).SendString(fmt.Sprintf("%d-аас олон баг үүсгэхгүй.", maxTeams))
+	}
+	for _, raw := range rows {
 		id := parseID(string(raw))
 		if id == 0 {
 			continue
@@ -477,6 +483,10 @@ func (s *Server) adminDraftCaptains(c fiber.Ctx) error {
 		}
 
 		cup := state.Tournament.ID
+		// The rows saved, empty ones included, are the teams the organizer plans for.
+		if err := tx.Model(&models.Tournament{}).Where("id = ?", cup).Update("draft_teams", len(rows)).Error; err != nil {
+			return err
+		}
 		for _, table := range []any{&models.TeamMember{}, &models.Team{}, &models.WheelSpin{}} {
 			if err := tx.Where("tournament_id = ?", cup).Delete(table).Error; err != nil {
 				return err
@@ -504,6 +514,9 @@ func (s *Server) adminDraftCaptains(c fiber.Ctx) error {
 }
 
 var errNotReady = errors.New("not draft ready")
+
+// maxTeams bounds the rows of the captains' form.
+const maxTeams = 64
 
 // adminDraftPick picks for the team whose turn it is, for when a captain cannot pick themselves.
 func (s *Server) adminDraftPick(c fiber.Ctx) error {

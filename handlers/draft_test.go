@@ -464,6 +464,42 @@ func TestCaptainRowsAndCrown(t *testing.T) {
 	}
 }
 
+// The organizer can plan more teams than the ready players make yet (more players are still registering):
+// the rows saved with the captains form, chosen or empty, are kept, and every planned team without a captain
+// shows as an empty row and an empty card.
+func TestPlannedTeams(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 15) // three full teams
+	form := url.Values{"csrf": {csrf}, "captain": {fmt.Sprint(p[0].ID), fmt.Sprint(p[1].ID), "", "", ""}}
+	if res := ts.post(t, "/admin/draft/captains", form, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("five rows, two captains: %d %s", res.StatusCode, body(t, res))
+	}
+	d := ts.draftState(t)
+	if len(d.Teams) != 2 || d.Waiting != 3 || d.Columns() != 5 || d.Tournament.DraftTeams != 5 {
+		t.Fatalf("teams %d, waiting %d, columns %d, planned %d", len(d.Teams), d.Waiting, d.Columns(), d.Tournament.DraftTeams)
+	}
+	if page := body(t, ts.get(t, "/admin/draft", cookie)); strings.Count(page, `<select name="captain">`) != 5 || !strings.Contains(page, "3 багийн ахлагч сонгогдоогүй") {
+		t.Fatal("the form must keep the five planned rows")
+	}
+	if page := body(t, ts.get(t, "/draft")); strings.Count(page, "Ахлагч сонгогдохыг хүлээж байна") != 3 || !strings.Contains(page, "5-р баг") {
+		t.Fatal("the board must show the three planned teams without a captain")
+	}
+	// Planning fewer rows than the ready players make still keeps a row for each of those teams.
+	ts.setCaptains(t, cookie, csrf, p[0].ID)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID)
+	if d := ts.draftState(t); d.Waiting != 1 || d.Tournament.DraftTeams != 2 {
+		t.Fatalf("two rows saved with three teams' players: waiting %d, planned %d", d.Waiting, d.Tournament.DraftTeams)
+	}
+	too := url.Values{"csrf": {csrf}, "captain": {fmt.Sprint(p[0].ID), fmt.Sprint(p[1].ID)}}
+	for range maxTeams {
+		too.Add("captain", "")
+	}
+	if res := ts.post(t, "/admin/draft/captains", too, cookie); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("too many rows: %d", res.StatusCode)
+	}
+}
+
 // The wheel has nothing to decide once one captain is left: that captain takes the last place as soon as
 // the captain before them has picked.
 func TestLastCaptainNeedsNoSpin(t *testing.T) {
