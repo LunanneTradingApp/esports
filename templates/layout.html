@@ -275,13 +275,15 @@
   .wheel { flex: 0 1 380px; min-width: 240px; }
   .wheel svg { display: block; width: 100%; height: auto; overflow: visible; }
   .wheel-rot { transform-box: view-box; transform-origin: 200px 200px; transform: rotate(var(--end)); }
-  .wheel-rot.turn { animation: wheel-turn 6.5s cubic-bezier(.12, .62, .08, 1) both; }
+  /* The wheel slows evenly, like a real one, so it is still crossing slices shortly before it stops.
+     --skip (zero or negative) starts a late viewer's wheel part-way, so all screens stop together. */
+  .wheel-rot.turn { animation: wheel-turn 6.5s cubic-bezier(.5, 1, .89, 1) var(--skip, 0s) both; }
   @keyframes wheel-turn { from { transform: rotate(0deg); } to { transform: rotate(var(--end)); } }
   .seg path, .seg circle { fill: #232329; stroke: var(--ink); stroke-width: 2; }
   .seg.alt path, .seg.alt circle { fill: #2f2f37; }
   .seg text { fill: #f4f4f5; font-family: Montserrat, system-ui, sans-serif; font-weight: 800; text-anchor: middle; dominant-baseline: middle; }
   .seg.win path, .seg.win circle { fill: var(--red); }
-  .spinning .seg.win path, .spinning .seg.win circle { animation: win-light .5s 6.4s both; fill: #232329; }
+  .spinning .seg.win path, .spinning .seg.win circle { animation: win-light .5s calc(6.4s + var(--skip, 0s)) both; fill: #232329; }
   .spinning .seg.alt.win path, .spinning .seg.alt.win circle { fill: #2f2f37; }
   @keyframes win-light { to { fill: var(--red); } }
   .wheel .hub { fill: var(--ink); stroke: #3a3a42; stroke-width: 2; }
@@ -290,7 +292,7 @@
   .wheel-result { margin: 0; max-width: none; color: var(--text); display: grid; gap: 4px; }
   .wheel-result span { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
   .wheel-result strong { font-size: clamp(1.5rem, 3.4vw, 2.2rem); font-weight: 900; font-style: italic; text-transform: uppercase; line-height: 1.05; }
-  .spinning .wheel-result:not(.waiting) { animation: appear .4s 6.4s both; }
+  .spinning .wheel-result:not(.waiting) { animation: appear .4s calc(6.4s + var(--skip, 0s)) both; }
   @keyframes appear { from { opacity: 0; transform: translateY(6px); } }
   .placed { list-style: none; display: grid; gap: 4px; }
   .placed li { display: flex; align-items: baseline; gap: 10px; font-weight: 700; }
@@ -463,7 +465,7 @@
     .btn:active { scale: none; }
     #pay-status .status::before { animation: none; }
     .team li.fresh { animation: none; background: rgba(233,2,50,.18); }
-    .wheel-rot.turn { animation-duration: .01s; animation-delay: 6.4s; }
+    .wheel-rot.turn { animation-duration: .01s; animation-delay: calc(6.4s + var(--skip, 0s)); }
     .power span::after { transition: none; }
     body.obs .reveal { animation-name: reveal-fade; }
     @keyframes reveal-fade { 0%, 100% { opacity: 0; } 4%, 90% { opacity: 1; } }
@@ -545,7 +547,8 @@
       sounds[name](ctx.currentTime + delay);
     };
 
-    // The wheel turns along cubic-bezier(.12,.62,.08,1) for 6.5 s; tick each time a slice edge passes the pointer.
+    // The wheel turns along cubic-bezier(.5,1,.89,1) for 6.5 s; tick each time a slice edge passes the pointer.
+    // A wheel that joined part-way (data-skip, in ms) only plays the ticks still to come.
     const turn = 6.5, handled = new Set();
     const wheel = root => {
       root.querySelectorAll('.wheel-rot.turn').forEach(g => {
@@ -554,19 +557,20 @@
         handled.add(id);
         const end = parseFloat(g.style.getPropertyValue('--end'));
         const slices = g.querySelectorAll('.seg').length;
-        if (!end || !slices) return;
+        const skip = (parseFloat(g.closest('[data-spin]').dataset.skip) || 0) / 1000;
+        if (!end || !slices || skip >= turn) return;
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
           const seg = 360 / slices, b = (a, c, u) => 3 * a * u * (1 - u) * (1 - u) + 3 * c * u * u * (1 - u) + u * u * u;
           let edge = seg, last = -1;
           for (let i = 1; i <= 3000; i++) {
-            const u = i / 3000, x = b(0.12, 0.08, u) * turn, angle = b(0.62, 1, u) * end;
+            const u = i / 3000, x = b(0.5, 0.89, u) * turn, angle = b(1, 1, u) * end;
             while (angle >= edge) {
-              if (x - last > 0.03) { play('tick', x); last = x; }
+              if (x >= skip && x - last > 0.03) { play('tick', x - skip); last = x; }
               edge += seg;
             }
           }
         }
-        play('land', turn - 0.1);
+        play('land', Math.max(turn - 0.1 - skip, 0));
       });
     };
 

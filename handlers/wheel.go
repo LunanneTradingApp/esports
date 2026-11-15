@@ -23,8 +23,10 @@ import (
 const (
 	// wheelTurn is how long the wheel turns on screen; the winner is kept back until it stops.
 	wheelTurn = 6500 * time.Millisecond
-	wheelR    = 190.0
-	wheelC    = 200.0
+	// wheelSettle is how much longer the winner stays back, to cover the time a page takes to reach a viewer.
+	wheelSettle = 500 * time.Millisecond
+	wheelR      = 190.0
+	wheelC      = 200.0
 )
 
 // wheelSeg is one captain's slice of the wheel, drawn in SVG user units around (200, 200).
@@ -49,6 +51,12 @@ type wheelView struct {
 	Order   int    // the place the last spin decided
 	Winner  string // that team's label
 	Animate bool   // turn on screen now; set by applySpin while the spin is recent
+	Elapsed int    // milliseconds of the turn already gone when the page was made, so a late viewer joins part-way
+}
+
+// ReloadMS is how long the organizer's page waits before it reloads to show the result.
+func (w wheelView) ReloadMS() int {
+	return int((wheelTurn+wheelSettle)/time.Millisecond) + 300 - w.Elapsed
 }
 
 // Placed lists captains by the place the wheel gave them, for the boards' side list.
@@ -116,11 +124,18 @@ func unplaced(teams []draftTeam) []draftTeam {
 
 // applySpin hides the result of a spin made in the last few seconds, while the wheel is still turning on
 // viewers' screens: the named team shows no place or turn yet, and nobody can pick for it from the board.
+// Pages reach viewers at different moments, so each is told how far into the turn it was made: every
+// screen's wheel then stops together, wheelTurn after the spin, whenever the page arrived.
 func (d *draftState) applySpin(now time.Time) {
-	if d.Wheel == nil || d.Wheel.SpinID == 0 || now.Sub(d.Wheel.SpunAt) >= wheelTurn {
+	if d.Wheel == nil || d.Wheel.SpinID == 0 {
+		return
+	}
+	elapsed := now.Sub(d.Wheel.SpunAt)
+	if elapsed >= wheelTurn+wheelSettle {
 		return
 	}
 	d.Spinning, d.Wheel.Animate = true, true
+	d.Wheel.Elapsed = int(max(elapsed, 0) / time.Millisecond)
 	for i := range d.Teams {
 		if t := d.Teams[i]; t.DraftOrder != nil && *t.DraftOrder == d.Wheel.Order {
 			d.Teams[i].Hidden = true
@@ -237,9 +252,9 @@ func (s *Server) adminDraftSpin(c fiber.Ctx) error {
 	})
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("team", spin.TeamID).Int("order", spin.Order).Msg("Wheel spun")
-		// Post once the wheel has stopped on screen, so Discord does not give the result away.
+		// Post once the wheel has stopped on every screen, so Discord does not give the result away.
 		go func() {
-			time.Sleep(wheelTurn)
+			time.Sleep(wheelTurn + wheelSettle)
 			s.postDraft(fmt.Sprintf("🎡 Хүрд: **%d-р ээлж** → %s", spin.Order, discordEscape(label)))
 		}()
 	}

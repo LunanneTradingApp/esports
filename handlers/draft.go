@@ -521,6 +521,8 @@ func (s *Server) makePick(c fiber.Ctx, madeBy string, allow func(draftTeam) erro
 	var pick models.DraftPick
 	var team draftTeam
 	var player draftMember
+	var last *draftTeam // the captain this pick leaves alone on the wheel
+	var lastOrder int
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		state, err := loadDraft(tx)
 		if err != nil {
@@ -547,11 +549,27 @@ func (s *Server) makePick(c fiber.Ctx, madeBy string, allow func(draftTeam) erro
 		if err := tx.Create(&pick).Error; err != nil {
 			return err
 		}
+		// With one captain left the wheel has nothing to decide: they take the last place without a spin.
+		if left := unplaced(state.Teams); len(left) == 1 {
+			last, lastOrder = &left[0], len(state.Teams)
+			if err := tx.Model(&models.Team{}).Where("id = ?", last.ID).Update("draft_order", lastOrder).Error; err != nil {
+				return err
+			}
+		}
 		return tx.Create(&models.TeamMember{TournamentID: state.Tournament.ID, TeamID: turn.ID, PlayerID: playerID, PickedRound: state.Round}).Error
 	})
 	if err == nil {
 		log.Info().Str("by", madeBy).Int("pick", pick.PickNo).Uint("team", team.ID).Uint("player", playerID).Msg("Draft pick")
-		go s.postDraft(pickMessage(pick.PickNo, team.Label(), player))
+		posts := []string{pickMessage(pick.PickNo, team.Label(), player)}
+		if last != nil {
+			log.Info().Uint("team", last.ID).Int("order", lastOrder).Msg("Last captain placed without a spin")
+			posts = append(posts, fmt.Sprintf("🎡 **%d-р ээлж** → %s (сүүлд үлдсэн ахлагч)", lastOrder, discordEscape(last.Label())))
+		}
+		go func() {
+			for _, post := range posts {
+				s.postDraft(post)
+			}
+		}()
 	}
 	return err
 }
