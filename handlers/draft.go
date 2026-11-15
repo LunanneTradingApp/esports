@@ -31,6 +31,7 @@ type draftMember struct {
 	Avatar   string // image URL, Discord's first; "" shows the initial
 	SteamURL string // Steam profile link
 	Faceit   string // FACEIT profile link; "" when unknown
+	Pot      int    // the player's pot while unpicked: 1 = strongest; 0 = reserve, outside every pot
 }
 
 // memberOf builds a board entry from a player's stored names and pictures.
@@ -39,9 +40,21 @@ func memberOf(p models.Player, round int) draftMember {
 		PlayerID: p.ID, Name: shownName(p.DiscordName, p.DiscordUsername), Level: p.Level, Round: round,
 		Location: rules.RegionLabel(p.Abroad, p.Region, p.Country),
 		Username: p.DiscordUsername, Steam: p.SteamName, Avatar: shownAvatar(p.DiscordAvatar, p.SteamAvatar),
-		SteamURL: savedSteam(&p), Faceit: faceitURL(p.FaceitNick),
+		SteamURL: savedSteam(&p), Faceit: faceitURL(p.FaceitNick), Pot: p.DraftPot,
 	}
 }
+
+// potFor is the pot of the player at index in the pool, strongest first: the pool is cut into pots of one
+// player per team, one pot per pick round; players past the last pot are reserve (0).
+func potFor(index, teams, pots int) int {
+	if teams <= 0 || index >= teams*pots {
+		return 0
+	}
+	return index/teams + 1
+}
+
+// Pots is how many pots the draft has: one per pick round.
+func (d draftState) Pots() int { return max(d.Tournament.TeamSize-1, 0) }
 
 type draftTeam struct {
 	models.Team
@@ -249,6 +262,11 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 				planned = (len(state.Pool) + n) / cup.TeamSize
 			}
 			state.Waiting = max(planned-n, 0)
+			// Until the wheel turns the pots are a preview, cut from today's pool for the teams planned; the
+			// first spin stores them (adminDraftSpin), and from then on each player keeps the stored pot.
+			for i := range state.Pool {
+				state.Pool[i].Pot = potFor(i, state.Columns(), state.Pots())
+			}
 		}
 		// Every round gives each team one player, so teams fill together; a short pool ends the draft early.
 		// In round one the wheel names each team just before its pick, so a team the wheel has not placed

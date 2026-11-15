@@ -515,6 +515,64 @@ func TestPlannedTeams(t *testing.T) {
 	}
 }
 
+func TestPotFor(t *testing.T) {
+	for _, tc := range []struct{ index, teams, pots, want int }{
+		{0, 9, 4, 1}, {8, 9, 4, 1}, {9, 9, 4, 2}, {35, 9, 4, 4}, {36, 9, 4, 0}, {0, 0, 4, 0},
+	} {
+		if got := potFor(tc.index, tc.teams, tc.pots); got != tc.want {
+			t.Errorf("potFor(%d, %d, %d) = %d, want %d", tc.index, tc.teams, tc.pots, got, tc.want)
+		}
+	}
+}
+
+// Until the wheel first turns the pots follow the pool; the first spin fixes them, so a later level change
+// does not move anyone, and a player who becomes ready afterwards has no pot.
+func TestPotsPreviewAndFreeze(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 15)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
+	unknown := ts.addPlayer(t, models.Player{DiscordID: "u0", DiscordUsername: "aaa_unknown", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(rules.LevelUnknown)})
+
+	pots := func() string {
+		var out []string
+		for _, m := range ts.draftState(t).Pool {
+			out = append(out, fmt.Sprint(m.Pot))
+		}
+		return strings.Join(out, ",")
+	}
+	// Twelve players fill four pots of three; the «?» player sorts last and is reserve.
+	if got := pots(); got != "1,1,1,2,2,2,3,3,3,4,4,4,0" {
+		t.Fatalf("preview pots %s", got)
+	}
+	if d := ts.draftState(t); d.Pool[len(d.Pool)-1].PlayerID != unknown.ID {
+		t.Fatal("the «?» player must sort last")
+	}
+
+	ts.spin(t, cookie, csrf, 0)
+	var stored []models.Player
+	ts.DB.Where("draft_pot > 0").Order("draft_pot, level DESC, discord_username").Find(&stored)
+	if len(stored) != 12 || stored[0].ID != p[3].ID || stored[11].ID != p[14].ID {
+		t.Fatalf("frozen pots: %d players", len(stored))
+	}
+	// p4 drops to level 1 after the spin: still pot 1.
+	ts.DB.Model(p[3]).Update("level", 1)
+	if d := ts.draftState(t); d.Pool[len(d.Pool)-1].PlayerID == p[3].ID && d.Pool[len(d.Pool)-1].Pot != 1 {
+		t.Fatal("a level change after the spin moved a player's pot")
+	}
+	for _, m := range ts.draftState(t).Pool {
+		if m.PlayerID == p[3].ID && m.Pot != 1 {
+			t.Fatalf("p4 pot %d after the level change", m.Pot)
+		}
+	}
+	late := ts.addPlayer(t, models.Player{DiscordID: "late", DiscordUsername: "late", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(10)})
+	for _, m := range ts.draftState(t).Pool {
+		if m.PlayerID == late.ID && m.Pot != 0 {
+			t.Fatalf("a player ready after the spin got pot %d", m.Pot)
+		}
+	}
+}
+
 // The wheel has nothing to decide once one captain is left: that captain takes the last place as soon as
 // the captain before them has picked.
 func TestLastCaptainNeedsNoSpin(t *testing.T) {

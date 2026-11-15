@@ -254,6 +254,20 @@ func (s *Server) adminDraftSpin(c fiber.Ctx) error {
 		if err := tx.Model(&models.Team{}).Where("id = ?", won.ID).Update("draft_order", order).Error; err != nil {
 			return err
 		}
+		// The first spin starts the draft: the pots are cut from the pool as it is now, for the teams there
+		// are, and kept, so later registrations and level changes do not move anyone.
+		if state.Spun == 0 {
+			if err := tx.Model(&models.Player{}).Where("draft_pot <> 0").Update("draft_pot", 0).Error; err != nil {
+				return err
+			}
+			for i, m := range state.Pool {
+				if pot := potFor(i, len(state.Teams), state.Pots()); pot > 0 {
+					if err := tx.Model(&models.Player{}).Where("id = ?", m.PlayerID).Update("draft_pot", pot).Error; err != nil {
+						return err
+					}
+				}
+			}
+		}
 		spin = models.WheelSpin{TournamentID: state.Tournament.ID, TeamID: won.ID, Order: order, Candidates: strings.Join(ids, ","), SpunBy: organizer(c), SpunAt: s.Now()}
 		label = won.Label()
 		return tx.Create(&spin).Error
