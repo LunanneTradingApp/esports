@@ -80,6 +80,34 @@ func (d draftState) CaptainMay(m draftMember) bool {
 	return limit == 0 || (m.Pot >= 1 && m.Pot <= limit)
 }
 
+// potGroup is one pot of unpicked players as the boards list them; No 0 is the reserve.
+type potGroup struct {
+	No      int
+	Players []draftMember
+	Current bool // the pot captains pick from now
+}
+
+// PotGroups lists the unpicked players pot by pot, strongest first, then the reserve; empty pots are left out.
+func (d draftState) PotGroups() []potGroup {
+	current := 0
+	if d.Started() {
+		current = d.PotLimit()
+	}
+	var out []potGroup
+	for _, pot := range append(seq(d.Pots()), 0) {
+		g := potGroup{No: pot, Current: pot != 0 && pot == current}
+		for _, m := range d.Pool {
+			if m.Pot == pot {
+				g.Players = append(g.Players, m)
+			}
+		}
+		if len(g.Players) > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 // wrongPotError refuses a captain's pick from outside the pots open to them.
 type wrongPotError struct{ pot int }
 

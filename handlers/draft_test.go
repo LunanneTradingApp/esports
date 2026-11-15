@@ -625,6 +625,31 @@ func TestCaptainPicksFromPot(t *testing.T) {
 	}
 }
 
+// The boards group the unpicked players by pot: a preview before the wheel turns, the round's pot marked
+// after; players past the last pot show as reserve. The organizer's table shows each player's pot.
+func TestPotsOnBoards(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 16) // captains p1–p3, four pots of three, p16 reserve
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
+
+	before := body(t, ts.get(t, "/draft"))
+	for _, want := range []string{"Урьдчилсан сав · хүрд эргэхэд тогтоно", "1-р сав", "4-р сав", "Нөөц"} {
+		if !strings.Contains(before, want) {
+			t.Errorf("board before the spin lacks %q", want)
+		}
+	}
+	ts.spin(t, cookie, csrf, 0)
+	ts.Now = func() time.Time { return time.Now().Add(time.Minute) }
+	after := body(t, ts.get(t, "/draft"))
+	if strings.Contains(after, "Урьдчилсан сав") || !strings.Contains(after, `class="pot current"`) || !strings.Contains(after, "1-р тойрог · 1-р сав · 1-р сонголт") {
+		t.Fatal("board after the spin must mark the round's pot and name it in the clock")
+	}
+	if admin := body(t, ts.get(t, "/admin/draft", cookie)); !strings.Contains(admin, "<th>Сав</th>") || strings.Count(admin, `action="/admin/draft/pick"`) != 13 {
+		t.Fatal("the organizer's table must show pots and keep a pick button for every player")
+	}
+}
+
 // The wheel has nothing to decide once one captain is left: that captain takes the last place as soon as
 // the captain before them has picked.
 func TestLastCaptainNeedsNoSpin(t *testing.T) {
