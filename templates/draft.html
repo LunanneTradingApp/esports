@@ -218,7 +218,7 @@
   {{if .MyTurn}}
   <section class="my-turn" aria-labelledby="my-turn">
     <h2 id="my-turn">Таны <em>ээлж</em></h2>
-    <p>{{$d.PickNo}}-р сонголт. Багтаа авах тоглогчоо дарж сонгоно уу. Сонгосны дараа буцаах бол зохион байгуулагчид хэлнэ.</p>
+    <p>{{$d.PickNo}}-р сонголт. {{with $d.PotLimit}}{{.}}-р савнаас сонгоно. {{end}}Багтаа авах тоглогчоо дарж сонгоно уу. Сонгосны дараа буцаах бол зохион байгуулагчид хэлнэ.</p>
     <ul class="pick-grid">{{range $d.Pool}}{{if $d.CaptainMay .}}<li><form method="post" action="/draft/pick" data-top onsubmit="return confirm('{{.Name}}-г сонгох уу?')">
       <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="pick" value="{{$d.PickNo}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
       <button>{{template "lvl" .Level}}{{template "ava" .}}<span class="who"><b>{{.Name}}</b><small>{{with .Steam}}Steam: {{.}} · {{end}}{{.Location}}</small></span></button>
@@ -227,7 +227,7 @@
   {{end}}
   {{template "board" $d}}
   {{if $d.Recent}}<ol class="ticker" aria-label="Сүүлийн сонголтууд">{{range $d.Recent}}<li{{if eq .PickNo $d.FreshPick}} class="fresh"{{end}}><b>#{{.PickNo}}</b> {{.Team}} → <strong>{{.Player}}</strong> {{template "lvl" .Level}}</li>{{end}}</ol>{{end}}
-  {{if and $d.Pool (not .MyTurn)}}
+  {{/* The captain on turn sees the other pots too, to plan the next rounds. */}}{{if $d.Pool}}
   <h2>{{if $d.Done}}Багт <em>ороогүй</em>{{else}}Сонгогдоогүй <em>тоглогчид</em>{{end}} <span class="dim">{{len $d.Pool}}</span></h2>
   {{if $d.Done}}<ul class="chips">{{range $d.Pool}}<li>{{template "lvl" .Level}} {{template "who" .}}</li>{{end}}</ul>
   {{else}}{{if not $d.Started}}<p class="dim pots-note">Урьдчилсан сав · хүрд эргэхэд тогтоно</p>{{end}}

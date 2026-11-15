@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -549,27 +550,38 @@ func TestPotsPreviewAndFreeze(t *testing.T) {
 		t.Fatal("the «?» player must sort last")
 	}
 
+	preview := map[uint]int{}
+	for _, m := range ts.draftState(t).Pool {
+		preview[m.PlayerID] = m.Pot
+	}
 	ts.spin(t, cookie, csrf, 0)
 	var stored []models.Player
-	ts.DB.Where("draft_pot > 0").Order("draft_pot, level DESC, discord_username").Find(&stored)
-	if len(stored) != 12 || stored[0].ID != p[3].ID || stored[11].ID != p[14].ID {
-		t.Fatalf("frozen pots: %d players", len(stored))
+	ts.DB.Where("discord_id <> ?", "900").Find(&stored)
+	for _, s := range stored {
+		if want, inPool := preview[s.ID]; inPool && s.DraftPot != want {
+			t.Errorf("%s: stored pot %d, preview %d", s.DiscordUsername, s.DraftPot, want)
+		} else if !inPool && s.DraftPot != 0 {
+			t.Errorf("captain %s got pot %d", s.DiscordUsername, s.DraftPot)
+		}
+	}
+	potOf := func(id uint) int {
+		t.Helper()
+		for _, m := range ts.draftState(t).Pool {
+			if m.PlayerID == id {
+				return m.Pot
+			}
+		}
+		t.Fatalf("player %d not in the pool", id)
+		return -1
 	}
 	// p4 drops to level 1 after the spin: still pot 1.
 	ts.DB.Model(p[3]).Update("level", 1)
-	if d := ts.draftState(t); d.Pool[len(d.Pool)-1].PlayerID == p[3].ID && d.Pool[len(d.Pool)-1].Pot != 1 {
-		t.Fatal("a level change after the spin moved a player's pot")
-	}
-	for _, m := range ts.draftState(t).Pool {
-		if m.PlayerID == p[3].ID && m.Pot != 1 {
-			t.Fatalf("p4 pot %d after the level change", m.Pot)
-		}
+	if got := potOf(p[3].ID); got != 1 {
+		t.Fatalf("p4 pot %d after the level change", got)
 	}
 	late := ts.addPlayer(t, models.Player{DiscordID: "late", DiscordUsername: "late", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(10)})
-	for _, m := range ts.draftState(t).Pool {
-		if m.PlayerID == late.ID && m.Pot != 0 {
-			t.Fatalf("a player ready after the spin got pot %d", m.Pot)
-		}
+	if got := potOf(late.ID); got != 0 {
+		t.Fatalf("a player ready after the spin got pot %d", got)
 	}
 }
 
@@ -588,8 +600,21 @@ func TestCaptainPicksFromPot(t *testing.T) {
 		return ts.post(t, "/draft/pick", url.Values{"csrf": {token}, "pick": {strconv.Itoa(no)}, "player_id": {strconv.Itoa(int(player))}}, c)
 	}
 
-	if page := body(t, ts.get(t, "/draft", capA)); strings.Count(page, `action="/draft/pick"`) != 3 {
+	page := body(t, ts.get(t, "/draft", capA))
+	if strings.Count(page, `action="/draft/pick"`) != 3 {
 		t.Fatalf("captain sees %d players to pick, want the 3 of pot 1", strings.Count(page, `action="/draft/pick"`))
+	}
+	// While picking, the captain still sees who is in the other pots, and is told which pot to pick from.
+	if !strings.Contains(page, "4-р сав") || !strings.Contains(page, "1-р савнаас сонгоно") {
+		t.Fatal("the captain on turn must see the other pots and which pot to pick from")
+	}
+	// A player ready only after the first spin has no pot: captains cannot take them, the organizer can.
+	late := ts.addPlayer(t, models.Player{DiscordID: "late", DiscordUsername: "late", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(10)})
+	if res := pick(capA, csrfA, 1, late.ID); res.StatusCode != http.StatusConflict {
+		t.Fatalf("captain took a player with no pot: %d", res.StatusCode)
+	}
+	if page := body(t, ts.get(t, "/draft")); !strings.Contains(page, "Нөөц") {
+		t.Fatal("the player with no pot must show under «Нөөц»")
 	}
 	res := pick(capA, csrfA, 1, p[6].ID)
 	if msg := body(t, res); res.StatusCode != http.StatusConflict || !strings.Contains(msg, "Энэ тойрогт 1-р савнаас сонгоно.") {
@@ -616,12 +641,18 @@ func TestCaptainPicksFromPot(t *testing.T) {
 	if res := pick(capA, csrfA, 6, p[5].ID); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("captain took the pot-1 leftover: %d %s", res.StatusCode, body(t, res))
 	}
-	// Undone, the leftover goes back with its pot.
+	// Undone, the leftover goes back with its pot and the captain on turn can take it again.
 	ts.post(t, "/admin/draft/undo", url.Values{"csrf": {csrf}, "pick": {"6"}}, cookie)
-	for _, m := range ts.draftState(t).Pool {
-		if m.PlayerID == p[5].ID && m.Pot != 1 {
-			t.Fatalf("undone player's pot %d", m.Pot)
-		}
+	back := slices.IndexFunc(ts.draftState(t).Pool, func(m draftMember) bool { return m.PlayerID == p[5].ID })
+	if back < 0 || ts.draftState(t).Pool[back].Pot != 1 {
+		t.Fatal("the undone player must be back in the pool with pot 1")
+	}
+	if res := pick(capA, csrfA, 6, p[5].ID); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("captain re-picked the undone player: %d %s", res.StatusCode, body(t, res))
+	}
+	// The organizer can still place the player with no pot.
+	if res := ts.pick(t, cookie, csrf, 7, late.ID); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer pick of a player with no pot: %d %s", res.StatusCode, body(t, res))
 	}
 }
 
