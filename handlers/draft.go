@@ -303,11 +303,22 @@ func (d *draftState) markFresh(now time.Time) {
 	}
 }
 
-// levelBand groups levels the way CS players already read them from FACEIT: 1, 2–3, 4–7, 8–9 and 10
-// each get their own colour on the badge.
-func levelBand(level *int) int {
+// levelText is a level as people read it: the number, "?" for an unknown one, nothing when unrated.
+func levelText(level *int) string {
 	switch {
 	case level == nil:
+		return ""
+	case *level == rules.LevelUnknown:
+		return "?"
+	}
+	return strconv.Itoa(*level)
+}
+
+// levelBand groups levels the way CS players already read them from FACEIT: 1, 2–3, 4–7, 8–9 and 10
+// each get their own colour on the badge. An unknown level is band 0, the grey one.
+func levelBand(level *int) int {
+	switch {
+	case level == nil || *level == rules.LevelUnknown:
 		return 0
 	case *level >= 10:
 		return 5
@@ -323,7 +334,7 @@ func levelBand(level *int) int {
 
 // levelArc is how much of the badge's gauge a level fills, out of the 80 units the ring shows.
 func levelArc(level *int) int {
-	if level == nil {
+	if level == nil || *level == rules.LevelUnknown {
 		return 0
 	}
 	return min(max(*level, 1), 10) * 8
@@ -619,7 +630,7 @@ func (s *Server) postDraft(content string) {
 func pickMessage(pickNo int, team string, player draftMember) string {
 	msg := fmt.Sprintf("🎯 **%d-р сонголт** · %s → **%s**", pickNo, discordEscape(team), discordEscape(player.Name))
 	if player.Level != nil {
-		msg += fmt.Sprintf(" (түвшин %d)", *player.Level)
+		msg += fmt.Sprintf(" (түвшин %s)", levelText(player.Level))
 	}
 	return msg
 }

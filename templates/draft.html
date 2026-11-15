@@ -4,8 +4,9 @@
     <a href="/admin/bracket"{{if eq . "bracket"}} aria-current="page"{{end}}>Bracket</a>
   </nav>{{end}}
 
-{{/* Level badge: a gauge ring that fills with the level, coloured by band like the FACEIT levels players know. */}}
-{{define "lvl"}}{{if .}}<svg class="lvl-ring b{{band .}}" viewBox="0 0 36 36" role="img" aria-label="Түвшин {{deref .}}"><circle class="disc" cx="18" cy="18" r="17"></circle><circle class="track" cx="18" cy="18" r="12.5" pathLength="100" stroke-dasharray="80 100"></circle><circle class="arc" cx="18" cy="18" r="12.5" pathLength="100" stroke-dasharray="{{arc .}} 100"></circle><text x="18" y="18.5">{{deref .}}</text></svg>{{else}}<span class="lvl none">–</span>{{end}}{{end}}
+{{/* Level badge: a gauge ring that fills with the level, coloured by band like the FACEIT levels players know.
+     Level 0 is "?", a player whose rank could not be found: a grey, empty ring. */}}
+{{define "lvl"}}{{if .}}<svg class="lvl-ring b{{band .}}" viewBox="0 0 36 36" role="img" aria-label="Түвшин {{if deref .}}{{deref .}}{{else}}тодорхойгүй{{end}}"><circle class="disc" cx="18" cy="18" r="17"></circle><circle class="track" cx="18" cy="18" r="12.5" pathLength="100" stroke-dasharray="80 100"></circle><circle class="arc" cx="18" cy="18" r="12.5" pathLength="100" stroke-dasharray="{{arc .}} 100"></circle><text x="18" y="18.5">{{lvltext .}}</text></svg>{{else}}<span class="lvl none">–</span>{{end}}{{end}}
 
 {{/* A player as boards show them: avatar (Discord's, else Steam's, else the initial) and Discord display name.
      Pointing at them, or tapping on a phone, opens a card with the Discord username, the Steam name and
@@ -90,7 +91,7 @@
     <label class="row"><span class="order">{{add $i 1}}</span>
       <select name="captain">
         <option value="">—</option>
-        {{range $cands}}<option value="{{.PlayerID}}"{{if eq .PlayerID $id}} selected{{end}}>{{.Name}} · {{with .Level}}{{deref .}}{{end}}</option>{{end}}
+        {{range $cands}}<option value="{{.PlayerID}}"{{if eq .PlayerID $id}} selected{{end}}>{{.Name}} · {{lvltext .Level}}</option>{{end}}
       </select>
     </label>
     {{end}}
@@ -138,7 +139,7 @@
     {{with $d.TurnTeam}}<p class="pick-for">Сонголт {{$d.PickNo}} → <strong>{{.Label}}</strong> <span>Ахлагч өөрөө /draft хуудаснаас сонгоно. Шаардлагатай бол энд сонгож өгнө.</span></p>{{else}}<p class="pick-for wait">Эхлээд хүрдийг эргүүлнэ</p>{{end}}
     <form method="get" action="/admin/draft" class="row filters">
       <input type="search" id="pool-search" placeholder="Нэрээр хайх" aria-label="Нэрээр хайх" autocomplete="off">
-      <select name="lvl" aria-label="Түвшин"><option value="">Бүх түвшин</option>{{range .Levels}}<option{{if eq (print .) $.Level}} selected{{end}}>{{.}}</option>{{end}}</select>
+      <select name="lvl" aria-label="Түвшин"><option value="">Бүх түвшин</option>{{range .Levels}}<option{{if eq (print .) $.Level}} selected{{end}}>{{.}}</option>{{end}}<option value="0"{{if eq $.Level "0"}} selected{{end}}>?</option></select>
       <select name="loc" aria-label="Байршил"><option value="">Бүх байршил</option>{{range .Locations}}<option{{if eq . $.Location}} selected{{end}}>{{.}}</option>{{end}}</select>
       <button class="btn small">Шүүх</button>
     </form>

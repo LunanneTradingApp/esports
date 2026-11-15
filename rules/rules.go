@@ -40,6 +40,9 @@ const (
 	// LevelMin and LevelMax bound the draft skill rating.
 	LevelMin = 1
 	LevelMax = 10
+	// LevelUnknown is the level "?": the organizers checked the player but found no rank to go by.
+	// The player still drafts, shows as "?" and adds nothing to a team's total.
+	LevelUnknown = 0
 	// TeamSize is how many players a drafted team has.
 	TeamSize = 5
 
@@ -147,7 +150,7 @@ func ValidateDetails(d Details) map[string]string {
 	return errs
 }
 
-// DraftReady reports whether a player can go into the draft: registration done, account checked and a level set.
+// DraftReady reports whether a player can go into the draft: registration done, account checked and a level set ("?" counts).
 func DraftReady(status, review string, level *int) bool {
 	return status == StatusCompleted && review == ReviewOK && level != nil
 }

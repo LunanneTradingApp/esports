@@ -58,12 +58,13 @@ func TestAdminRankRejects(t *testing.T) {
 		form   url.Values
 		status int
 	}{
-		"level too high": {paid.ID, url.Values{"level": {"11"}}, http.StatusUnprocessableEntity},
-		"level zero":     {paid.ID, url.Values{"level": {"0"}}, http.StatusUnprocessableEntity},
-		"bad review":     {paid.ID, url.Values{"review": {"maybe"}}, http.StatusUnprocessableEntity},
-		"long note":      {paid.ID, url.Values{"note": {strings.Repeat("x", 501)}}, http.StatusUnprocessableEntity},
-		"not paid":       {unpaid.ID, url.Values{"level": {"5"}}, http.StatusConflict},
-		"no player":      {999, url.Values{"level": {"5"}}, http.StatusNotFound},
+		"level too high":     {paid.ID, url.Values{"level": {"11"}}, http.StatusUnprocessableEntity},
+		"level negative":     {paid.ID, url.Values{"level": {"-1"}}, http.StatusUnprocessableEntity},
+		"level not a number": {paid.ID, url.Values{"level": {"?"}}, http.StatusUnprocessableEntity},
+		"bad review":         {paid.ID, url.Values{"review": {"maybe"}}, http.StatusUnprocessableEntity},
+		"long note":          {paid.ID, url.Values{"note": {strings.Repeat("x", 501)}}, http.StatusUnprocessableEntity},
+		"not paid":           {unpaid.ID, url.Values{"level": {"5"}}, http.StatusConflict},
+		"no player":          {999, url.Values{"level": {"5"}}, http.StatusNotFound},
 	} {
 		tc.form.Set("csrf", csrf)
 		if res := ts.post(t, fmt.Sprintf("/admin/players/%d/rank", tc.id), tc.form, cookie); res.StatusCode != tc.status {
@@ -73,6 +74,79 @@ func TestAdminRankRejects(t *testing.T) {
 
 	if res := ts.post(t, fmt.Sprintf("/admin/players/%d/rank", paid.ID), url.Values{"level": {"5"}}, cookie); res.StatusCode != http.StatusForbidden {
 		t.Errorf("no csrf: %d", res.StatusCode)
+	}
+}
+
+// A player whose rank cannot be found gets the level "?" (stored as 0): draft-ready once checked,
+// shown as "?" everywhere and adding nothing to a team's total.
+func TestUnknownLevel(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	low := ts.addPlayer(t, models.Player{DiscordID: "1", DiscordUsername: "lowlevel", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(1)})
+	p := ts.addPlayer(t, models.Player{DiscordID: "2", DiscordUsername: "mystery", Status: rules.StatusCompleted})
+	ts.addPlayer(t, models.Player{DiscordID: "3", DiscordUsername: "pending", Status: rules.StatusCompleted})
+	for i := range 2 { // two more for the pool, so the draft is not over once the captains are set
+		ts.addPlayer(t, models.Player{DiscordID: fmt.Sprint("e", i), DiscordUsername: fmt.Sprint("extra", i), Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(5)})
+	}
+
+	res := ts.post(t, fmt.Sprintf("/admin/players/%d/rank", p.ID), url.Values{"csrf": {csrf}, "level": {"0"}, "review": {"ok"}}, cookie)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("status %d: %s", res.StatusCode, body(t, res))
+	}
+	var got models.Player
+	ts.DB.First(&got, p.ID)
+	if got.Level == nil || *got.Level != rules.LevelUnknown || !rules.DraftReady(got.Status, got.Review, got.Level) {
+		t.Fatalf("saved %+v", got)
+	}
+
+	admin := body(t, ts.get(t, "/admin", cookie))
+	if !strings.Contains(admin, `<option value="0" selected>?</option>`) || !strings.Contains(admin, "<dt>Draft-д бэлэн</dt><dd>4</dd>") || !strings.Contains(admin, "<dt>Түвшин тогтоосон</dt><dd>4 / 5</dd>") {
+		t.Error("admin table: the ? option is not selected or the player is not counted as ready")
+	}
+	if page := body(t, ts.get(t, "/admin?rank=unrated", cookie)); strings.Contains(page, "<span>@mystery</span>") || !strings.Contains(page, "<span>@pending</span>") {
+		t.Error("a ? player is rated")
+	}
+
+	// The public list shows "?" under the lowest level and above players still being checked.
+	page := body(t, ts.get(t, "/players"))
+	lo, q, pending := strings.Index(page, "lowlevel"), strings.Index(page, "mystery"), strings.Index(page, "pending")
+	if lo < 0 || lo > q || q > pending {
+		t.Error("order: levels, then ?, then unchecked")
+	}
+	if !strings.Contains(page, `aria-label="Түвшин тодорхойгүй"`) || !strings.Contains(page, `>?</text>`) || strings.Contains(page, `aria-label="Түвшин 0"`) {
+		t.Error("the public list must show ? for an unknown level")
+	}
+
+	mine, _ := ts.login(t, &got)
+	if page := body(t, ts.get(t, "/register", mine)); !strings.Contains(page, `aria-label="Түвшин тодорхойгүй"`) || strings.Contains(page, "/ 10") {
+		t.Error("the player's own page must show ? without a scale")
+	}
+
+	// In the draft the ? player is in the pool, last, and counts 0 in their team's total.
+	d := ts.draftState(t)
+	if len(d.Pool) != 4 || d.Pool[3].PlayerID != p.ID {
+		t.Fatalf("pool %+v", d.Pool)
+	}
+	if res := ts.setCaptains(t, cookie, csrf, low.ID, p.ID); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("captains %d: %s", res.StatusCode, body(t, res))
+	}
+	for _, team := range ts.draftState(t).Teams {
+		if team.CaptainPlayerID == p.ID && team.Total != 0 {
+			t.Errorf("total %d", team.Total)
+		}
+	}
+	if page := body(t, ts.get(t, "/admin/draft", cookie)); !strings.Contains(page, `aria-label="Түвшин тодорхойгүй"`) || !strings.Contains(page, `<option value="0">?</option>`) {
+		t.Error("draft board: ? badge and level filter")
+	}
+
+	if csv := body(t, ts.get(t, "/admin/players.csv", cookie)); !strings.Contains(csv, "mystery,2,completed,?,ok,no,yes") {
+		t.Errorf("csv: %s", csv)
+	}
+	if levelText(level(0)) != "?" || levelText(level(7)) != "7" || levelText(nil) != "" || levelBand(level(0)) != 0 || levelArc(level(0)) != 0 {
+		t.Error("level text, band or arc")
+	}
+	if msg := pickMessage(1, "A", draftMember{Name: "mystery", Level: level(0)}); !strings.HasSuffix(msg, "(түвшин ?)") {
+		t.Errorf("message %q", msg)
 	}
 }
 

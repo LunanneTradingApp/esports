@@ -116,8 +116,8 @@ func (s *Server) adminRank(c fiber.Ctx) error {
 	}
 	if raw := c.FormValue("level"); raw != "" {
 		level, err := strconv.Atoi(raw)
-		if err != nil || level < rules.LevelMin || level > rules.LevelMax {
-			return c.Status(fiber.StatusUnprocessableEntity).SendString(fmt.Sprintf("Түвшин %d–%d байна.", rules.LevelMin, rules.LevelMax))
+		if err != nil || level != rules.LevelUnknown && (level < rules.LevelMin || level > rules.LevelMax) {
+			return c.Status(fiber.StatusUnprocessableEntity).SendString(fmt.Sprintf("Түвшин %d–%d эсвэл «?» байна.", rules.LevelMin, rules.LevelMax))
 		}
 		updates["level"] = level
 	}
@@ -167,16 +167,12 @@ func (s *Server) adminExport(c fiber.Ctx) error {
 	w := csv.NewWriter(&out)
 	_ = w.Write([]string{"discord_username", "discord_id", "status", "level", "review", "captain", "draft_ready", "note", "steam_url", "location", "paid_at"})
 	for _, p := range players {
-		level := ""
-		if p.Level != nil {
-			level = strconv.Itoa(*p.Level)
-		}
 		paid := ""
 		if p.PaidAt != nil {
 			paid = p.PaidAt.In(ulaanbaatar).Format("2006-01-02 15:04")
 		}
 		_ = w.Write([]string{
-			csvSafe(p.DiscordUsername), p.DiscordID, p.Status, level, p.Review,
+			csvSafe(p.DiscordUsername), p.DiscordID, p.Status, levelText(p.Level), p.Review,
 			yesNo(p.Captain), yesNo(rules.DraftReady(p.Status, p.Review, p.Level)),
 			csvSafe(p.RankNote), savedSteam(&p), csvSafe(rules.RegionLabel(p.Abroad, p.Region, p.Country)), paid,
 		})
