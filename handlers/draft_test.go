@@ -573,6 +573,58 @@ func TestPotsPreviewAndFreeze(t *testing.T) {
 	}
 }
 
+// A captain picks from the round's pot; the organizer may pick anyone. If an out-of-pot pick by the organizer
+// leaves a captain's pot empty, that captain may take a player left over from an earlier pot.
+func TestCaptainPicksFromPot(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 15) // captains p1–p3; pots: p4–p6, p7–p9, p10–p12, p13–p15
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
+	ts.Random = func(int) int { return 0 } // the wheel names p1, then p2; p3 is placed last
+	ts.spin(t, cookie, csrf, 0)
+	ts.Now = func() time.Time { return time.Now().Add(time.Minute) }
+	capA, csrfA := ts.login(t, p[0])
+	pick := func(c *http.Cookie, token string, no int, player uint) *http.Response {
+		return ts.post(t, "/draft/pick", url.Values{"csrf": {token}, "pick": {strconv.Itoa(no)}, "player_id": {strconv.Itoa(int(player))}}, c)
+	}
+
+	if page := body(t, ts.get(t, "/draft", capA)); strings.Count(page, `action="/draft/pick"`) != 3 {
+		t.Fatalf("captain sees %d players to pick, want the 3 of pot 1", strings.Count(page, `action="/draft/pick"`))
+	}
+	res := pick(capA, csrfA, 1, p[6].ID)
+	if msg := body(t, res); res.StatusCode != http.StatusConflict || !strings.Contains(msg, "Энэ тойрогт 1-р савнаас сонгоно.") {
+		t.Fatalf("captain took a pot-2 player in round 1: %d %q", res.StatusCode, msg)
+	}
+	// The organizer may: p7 (pot 2) goes to p1's team in round 1.
+	if res := ts.pick(t, cookie, csrf, 1, p[6].ID); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer out-of-pot pick: %d %s", res.StatusCode, body(t, res))
+	}
+	ts.pick(t, cookie, csrf, 2, p[3].ID)
+	ts.pick(t, cookie, csrf, 3, p[4].ID)
+	// Round 2 runs p3, p2, p1; pot 2 has p8 and p9 left, so p1's pick 6 finds it empty.
+	ts.pick(t, cookie, csrf, 4, p[7].ID)
+	ts.pick(t, cookie, csrf, 5, p[8].ID)
+	if d := ts.draftState(t); d.PotLimit() != 2 || d.TurnTeam().CaptainPlayerID != p[0].ID {
+		t.Fatalf("pick 6: limit %d, turn %+v", d.PotLimit(), d.TurnTeam())
+	}
+	if page := body(t, ts.get(t, "/draft", capA)); strings.Count(page, `action="/draft/pick"`) != 1 || !strings.Contains(page, `name="player_id" value="`+strconv.Itoa(int(p[5].ID))+`"`) {
+		t.Fatal("with pot 2 empty the captain must be offered the pot-1 leftover only")
+	}
+	if res := pick(capA, csrfA, 6, p[9].ID); res.StatusCode != http.StatusConflict || !strings.Contains(body(t, res), "2-р савнаас") {
+		t.Fatalf("captain took a pot-3 player in round 2: %d", res.StatusCode)
+	}
+	if res := pick(capA, csrfA, 6, p[5].ID); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("captain took the pot-1 leftover: %d %s", res.StatusCode, body(t, res))
+	}
+	// Undone, the leftover goes back with its pot.
+	ts.post(t, "/admin/draft/undo", url.Values{"csrf": {csrf}, "pick": {"6"}}, cookie)
+	for _, m := range ts.draftState(t).Pool {
+		if m.PlayerID == p[5].ID && m.Pot != 1 {
+			t.Fatalf("undone player's pot %d", m.Pot)
+		}
+	}
+}
+
 // The wheel has nothing to decide once one captain is left: that captain takes the last place as soon as
 // the captain before them has picked.
 func TestLastCaptainNeedsNoSpin(t *testing.T) {

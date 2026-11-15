@@ -218,10 +218,10 @@
   <section class="my-turn" aria-labelledby="my-turn">
     <h2 id="my-turn">Таны <em>ээлж</em></h2>
     <p>{{$d.PickNo}}-р сонголт. Багтаа авах тоглогчоо дарж сонгоно уу. Сонгосны дараа буцаах бол зохион байгуулагчид хэлнэ.</p>
-    <ul class="pick-grid">{{range $d.Pool}}<li><form method="post" action="/draft/pick" data-top onsubmit="return confirm('{{.Name}}-г сонгох уу?')">
+    <ul class="pick-grid">{{range $d.Pool}}{{if $d.CaptainMay .}}<li><form method="post" action="/draft/pick" data-top onsubmit="return confirm('{{.Name}}-г сонгох уу?')">
       <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="pick" value="{{$d.PickNo}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
       <button>{{template "lvl" .Level}}{{template "ava" .}}<span class="who"><b>{{.Name}}</b><small>{{with .Steam}}Steam: {{.}} · {{end}}{{.Location}}</small></span></button>
-    </form></li>{{end}}</ul>
+    </form></li>{{end}}{{end}}</ul>
   </section>
   {{end}}
   {{template "board" $d}}
