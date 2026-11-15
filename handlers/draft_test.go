@@ -99,6 +99,27 @@ func TestDraftCaptains(t *testing.T) {
 		t.Fatalf("state %+v", state)
 	}
 
+	// With the teams made, «Мөр нэмэх» still adds an empty row and «Мөр хасах» drops the last, until the wheel turns.
+	rows := func(path string) int {
+		return strings.Count(body(t, ts.get(t, path, cookie)), `<select name="captain">`)
+	}
+	if got := rows("/admin/draft"); got != 2 {
+		t.Fatalf("rows for two teams: %d", got)
+	}
+	if page := body(t, ts.get(t, "/admin/draft?n=3", cookie)); strings.Count(page, `<select name="captain">`) != 3 || !strings.Contains(page, `href="/admin/draft?n=4"`) {
+		t.Fatal("«Мөр нэмэх» does nothing once the teams are made")
+	}
+	if got := rows("/admin/draft?n=99"); got != 2 {
+		t.Fatalf("more rows than ready players: %d", got)
+	}
+	if res := ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID); res.StatusCode != http.StatusSeeOther || len(ts.draftState(t).Teams) != 3 {
+		t.Fatalf("a third captain added: %d", res.StatusCode)
+	}
+	if got := rows("/admin/draft?n=2"); got != 2 {
+		t.Fatalf("«Мөр хасах»: %d rows", got)
+	}
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID)
+
 	// Once a pick is made the captains are fixed.
 	ts.pick(t, cookie, csrf, 1, p[2].ID)
 	if res := ts.setCaptains(t, cookie, csrf, p[3].ID, p[4].ID); res.StatusCode != http.StatusConflict {
