@@ -371,7 +371,7 @@ func TestBracketAdminOnlyAndSchedule(t *testing.T) {
 	// Before the bracket exists the page promises nothing about how teams will be paired: the organizer
 	// chooses between a shuffle draw and seeding by level total only when making it.
 	empty := body(t, ts.get(t, "/bracket"))
-	if !strings.Contains(empty, "draft дууссаны дараа") || !strings.Contains(empty, "тоглолтын схем энд гарна") || strings.Contains(empty, "нийлбэрээр") {
+	if !strings.Contains(empty, "draft дууссаны дараа") || !strings.Contains(empty, "тоглолтын оноолт энд гарна") || strings.Contains(empty, "нийлбэрээр") {
 		t.Fatal("empty public bracket")
 	}
 

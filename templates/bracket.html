@@ -36,10 +36,10 @@
 </section>{{end}}</div>{{end}}
 
 {{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board"{{with $b.Roll}} data-roll-id="{{.}}" data-roll-ms="{{$b.RollMS}}"{{end}} hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $b.Matches}}10s{{else if $b.Draft.Done}}1s{{else}}3s{{end}}" hx-swap="outerHTML">
-  {{if .OBS}}<header class="obs-band"><img src="/logo-full-white.svg" width="192" height="32" alt="LUNANNE"><span>CS2 Cup 2026 · {{if $b.Champion}}Аварга{{else}}Тоглолтын схем{{end}}</span></header>{{end}}
+  {{if .OBS}}<header class="obs-band"><img src="/logo-full-white.svg" width="192" height="32" alt="LUNANNE"><span>CS2 Cup 2026 · {{if $b.Champion}}Аварга{{else}}Тоглолтын оноолт{{end}}</span></header>{{end}}
   {{if not $b.Matches}}
   <section class="clock idle"><p class="clock-now"><span>Тэмцээн</span> <strong>11.20 – 11.22</strong> <small>Bracket draft дууссаны дараа гарна</small></p></section>
-  <p>Draft дууссаны дараа багуудыг хослуулж, тоглолтын схем энд гарна.</p>
+  <p>Draft дууссаны дараа багуудыг хослуулж, тоглолтын оноолт энд гарна.</p>
   {{else}}
   {{/* The overlay is one screen high: the champion takes a line instead of a card and the placings, and
        only the stage being played shows: the groups side by side, or the playoff once it exists. */}}
@@ -64,7 +64,7 @@
 <body{{if .OBS}} class="obs obs-bracket"{{end}}>
 {{if not .OBS}}<header class="bar">{{template "brand"}}<nav>{{template "soundtoggle"}}<a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>{{end}}
 <main class="wide">
-  {{if not .OBS}}<h1>Тоглолтын <em>схем</em></h1>{{end}}
+  {{if not .OBS}}<h1>Тоглолтын <em>оноолт</em></h1>{{end}}
   {{template "bracketboard" .}}
 </main>
 <script src="/static/htmx.min.js"></script>
@@ -127,7 +127,7 @@
 <body>
 <header class="bar">{{template "brand"}}<div class="bar-actions">{{template "soundtoggle"}}{{template "logout" .CSRF}}</div></header>
 <main class="wide" id="admin-main"{{with .Bracket.Roll}} data-roll-id="{{.}}" data-roll-ms="{{$.Bracket.RollMS}}"{{end}}>
-  <h1>Тоглолтын <em>схем</em></h1>
+  <h1>Тоглолтын <em>оноолт</em></h1>
   {{template "adminnav" "bracket"}}
   {{$csrf := .CSRF}}{{$b := .Bracket}}
   <datalist id="maps"><option>Ancient</option><option>Anubis</option><option>Dust2</option><option>Inferno</option><option>Mirage</option><option>Nuke</option><option>Overpass</option><option>Train</option></datalist>
