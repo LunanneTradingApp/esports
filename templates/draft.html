@@ -69,7 +69,7 @@
 {{define "board"}}{{template "clock" .}}
   {{template "rail" .}}
   {{template "wheel" .}}
-  <div class="cols" style="--n: {{len .Teams}}">{{range $i, $t := .Teams}}{{template "teamcard" (teamCard $ $i)}}{{end}}</div>{{end}}
+  <div class="cols{{if gt (len .Teams) 5}} dense{{end}}" style="--n: {{len .Teams}}">{{range $i, $t := .Teams}}{{template "teamcard" (teamCard $ $i)}}{{end}}</div>{{end}}
 
 {{define "admindraft"}}{{template "top" "Draft"}}
 <body>

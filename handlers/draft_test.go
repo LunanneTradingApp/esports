@@ -442,3 +442,20 @@ func TestSpinningKeepsColumnOrder(t *testing.T) {
 		t.Fatalf("spinning columns %v %v %v", d.Teams[0].CaptainPlayerID, d.Teams[2].CaptainPlayerID, d.Teams[2].Order())
 	}
 }
+
+// The stream overlay keeps every team in one row, so from six teams up the board asks for tighter cards.
+func TestDraftBoardDenseFromSixTeams(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 6)
+
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID, p[3].ID, p[4].ID)
+	if page := body(t, ts.get(t, "/draft?obs=1")); !strings.Contains(page, `class="cols"`) {
+		t.Fatal("five teams should keep the roomy cards")
+	}
+
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID, p[3].ID, p[4].ID, p[5].ID)
+	if page := body(t, ts.get(t, "/draft?obs=1")); !strings.Contains(page, `class="cols dense"`) {
+		t.Fatal("six teams should get the dense cards")
+	}
+}

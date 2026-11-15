@@ -425,6 +425,22 @@
   .who-line .who-links { margin: 0 0 0 4px; }
   body.obs .who-card { display: none !important; }
   .team li .who-cell { flex: 1; }
+  /* the overlay keeps every team in one row, so from six teams up the cards tighten to leave the names
+     their room: smaller badges, the captain's mark on the avatar, and no pick numbers (the rail and the
+     ticker carry them). Nobody can point at a name on a stream, so a long one takes a second line
+     before it is cut. */
+  body.obs .cols.dense { gap: 6px; }
+  body.obs .cols.dense .team header { gap: 6px; padding: 12px 10px 10px; }
+  body.obs .cols.dense .team h2 { font-size: .9rem; overflow-wrap: anywhere; }
+  body.obs .cols.dense .power { padding: 8px 10px; }
+  body.obs .cols.dense .team ol { padding: 0 4px 8px; }
+  body.obs .cols.dense .team li { position: relative; gap: 6px; padding: 4px; }
+  body.obs .cols.dense .lvl-ring { width: 28px; height: 28px; }
+  body.obs .cols.dense .ava { width: 24px; height: 24px; }
+  body.obs .cols.dense .who-cell { gap: 6px; }
+  body.obs .cols.dense .who-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.15; }
+  body.obs .cols.dense li:not(.slot) .no { display: none; }
+  body.obs .cols.dense li .c { position: absolute; left: 52px; top: 2px; width: 14px; height: 14px; font-size: .5rem; background: var(--red); box-shadow: none; }
   .team li .no, .team li .c, .team li .lvl-ring { flex: none; }
   .team ol { grid-template-columns: minmax(0, 1fr); }
   .team li { min-width: 0; }
