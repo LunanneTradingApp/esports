@@ -239,11 +239,15 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 				state.Spun++
 			}
 		}
-		// Before the wheel turns, every captain is a team member and everyone else is in the pool, so the
-		// ready players make (pool + captains) / team size full teams. The organizer may plan more on the
-		// captains' form; every planned team without a captain yet waits.
+		// Before the wheel turns, the planned teams are the rows the organizer last saved on the captains'
+		// form. Until a number is saved, they are the full teams the ready players make: every captain is a
+		// team member and everyone else is in the pool, so (pool + captains) / team size. Every planned team
+		// without a captain yet waits.
 		if !state.Started() {
-			planned := max(cup.DraftTeams, (len(state.Pool)+n)/cup.TeamSize)
+			planned := cup.DraftTeams
+			if planned == 0 {
+				planned = (len(state.Pool) + n) / cup.TeamSize
+			}
 			state.Waiting = max(planned-n, 0)
 		}
 		// Every round gives each team one player, so teams fill together; a short pool ends the draft early.
@@ -359,6 +363,7 @@ type adminDraftPage struct {
 	Candidates []draftMember // players who can captain: draft-ready and not picked
 	Captains   []uint        // captain choice per row, in wheel order
 	Levels     []int
+	FullTeams  int // full teams the ready players make, as a hint next to the rows
 	Locations  []string
 	Level      string
 	Location   string
@@ -392,13 +397,14 @@ func (s *Server) adminDraft(c fiber.Ctx) error {
 			marked++
 		}
 	}
+	page.FullTeams = len(ready) / state.Tournament.TeamSize
 	if len(state.Teams) > 0 {
 		for _, t := range state.Teams {
 			page.Captains = append(page.Captains, t.CaptainPlayerID)
 		}
-		// Until the wheel turns the captains can still change. The form keeps a row for every full team the
-		// ready players make, so a team still waiting for its captain shows as an empty row, and «Мөр нэмэх»
-		// and «Мөр хасах» (?n=) add an empty row or drop the last one; saving makes or removes that team.
+		// Until the wheel turns the captains can still change. The form keeps a row for every planned team, so
+		// a team still waiting for its captain shows as an empty row, and «Мөр нэмэх» and «Мөр хасах» (?n=) add
+		// an empty row or drop the last one; saving keeps that number and makes or removes the teams.
 		n := max(len(page.Captains), state.Columns())
 		if q, err := strconv.Atoi(c.Query("n")); err == nil && q >= 2 && q <= len(ready) {
 			n = q

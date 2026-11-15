@@ -420,6 +420,8 @@ func TestCaptainRowsAndCrown(t *testing.T) {
 	cookie, csrf := ts.organizer(t)
 	p := ts.readyPlayers(t, 15) // three full teams
 	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID)
+	// Teams saved before the number of teams was kept, as on production: the ready players set the rows.
+	ts.DB.Model(&models.Tournament{}).Where("1 = 1").Update("draft_teams", 0)
 
 	page := body(t, ts.get(t, "/admin/draft", cookie))
 	if got := strings.Count(page, `<select name="captain">`); got != 3 {
@@ -485,11 +487,24 @@ func TestPlannedTeams(t *testing.T) {
 	if page := body(t, ts.get(t, "/draft")); strings.Count(page, "Ахлагч сонгогдохыг хүлээж байна") != 3 || !strings.Contains(page, "5-р баг") {
 		t.Fatal("the board must show the three planned teams without a captain")
 	}
-	// Planning fewer rows than the ready players make still keeps a row for each of those teams.
-	ts.setCaptains(t, cookie, csrf, p[0].ID)
-	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID)
-	if d := ts.draftState(t); d.Waiting != 1 || d.Tournament.DraftTeams != 2 {
-		t.Fatalf("two rows saved with three teams' players: waiting %d, planned %d", d.Waiting, d.Tournament.DraftTeams)
+	// «Мөр хасах» then saving lowers the number, even below the teams the ready players make: the
+	// organizer's number stands.
+	for _, want := range []int{4, 3, 2} {
+		shown := body(t, ts.get(t, fmt.Sprintf("/admin/draft?n=%d", want), cookie))
+		if got := strings.Count(shown, `<select name="captain">`); got != want {
+			t.Fatalf("«Мөр хасах» to %d shows %d rows", want, got)
+		}
+		save := url.Values{"csrf": {csrf}, "captain": {fmt.Sprint(p[0].ID), fmt.Sprint(p[1].ID)}}
+		for range want - 2 {
+			save.Add("captain", "")
+		}
+		ts.post(t, "/admin/draft/captains", save, cookie)
+		if got := strings.Count(body(t, ts.get(t, "/admin/draft", cookie)), `<select name="captain">`); got != want {
+			t.Fatalf("after saving %d rows the form shows %d", want, got)
+		}
+		if d := ts.draftState(t); d.Columns() != want || d.Waiting != want-2 {
+			t.Fatalf("after saving %d rows: columns %d, waiting %d", want, d.Columns(), d.Waiting)
+		}
 	}
 	too := url.Values{"csrf": {csrf}, "captain": {fmt.Sprint(p[0].ID), fmt.Sprint(p[1].ID)}}
 	for range maxTeams {
