@@ -4,7 +4,7 @@
 
 {{/* A match: a label line above the card (code, time or format, maps once played), then the two teams. */}}
 {{define "matchcard"}}<div class="m-wrap">
-  <p class="m-label">{{if .Next}}<b>Дараагийн</b>{{end}}<span class="mcode">{{.Code}}</span><span>{{with .ScheduledAt}}{{(ub .).Format "01.02 · 15:04"}}{{else}}BO{{$.BestOf}}{{end}}</span>{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
+  <p class="m-label">{{if .Next}}<b>Дараагийн</b>{{end}}<span class="mcode">{{.Code}}</span>{{with .ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}<span>BO{{.BestOf}}</span>{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
   <article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
     {{template "side" (side . 1)}}
     {{template "side" (side . 2)}}
@@ -35,14 +35,18 @@
   <div class="t-body">{{range pairs .Matches}}<div class="t-pair">{{range .}}<div class="t-slot">{{template "matchcard" .}}</div>{{end}}</div>{{end}}</div>
 </section>{{end}}</div>{{end}}
 
-{{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board"{{with $b.Roll}} data-roll-id="{{.}}"{{end}} hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $b.Matches}}10s{{else}}3s{{end}}" hx-swap="outerHTML">
-  {{if .OBS}}<header class="obs-band"><img src="/logo-full-white.svg" width="192" height="32" alt="LUNANNE"><span>CS2 Cup 2026 · {{if $b.Champion}}Аварга{{else}}Тоглолтын схем{{end}}</span></header>{{end}}
+{{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board"{{with $b.Roll}} data-roll-id="{{.}}" data-roll-ms="{{$b.RollMS}}"{{end}} hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $b.Matches}}10s{{else if $b.Draft.Done}}1s{{else}}3s{{end}}" hx-swap="outerHTML">
+  {{if .OBS}}<header class="obs-band"><img src="/logo-full-white.svg" width="192" height="32" alt="LUNANNE"><span>CS2 Cup 2026 · {{if $b.Champion}}Аварга{{else}}Тоглолтын оноолт{{end}}</span></header>{{end}}
   {{if not $b.Matches}}
   <section class="clock idle"><p class="clock-now"><span>Тэмцээн</span> <strong>11.20 – 11.22</strong> <small>Bracket draft дууссаны дараа гарна</small></p></section>
-  <p>Багуудыг түвшний нийлбэрээр эрэмбэлж (seeding), хамгийн хүчтэй хоёр баг хамгийн сүүлд тулахаар хослуулна.</p>
+  <p>Draft дууссаны дараа багуудыг хослуулж, тоглолтын оноолт энд гарна.</p>
   {{else}}
-  {{template "results" $b}}
+  {{/* The overlay is one screen high: the champion takes a line instead of a card and the placings, and
+       only the stage being played shows: the groups side by side, or the playoff once it exists. */}}
+  {{if .OBS}}{{with $b.Champion}}<section class="clock champ-plate"><p class="clock-now"><span>Аварга</span> <strong>{{.Label}}</strong> <small>LUNANNE CS2 Cup 2026</small></p></section>{{end}}{{else}}{{template "results" $b}}{{end}}
   {{template "nextplate" $b}}
+  {{if and $b.Groups (not (and .OBS $b.Playoff))}}
+  <div class="groups" style="--groups: {{len $b.Groups}}">
   {{range $b.Groups}}
   <section class="group">
     <h2>{{.Name}} <em>групп</em></h2>
@@ -50,7 +54,9 @@
     <div class="g-matches">{{range .Matches}}{{template "matchcard" .}}{{end}}</div>
   </section>
   {{end}}
-  {{if $b.Playoff}}{{if $b.Groups}}<h2>Playoff</h2>{{end}}{{template "tree" $b.Playoff}}{{end}}
+  </div>
+  {{end}}
+  {{if $b.Playoff}}{{if and $b.Groups (not .OBS)}}<h2>Playoff</h2>{{end}}{{template "tree" $b.Playoff}}{{end}}
   {{end}}
 </div>{{end}}
 
@@ -58,7 +64,7 @@
 <body{{if .OBS}} class="obs obs-bracket"{{end}}>
 {{if not .OBS}}<header class="bar">{{template "brand"}}<nav>{{template "soundtoggle"}}<a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>{{end}}
 <main class="wide">
-  {{if not .OBS}}<h1>Тоглолтын <em>схем</em></h1>{{end}}
+  {{if not .OBS}}<h1>Тоглолтын <em>оноолт</em></h1>{{end}}
   {{template "bracketboard" .}}
 </main>
 <script src="/static/htmx.min.js"></script>
@@ -76,7 +82,7 @@
 </html>
 {{end}}
 
-{{define "matchadmin"}}<div class="match-admin" id="m{{.M.ID}}">
+{{define "matchadmin"}}<div class="match-admin" id="ma{{.M.ID}}">
   {{template "matchcard" .M}}
   {{if .M.Editable}}
   <details>
@@ -120,8 +126,8 @@
 {{define "adminbracket"}}{{template "top" "Bracket"}}
 <body>
 <header class="bar">{{template "brand"}}<div class="bar-actions">{{template "soundtoggle"}}{{template "logout" .CSRF}}</div></header>
-<main class="wide" id="admin-main"{{with .Bracket.Roll}} data-roll-id="{{.}}"{{end}}>
-  <h1>Тоглолтын <em>схем</em></h1>
+<main class="wide" id="admin-main"{{with .Bracket.Roll}} data-roll-id="{{.}}" data-roll-ms="{{$.Bracket.RollMS}}"{{end}}>
+  <h1>Тоглолтын <em>оноолт</em></h1>
   {{template "adminnav" "bracket"}}
   {{$csrf := .CSRF}}{{$b := .Bracket}}
   <datalist id="maps"><option>Ancient</option><option>Anubis</option><option>Dust2</option><option>Inferno</option><option>Mirage</option><option>Nuke</option><option>Overpass</option><option>Train</option></datalist>
@@ -189,7 +195,14 @@
     {{end}}
 
     {{if $b.Playoff}}
-    {{if $b.Groups}}<h2>Playoff</h2>{{end}}
+    {{if $b.Groups}}<h2>Playoff</h2>
+    {{if not $b.PlayoffStarted}}
+    <form method="post" action="/admin/bracket/playoff/reset" class="inline">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <button class="btn small">Playoff устгаж дахин үүсгэх</button>
+    </form>
+    <p class="dim">Группийн үр дүнг засах бол эхлээд playoff-ыг устгана; группийн тоглолтууд хэвээр үлдэнэ. Playoff-т үр дүн орсны дараа устгах боломжгүй.</p>
+    {{end}}{{end}}
     {{range $b.Playoff}}<section class="admin-round"><h2>{{.Name}} <span class="dim">BO{{.BestOf}}</span></h2><div class="g-matches">{{range .Matches}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div></section>{{end}}
     {{end}}
 
@@ -209,12 +222,34 @@
 <script src="/static/htmx.min.js"></script>
 {{template "sfx"}}
 {{template "rollscript"}}
+<script>
+  // A map ends 13:0–13:11, or in overtime 16:12–16:14, 19:15–19:17 and so on. Any other score is most
+  // often a typing slip, so ask before saving it; the server still takes it, as overtime rules can differ.
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('form.result');
+    if (!f || f.forfeit.value) return;
+    const odd = [];
+    for (let n = 1; f['a' + n]; n++) {
+      const a = f['a' + n].value.trim(), b = f['b' + n].value.trim();
+      if (a === '' && b === '') continue;
+      const w = Math.max(+a, +b), l = Math.min(+a, +b);
+      const ok = w === 13 ? l <= 11 : w > 13 && (w - 13) % 3 === 0 && l >= w - 4 && l <= w - 2;
+      if (!ok) odd.push(a + ':' + b);
+    }
+    if (odd.length && !confirm(odd.join(', ') + ' гэсэн оноо CS2-ын дууссан map шиг харагдахгүй байна. Тэр чигээр нь хадгалах уу?')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+</script>
 </body>
 </html>
 {{end}}
 
-{{/* Slot roll: in the first minute after a shuffle draw, every team name on the page cycles through the team
-     names and they stop one team at a time, in bracket order. Each viewer sees it once per draw. */}}
+{{/* Slot roll: right after a shuffle draw, every team name on the page cycles through the team names and
+     they stop one team at a time, in bracket order. data-roll-ms is how long ago the draw was when the page
+     was made: the stops are timed from the draw itself, so they fall at the same moment on every screen,
+     and a page that arrives after the last stop shows the bracket as it is. */}}
 {{define "rollscript"}}<script>
   (() => {
     const run = () => {
@@ -225,8 +260,13 @@
       const slots = [...root.querySelectorAll('[data-roll]')];
       const finals = slots.map(s => s.textContent);
       const names = [...new Set(finals)];
+      // The first name stops 2.7 s after the draw, which leaves pages that poll every second time to arrive.
+      const gone = parseInt(root.dataset.rollMs, 10) || 0;
+      const stop = i => 2700 + i * 550 - gone;
+      if (stop(names.length - 1) <= 0) return;
       const row = s => s.closest('.m-side, tr, li, .clock-now') || s;
-      slots.forEach(s => { s.classList.add('rolling'); row(s).classList.add('rolling-row'); });
+      // A name's tooltip would give it away while it rolls.
+      slots.forEach(s => { s.classList.add('rolling'); row(s).classList.add('rolling-row'); if (s.title) { s.dataset.title = s.title; s.removeAttribute('title'); } });
       let beat = 0;
       const tick = setInterval(() => {
         slots.forEach(s => {
@@ -238,12 +278,13 @@
         slots.forEach((s, k) => {
           if (finals[k] !== name) return;
           s.textContent = name;
+          if (s.dataset.title) s.title = s.dataset.title;
           s.classList.replace('rolling', 'locked');
           row(s).classList.remove('rolling-row');
         });
-        if (window.sfx) sfx.play(i === names.length - 1 ? 'done' : 'lock');
+        if (window.sfx && stop(i) > 0) sfx.play(i === names.length - 1 ? 'done' : 'lock');
         if (i === names.length - 1) clearInterval(tick);
-      }, 1200 + i * 550));
+      }, Math.max(stop(i), 0)));
     };
     addEventListener('DOMContentLoaded', run);
     document.addEventListener('htmx:afterSettle', run);
