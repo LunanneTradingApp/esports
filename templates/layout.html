@@ -17,8 +17,13 @@
   (() => {
     const key = 'lunanne-scroll';
     window.keepScroll = el => {
+      // A row inside a scrolling box also needs the box's own scroll back.
+      const box = el && el.closest('.scroll');
       try {
-        sessionStorage.setItem(key, JSON.stringify({ p: location.pathname, id: el ? el.id : '', top: el ? el.getBoundingClientRect().top : 0, y: scrollY, t: Date.now() }));
+        sessionStorage.setItem(key, JSON.stringify({
+          p: location.pathname, id: el ? el.id : '', top: el ? el.getBoundingClientRect().top : 0, y: scrollY, t: Date.now(),
+          box: box && box.id ? { id: box.id, top: box.scrollTop, left: box.scrollLeft } : null,
+        }));
       } catch (e) { /* storage blocked: the page just opens at the top */ }
     };
     const samePage = url => {
@@ -36,10 +41,17 @@
       if (!a || a.target || a.hasAttribute('download') || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
       if (samePage(a.href) && !new URL(a.href, location.href).hash) keepScroll(a.closest('[id]'));
     });
+    // Box a table only when it is wider than its place, so narrow tables keep scrolling with the page.
+    const fitTables = () => document.querySelectorAll('.scroll.fit').forEach(b => b.classList.toggle('boxed', b.scrollWidth > b.clientWidth + 1));
+    addEventListener('resize', fitTables);
+    addEventListener('DOMContentLoaded', fitTables);
     addEventListener('DOMContentLoaded', () => {
       let s;
       try { s = JSON.parse(sessionStorage.getItem(key)); sessionStorage.removeItem(key); } catch (e) { return; }
       if (!s || s.p !== location.pathname || Date.now() - s.t > 15000) return;
+      fitTables();
+      const box = s.box && document.getElementById(s.box.id);
+      if (box) { box.scrollTop = s.box.top; box.scrollLeft = s.box.left; }
       const el = s.id && document.getElementById(s.id);
       window.scrollTo({ top: el ? el.getBoundingClientRect().top + scrollY - s.top : s.y, behavior: 'instant' });
       if (el && el.tagName === 'TR') el.classList.add('saved');
@@ -69,6 +81,8 @@
 
   main { width: min(680px, 100% - 32px); margin: 0 auto; padding: 48px 0 96px; }
   main.wide { width: min(1120px, 100% - 32px); }
+  /* the organizer's player table has nine columns: give it the whole screen */
+  main.admin { width: min(1840px, 100% - 32px); }
   h1 { font-weight: 900; font-style: italic; text-transform: uppercase; font-size: clamp(2.2rem, 7vw, 3.4rem); line-height: .95; letter-spacing: -.01em; margin-bottom: 24px; text-wrap: balance; }
   h1 em { color: var(--red); }
   h2 { font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 1.2rem; letter-spacing: .01em; margin: 48px 0 14px; }
@@ -136,6 +150,10 @@
   th { color: var(--muted); font-weight: 700; font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; }
   tr:hover td { background: rgba(255,255,255,.02); }
   .scroll { overflow-x: auto; }
+  /* A table still wider than the screen gets its own window-high box, so its sideways scrollbar sits in
+     view instead of below the last row; the header row stays on top while it scrolls. */
+  .scroll.fit.boxed { max-height: calc(100vh - 24px); overflow: auto; box-shadow: inset 0 0 0 1px var(--line); }
+  .scroll.fit.boxed th { position: sticky; top: 0; z-index: 3; background: var(--ink); }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
   .row input, .row select { width: auto; flex: 1 1 140px; min-height: 40px; padding: 8px 12px; }
   .tabs { display: flex; flex-wrap: wrap; gap: 4px 24px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }

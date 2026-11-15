@@ -1,7 +1,7 @@
 {{define "admin"}}{{template "top" "Зохион байгуулагч"}}
 <body>
 <header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
-<main class="wide">
+<main class="wide admin">
   <h1>Зохион <em>байгуулагч</em></h1>
   {{template "adminnav" "players"}}
 
@@ -74,7 +74,7 @@
     </select>
     <button class="btn small">Хайх</button>
   </form>
-  <div class="scroll"><table>
+  <div class="scroll fit" id="players-table"><table>
     <tr><th>Discord</th><th>Төлөв</th><th>Түвшин</th><th>Steam</th><th>Steam шалгалт</th><th>Код</th><th>Элссэн</th><th>Байршил</th><th>Үйлдэл</th></tr>
     {{$regions := .Regions}}{{$levels := .Levels}}{{$q := .Q}}{{$rank := .Rank}}
     {{range .Players}}
