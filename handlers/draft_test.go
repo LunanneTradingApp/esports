@@ -420,6 +420,8 @@ func TestCaptainRowsAndCrown(t *testing.T) {
 	cookie, csrf := ts.organizer(t)
 	p := ts.readyPlayers(t, 15) // three full teams
 	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID)
+	// Teams saved before the number of teams was kept, as on production: the ready players set the rows.
+	ts.DB.Model(&models.Tournament{}).Where("1 = 1").Update("draft_teams", 0)
 
 	page := body(t, ts.get(t, "/admin/draft", cookie))
 	if got := strings.Count(page, `<select name="captain">`); got != 3 {
@@ -461,6 +463,55 @@ func TestCaptainRowsAndCrown(t *testing.T) {
 	ts.spin(t, cookie, csrf, 0)
 	if d := ts.draftState(t); d.Waiting != 0 {
 		t.Fatalf("waiting after the wheel turned: %d", d.Waiting)
+	}
+}
+
+// The organizer can plan more teams than the ready players make yet (more players are still registering):
+// the rows saved with the captains form, chosen or empty, are kept, and every planned team without a captain
+// shows as an empty row and an empty card.
+func TestPlannedTeams(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 15) // three full teams
+	form := url.Values{"csrf": {csrf}, "captain": {fmt.Sprint(p[0].ID), fmt.Sprint(p[1].ID), "", "", ""}}
+	if res := ts.post(t, "/admin/draft/captains", form, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("five rows, two captains: %d %s", res.StatusCode, body(t, res))
+	}
+	d := ts.draftState(t)
+	if len(d.Teams) != 2 || d.Waiting != 3 || d.Columns() != 5 || d.Tournament.DraftTeams != 5 {
+		t.Fatalf("teams %d, waiting %d, columns %d, planned %d", len(d.Teams), d.Waiting, d.Columns(), d.Tournament.DraftTeams)
+	}
+	if page := body(t, ts.get(t, "/admin/draft", cookie)); strings.Count(page, `<select name="captain">`) != 5 || !strings.Contains(page, "3 багийн ахлагч сонгогдоогүй") {
+		t.Fatal("the form must keep the five planned rows")
+	}
+	if page := body(t, ts.get(t, "/draft")); strings.Count(page, "Ахлагч сонгогдохыг хүлээж байна") != 3 || !strings.Contains(page, "5-р баг") {
+		t.Fatal("the board must show the three planned teams without a captain")
+	}
+	// «Мөр хасах» then saving lowers the number, even below the teams the ready players make: the
+	// organizer's number stands.
+	for _, want := range []int{4, 3, 2} {
+		shown := body(t, ts.get(t, fmt.Sprintf("/admin/draft?n=%d", want), cookie))
+		if got := strings.Count(shown, `<select name="captain">`); got != want {
+			t.Fatalf("«Мөр хасах» to %d shows %d rows", want, got)
+		}
+		save := url.Values{"csrf": {csrf}, "captain": {fmt.Sprint(p[0].ID), fmt.Sprint(p[1].ID)}}
+		for range want - 2 {
+			save.Add("captain", "")
+		}
+		ts.post(t, "/admin/draft/captains", save, cookie)
+		if got := strings.Count(body(t, ts.get(t, "/admin/draft", cookie)), `<select name="captain">`); got != want {
+			t.Fatalf("after saving %d rows the form shows %d", want, got)
+		}
+		if d := ts.draftState(t); d.Columns() != want || d.Waiting != want-2 {
+			t.Fatalf("after saving %d rows: columns %d, waiting %d", want, d.Columns(), d.Waiting)
+		}
+	}
+	too := url.Values{"csrf": {csrf}, "captain": {fmt.Sprint(p[0].ID), fmt.Sprint(p[1].ID)}}
+	for range maxTeams {
+		too.Add("captain", "")
+	}
+	if res := ts.post(t, "/admin/draft/captains", too, cookie); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("too many rows: %d", res.StatusCode)
 	}
 }
 

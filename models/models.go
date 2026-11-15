@@ -26,9 +26,13 @@ type Tournament struct {
 	Name     string `gorm:"not null"`
 	Game     string `gorm:"not null"`
 	TeamSize int    `gorm:"not null"`
-	Fee      int64  `gorm:"not null"`
-	OpenAt   time.Time
-	CloseAt  time.Time // exclusive
+	// DraftTeams is how many teams the organizer last planned on the captains' form, chosen or empty, so a
+	// team can wait for its captain before enough players have registered for it. The board shows at least
+	// as many teams as the ready players make.
+	DraftTeams int   `gorm:"not null;default:0"`
+	Fee        int64 `gorm:"not null"`
+	OpenAt     time.Time
+	CloseAt    time.Time // exclusive
 	// BracketDrawnAt is when the bracket was made by a shuffle draw; the bracket pages play the draw
 	// for viewers in the first minute after it. Nil for a bracket seeded by level total.
 	BracketDrawnAt *time.Time
