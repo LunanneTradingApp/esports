@@ -508,6 +508,28 @@ func TestSpinningKeepsColumnOrder(t *testing.T) {
 	if !d.Spinning || d.Teams[0].CaptainPlayerID != p[0].ID || d.Teams[2].CaptainPlayerID != p[2].ID || d.Teams[2].Order() != "?" {
 		t.Fatalf("spinning columns %v %v %v", d.Teams[0].CaptainPlayerID, d.Teams[2].CaptainPlayerID, d.Teams[2].Order())
 	}
+
+	// Nothing else on the board may name the winner while the wheel turns: its card lists no picks to come,
+	// and the rail keeps its steps as "?".
+	if len(d.Teams[2].Upcoming) != 0 {
+		t.Fatalf("the winner's card lists its coming picks %v", d.Teams[2].Upcoming)
+	}
+	for _, step := range d.Rail {
+		if step.Order != 0 || step.Team != "?" {
+			t.Fatalf("the rail names a team during the first spin: %+v", step)
+		}
+	}
+	page := body(t, ts.get(t, "/draft"))
+	if strings.Contains(page, "· p3-ийн баг") || strings.Contains(page, `<span class="no">#1</span>`) {
+		t.Fatal("the turning board gives the winner away in the rail or the team cards")
+	}
+	// Once the wheel has stopped they all show.
+	ts.Now = func() time.Time { return time.Now().Add(time.Minute) }
+	landed := ts.draftState(t)
+	landed.applySpin(ts.Now())
+	if fmt.Sprint(landed.Teams[0].Upcoming) != "[1 6 7 12]" || landed.Rail[0].Order != 1 || landed.Rail[0].Team != "p3-ийн баг" {
+		t.Fatalf("after the wheel stopped: upcoming %v rail %+v", landed.Teams[0].Upcoming, landed.Rail[0])
+	}
 }
 
 // The stream overlay keeps every team in one row, so from six teams up the board asks for tighter cards.

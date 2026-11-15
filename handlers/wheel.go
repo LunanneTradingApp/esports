@@ -139,6 +139,14 @@ func (d *draftState) applySpin(now time.Time) {
 	for i := range d.Teams {
 		if t := d.Teams[i]; t.DraftOrder != nil && *t.DraftOrder == d.Wheel.Order {
 			d.Teams[i].Hidden = true
+			// Its picks to come would mark its card out among the unplaced ones.
+			d.Teams[i].Upcoming = nil
+		}
+	}
+	// The rail's steps for the new place stay unknown too: their numbers and tooltips name the team.
+	for i := range d.Rail {
+		if d.Rail[i].Order == d.Wheel.Order {
+			d.Rail[i].Order, d.Rail[i].Team = 0, "?"
 		}
 	}
 	d.Turn = -1
