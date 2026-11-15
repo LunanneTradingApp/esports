@@ -335,7 +335,7 @@
   }
 
   /* bracket: a tree with right-angle connectors; each pair's winners meet in the next round */
-  .tree { display: grid; grid-template-columns: repeat(var(--rounds), 272px); column-gap: 56px; overflow-x: auto; padding: 8px 0 16px; }
+  .tree { display: grid; grid-template-columns: repeat(var(--rounds), 292px); column-gap: 56px; overflow-x: auto; padding: 8px 0 16px; }
   .t-round { display: flex; flex-direction: column; min-width: 0; }
   .t-round h2 { margin: 0 0 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 1rem; letter-spacing: .06em; color: var(--text); text-align: center; }
   .t-body, .t-pair { flex: 1; display: flex; flex-direction: column; justify-content: space-around; }
@@ -348,7 +348,8 @@
   .t-final .t-slot::after { content: ""; position: absolute; left: 50%; bottom: calc(100% - 4px); width: 168px; height: 168px; transform: translateX(-50%); background: url("/media/emblem.webp?v=2") center / contain no-repeat; filter: drop-shadow(0 16px 26px rgba(0,0,0,.55)); pointer-events: none; }
   .t-final .m { box-shadow: inset 0 0 0 1px #4a4a52, 0 18px 40px -18px rgba(0,0,0,.8); }
   .t-final .m-side { padding-top: 12px; padding-bottom: 12px; font-size: 1.05rem; }
-  .m-wrap { display: grid; }
+  /* One column no wider than the card's place, so a long team name is cut with … instead of widening the card. */
+  .m-wrap { display: grid; grid-template-columns: minmax(0, 1fr); }
   .m-label { display: flex; align-items: baseline; gap: 10px; height: 24px; margin: 0; max-width: none; color: #8a8a93; font-size: .74rem; font-weight: 700; line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
   .m-label .mcode { color: var(--text); font-weight: 900; font-style: italic; }
   .m-label b { color: var(--red-text); text-transform: uppercase; letter-spacing: .08em; }
@@ -378,6 +379,11 @@
   @keyframes lock-in { from { background: var(--red); color: #fff; } }
   .g-matches { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-top: 12px; }
   .group { margin-top: 8px; }
+  /* On the stream overlay the groups stand side by side so they fit one screen. */
+  body.obs .groups { display: grid; grid-template-columns: repeat(var(--groups), minmax(0, 1fr)); gap: 0 32px; align-items: start; }
+  body.obs .group h2 { margin-top: 14px; }
+  body.obs .group .standings td, body.obs .group .standings th { padding: 6px 10px; }
+  body.obs .group .g-matches { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 10px; margin-top: 8px; }
   .standings td, .standings th { padding: 10px; }
   .clock-now strong i { font-style: normal; font-weight: 600; font-size: .6em; margin: 0 .3em; vertical-align: .15em; }
   @media (max-width: 700px) {
@@ -397,10 +403,12 @@
   .setup .row select { width: auto; flex: 0 0 auto; }
   /* the champion: the team name as large as the page allows, the roster under it */
   .champ { padding: 8px 0 16px; }
-  .champ-head { display: flex; align-items: center; gap: 20px; }
+  .champ-head { display: flex; align-items: center; gap: 20px; min-width: 0; }
+  .champ-head .mono { flex: none; }
   .champ-head .mono { width: clamp(56px, 10vw, 88px); height: clamp(56px, 10vw, 88px); }
   .champ-head .mono::before { font-size: clamp(1.2rem, 3vw, 1.9rem); }
-  .champ h2 { margin: 0; font-size: clamp(2.6rem, 9vw, 5.5rem); line-height: .92; letter-spacing: -.02em; text-wrap: balance; }
+  /* A long team name breaks inside a word rather than run off a phone's screen. */
+  .champ h2 { margin: 0; min-width: 0; font-size: clamp(2rem, 9vw, 5.5rem); line-height: .92; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
   .champ h2::after { content: ""; display: block; width: 96px; height: 8px; margin-top: 18px; background: var(--red); transform: skewX(-20deg); }
   .champ-line { margin: 14px 0 16px; color: var(--text); font-weight: 700; text-transform: uppercase; letter-spacing: .1em; font-size: .85rem; }
   .champ .c { display: inline-grid; place-items: center; width: 20px; height: 20px; font-size: .68rem; font-weight: 900; text-decoration: none; box-shadow: inset 0 0 0 1.5px #fff; }

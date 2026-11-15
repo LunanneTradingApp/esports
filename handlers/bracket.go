@@ -27,6 +27,7 @@ var (
 	errTooFew       = errors.New("too few teams")
 	errNoteRequired = errors.New("note required")
 	errLaterPlayed  = errors.New("later match played")
+	errPlayoffMade  = errors.New("playoff made")
 	errBadResult    = errors.New("bad result")
 )
 
@@ -191,8 +192,21 @@ type bracketState struct {
 	Results    bool // a result has been entered (byes do not count)
 	Next       *matchView
 	NextStage  string // round or group name of the next match
-	Roll       int64  // set for a minute after a shuffle draw: the pages play the draw once for each viewer
+	Roll       int64  // set while a shuffle draw plays: the pages roll the team names, once for each viewer
+	RollMS     int64  // milliseconds since that draw when the page was made, so every screen's names stop together
 	Version    string // changes whenever anything on the bracket does, so a poll can skip unchanged pages
+}
+
+// PlayoffStarted reports whether a playoff match has been played; byes do not count.
+func (b bracketState) PlayoffStarted() bool {
+	for _, r := range b.Playoff {
+		for _, m := range r.Matches {
+			if m.Status == models.MatchDone {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (b bracketState) GroupsDone() bool {
@@ -747,6 +761,29 @@ func (s *Server) adminBracketPlayoff(c fiber.Ctx) error {
 	return s.bracketResult(c, err)
 }
 
+// adminBracketPlayoffReset takes the playoff back while none of it is played, so a wrong group result
+// found after the playoff was made can still be corrected. The groups and their results stay.
+func (s *Server) adminBracketPlayoffReset(c fiber.Ctx) error {
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		b, err := loadBracket(tx)
+		if err != nil {
+			return err
+		}
+		if len(b.Groups) == 0 || len(b.Playoff) == 0 || b.PlayoffStarted() {
+			return errConflict
+		}
+		playoff := tx.Model(&models.Match{}).Select("id").Where("tournament_id = ? AND stage = ?", b.Tournament.ID, models.StagePlayoff)
+		if err := tx.Where("match_id IN (?)", playoff).Delete(&models.MatchGame{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("tournament_id = ? AND stage = ?", b.Tournament.ID, models.StagePlayoff).Delete(&models.Match{}).Error
+	})
+	if err == nil {
+		log.Info().Str("organizer", organizer(c)).Msg("Playoff reset")
+	}
+	return s.bracketResult(c, err)
+}
+
 // adminBracketReset deletes the bracket, only while no result has been entered.
 func (s *Server) adminBracketReset(c fiber.Ctx) error {
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
@@ -874,7 +911,7 @@ func (s *Server) lockedByLater(tx *gorm.DB, m models.Match) error {
 			return err
 		}
 		if playoff > 0 {
-			return errLaterPlayed
+			return errPlayoffMade
 		}
 	}
 	if m.NextMatchID == nil {
@@ -949,6 +986,8 @@ func (s *Server) bracketResult(c fiber.Ctx, err error) error {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Оноо буруу байна: map бүр тэнцээгүй байх ёстой, ялагч тодорсны дараа дахин map оруулахгүй.")
 	case errors.Is(err, errNoteRequired):
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Үр дүнг өөрчлөх, цуцлах шалтгаанаа бичнэ үү.")
+	case errors.Is(err, errPlayoffMade):
+		return c.Status(fiber.StatusConflict).SendString("Playoff үүссэн тул группийн үр дүн түгжигдсэн. Засахын тулд эхлээд playoff-ыг устгана уу (playoff-т үр дүн ороогүй үед боломжтой).")
 	case errors.Is(err, errLaterPlayed):
 		return c.Status(fiber.StatusConflict).SendString("Ялагч дараагийн шатанд тоглосон байна. Эхлээд тэр тоглолтын үр дүнг цуцална уу.")
 	case errors.Is(err, errTooFew):
@@ -986,11 +1025,18 @@ func (s *Server) bracket(c fiber.Ctx) error {
 	return s.render(c, "bracket", bracketPage{Bracket: b, OBS: c.Query("obs") == "1"})
 }
 
+// rollWindow is how long after a shuffle draw pages still play it; the names of sixteen teams stop inside it.
+const rollWindow = 15 * time.Second
+
 // liveBracket loads the bracket as viewers see it now: just after a shuffle draw, marked to play the draw.
+// The page is told how long ago the draw was, so names stop at the same moment on every screen and a page
+// that arrives after they stopped shows the bracket as it is.
 func (s *Server) liveBracket() (bracketState, error) {
 	b, err := loadBracket(s.DB)
-	if at := b.Tournament.BracketDrawnAt; err == nil && at != nil && b.Matches > 0 && s.Now().Sub(*at) < time.Minute {
-		b.Roll = at.UnixNano()
+	if at := b.Tournament.BracketDrawnAt; err == nil && at != nil && b.Matches > 0 {
+		if gone := s.Now().Sub(*at); gone < rollWindow {
+			b.Roll, b.RollMS = at.UnixNano(), max(gone, 0).Milliseconds()
+		}
 	}
 	return b, err
 }

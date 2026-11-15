@@ -293,6 +293,69 @@ func TestGroupsThenPlayoff(t *testing.T) {
 	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "A <em>групп</em>") || !strings.Contains(page, "Хагас шигшээ") {
 		t.Fatal("public page lacks groups or playoff")
 	}
+	// The refusal says what stands in the way.
+	edit := url.Values{"a1": {"0"}, "b1": {"13"}, "note": {"оноо буруу орсон"}}
+	if msg := body(t, ts.result(t, cookie, csrf, b.Groups[0].Matches[0].ID, edit)); !strings.Contains(msg, "playoff-ыг устгана") {
+		t.Fatalf("group edit refusal: %q", msg)
+	}
+	// The stream overlay is one screen high, so it shows the stage being played: the playoff, without the groups.
+	if obs := body(t, ts.get(t, "/bracket?obs=1")); strings.Contains(obs, "<em>групп</em>") || !strings.Contains(obs, "Хагас шигшээ") {
+		t.Fatal("overlay must show the playoff alone")
+	}
+
+	// While nothing in the playoff is played it can be taken back, which opens the group results again.
+	admin := body(t, ts.get(t, "/admin/bracket", cookie))
+	if !strings.Contains(admin, `action="/admin/bracket/playoff/reset"`) {
+		t.Fatal("no way to take the playoff back")
+	}
+	if res := ts.post(t, "/admin/bracket/playoff/reset", url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("playoff reset: %d %s", res.StatusCode, body(t, res))
+	}
+	if after := ts.bracketState(t); len(after.Playoff) != 0 || len(after.Groups) != 2 || !after.GroupsDone() || after.Matches != 9 {
+		t.Fatalf("after playoff reset: %d rounds, %d matches", len(after.Playoff), after.Matches)
+	}
+	if res := ts.post(t, "/admin/bracket/playoff/reset", url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusConflict {
+		t.Fatalf("second playoff reset: %d", res.StatusCode)
+	}
+	if res := ts.result(t, cookie, csrf, b.Groups[0].Matches[0].ID, edit); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("group edit after playoff reset: %d %s", res.StatusCode, body(t, res))
+	}
+	// With the groups still being played the overlay lays them side by side.
+	if obs := body(t, ts.get(t, "/bracket?obs=1")); !strings.Contains(obs, `class="groups" style="--groups: 2"`) || !strings.Contains(obs, "A <em>групп</em>") {
+		t.Fatal("overlay must show the groups side by side")
+	}
+
+	// Once a playoff match is played the playoff stays.
+	if res := ts.post(t, "/admin/bracket/playoff", playoff, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("playoff again: %d", res.StatusCode)
+	}
+	semi := ts.bracketState(t).Playoff[0].Matches[0]
+	ts.result(t, cookie, csrf, semi.ID, url.Values{"a1": {"13"}, "b1": {"5"}})
+	if res := ts.post(t, "/admin/bracket/playoff/reset", url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusConflict {
+		t.Fatalf("playoff reset after a result: %d", res.StatusCode)
+	}
+	if admin := body(t, ts.get(t, "/admin/bracket", cookie)); strings.Contains(admin, `action="/admin/bracket/playoff/reset"`) {
+		t.Fatal("the reset button stays after a playoff result")
+	}
+}
+
+// After the final the stream overlay keeps the bracket in view: the champion takes one line, not a screen.
+func TestOverlayAfterFinal(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 2)
+	ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"single"}, "bo": {"1"}, "final_bo": {"1"}}, cookie)
+	final := ts.bracketState(t).Playoff[0].Matches[0]
+	ts.result(t, cookie, csrf, final.ID, url.Values{"a1": {"13"}, "b1": {"9"}})
+
+	obs := body(t, ts.get(t, "/bracket?obs=1"))
+	if !strings.Contains(obs, `class="clock champ-plate"`) || strings.Contains(obs, `class="places"`) || strings.Contains(obs, `class="champ"`) || !strings.Contains(obs, `class="tree"`) {
+		t.Fatal("overlay after the final must show a champion line and the bracket, without the placings")
+	}
+	page := body(t, ts.get(t, "/bracket"))
+	if !strings.Contains(page, `class="places"`) || !strings.Contains(page, `class="champ"`) || strings.Contains(page, "champ-plate") {
+		t.Fatal("the public page keeps the champion card and the placings")
+	}
 }
 
 func TestBracketAdminOnlyAndSchedule(t *testing.T) {
@@ -319,8 +382,8 @@ func TestBracketAdminOnlyAndSchedule(t *testing.T) {
 	if res := ts.post(t, fmt.Sprintf("/admin/matches/%d/schedule", final.ID), url.Values{"csrf": {csrf}, "at": {"2026-11-20T20:00"}}, cookie); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("schedule: %d", res.StatusCode)
 	}
-	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "11.20 20:00") {
-		t.Fatal("public bracket lacks the start time")
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "11.20 20:00") || !strings.Contains(page, "<span>11.20 · 20:00</span><span>BO1</span>") {
+		t.Fatal("public bracket lacks the start time or the match length")
 	}
 	if page := body(t, ts.get(t, "/admin/bracket", cookie)); !strings.Contains(page, `value="2026-11-20T20:00"`) {
 		t.Fatal("admin form lacks the start time")
@@ -369,6 +432,10 @@ func TestShuffleDraw(t *testing.T) {
 	cookie, csrf := ts.organizer(t)
 	ts.draftTeams(t, cookie, csrf, 4)
 	byTotal := ts.bracketState(t).Seeded
+	// The draft is over and the draw can come any moment, so the page asks every second.
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, `hx-trigger="every 1s"`) {
+		t.Fatal("the page must poll fast while the draw is awaited")
+	}
 
 	// With the test's random source always 0, the shuffle moves the strongest team to the end.
 	res := ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "order": {"shuffle"}, "format": {"single"}, "bo": {"1"}, "final_bo": {"3"}}, cookie)
@@ -396,9 +463,18 @@ func TestShuffleDraw(t *testing.T) {
 	if page := body(t, ts.get(t, "/admin/bracket", cookie)); !strings.Contains(page, "data-roll-id=") {
 		t.Fatal("admin bracket does not play the draw")
 	}
-	ts.Now = func() time.Time { return b.Tournament.BracketDrawnAt.Add(2 * time.Minute) }
+	// Every page is told how long ago the draw was, so the names stop at the same moment on every screen.
+	ts.Now = func() time.Time { return b.Tournament.BracketDrawnAt.Add(2 * time.Second) }
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, `data-roll-ms="2000"`) {
+		t.Fatal("the page does not say how far into the draw it is")
+	}
+	if page := body(t, ts.get(t, "/admin/bracket", cookie)); !strings.Contains(page, `data-roll-ms="2000"`) {
+		t.Fatal("the admin page does not say how far into the draw it is")
+	}
+	// Once the names have stopped, a page that arrives shows the bracket as it is.
+	ts.Now = func() time.Time { return b.Tournament.BracketDrawnAt.Add(20 * time.Second) }
 	if page := body(t, ts.get(t, "/bracket")); strings.Contains(page, "data-roll-id=") {
-		t.Fatal("draw still playing after a minute")
+		t.Fatal("draw still playing after it ended")
 	}
 
 	// Reset clears the draw; seeding by level total records none.
