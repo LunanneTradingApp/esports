@@ -17,7 +17,7 @@
     <div><dt>Бүтэн баг</dt><dd>{{.Teams}}{{with .Left}} <span class="dim">+{{.}} илүү</span>{{end}}</dd></div>
   </dl>
   {{end}}
-  <p class="dim">Draft-д бэлэн гэдэг нь бүртгэлээ дуусгасан, Steam болон rank-ийг нь «Шалгасан», түвшин тогтоосон тоглогч. <a href="/players">Нийтийн жагсаалт</a> зөвхөн бүртгэл дууссан тоглогчдыг, «Шалгасан» тоглогчийн түвшинг харуулна.</p>
+  <p class="dim">Draft-д бэлэн гэдэг нь бүртгэлээ дуусгасан, Steam болон rank-ийг нь «Шалгасан», түвшин тогтоосон тоглогч. Rank нь олдохгүй тоглогчид «?» түвшин өгнө: draft-д орно, багийн нийлбэрт 0 гэж тооцогдоно. <a href="/players">Нийтийн жагсаалт</a> зөвхөн бүртгэл дууссан тоглогчдыг, «Шалгасан» тоглогчийн түвшинг харуулна.</p>
   <a class="btn small" href="/admin/players.csv" download>CSV татах</a>
 
   <h2>Төлбөр</h2>
@@ -92,6 +92,7 @@
           <input type="hidden" name="rank" value="{{$rank}}">
           <select name="level" aria-label="Түвшин"><option value="">Түвшин</option>
             {{range $levels}}<option value="{{.}}" {{if and $level (eq . (deref $level))}}selected{{end}}>{{.}}</option>{{end}}
+            <option value="0"{{if and $level (eq 0 (deref $level))}} selected{{end}}>?</option>
           </select>
           <select name="review" aria-label="Шалгалт">
             <option value="" {{if eq .Review ""}}selected{{end}}>Шалгаагүй</option>
