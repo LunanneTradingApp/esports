@@ -6,7 +6,8 @@
 <ol class="progress" aria-label="Бүртгэлийн алхам">
   <li {{if eq .Step "eligible"}}aria-current="step"{{else}}class="done"{{end}}>Хураамж</li>
   <li {{if eq .Step "paid"}}aria-current="step"{{else if eq .Step "completed"}}class="done"{{end}}>Мэдээлэл</li>
-  <li {{if eq .Step "completed"}}aria-current="step"{{end}}>Draft</li>
+  <li {{if .AfterDraft}}class="done"{{else if eq .Step "completed"}}aria-current="step"{{end}}>Draft</li>
+  {{if .AfterDraft}}<li aria-current="step">Тэмцээн</li>{{end}}
 </ol>
 {{end}}
 {{if and (eq .Step "ineligible") (or (not .RoleRequired) .Player.HasRole)}}
@@ -99,6 +100,33 @@
     </div>
     <button class="btn">Бүртгэл дуусгах</button>
   </form>
+{{else if and (eq .Step "completed") .AfterDraft}}
+  {{with .Team}}
+  <h1>{{.Label}}</h1>
+  <p>Тэмцээн <strong class="date">11-р сарын 20–22</strong>-нд LUNANNE Discord дээр явагдана.{{with $.TeamPlace}} <strong>Танай баг {{.}}-р байр</strong> эзэллээ.{{end}}</p>
+  {{template "myteam" $}}
+  <section id="matches">
+    {{if $.TeamMatches}}<h2>Танай <em>тоглолтууд</em></h2>
+    <div class="g-matches">{{range $.TeamMatches}}{{template "matchcard" .}}{{end}}</div>
+    {{else if $.BracketMade}}<h2>Танай <em>тоглолтууд</em></h2>
+    <p class="dim">Дараагийн тоглолт тодорхой болмогц энд харагдана.</p>
+    {{else}}<h2>Тоглолтын <em>хуваарь</em></h2>
+    <p class="dim">Тоглолтын хуваарь гармагц энд харагдана.</p>{{end}}
+    <p><a class="btn" href="/bracket">Bracket харах</a></p>
+  </section>
+  {{else}}
+  <h1>Нөөц <em>тоглогч</em></h1>
+  <p>Та draft-аар багт ороогүй нөөц тоглогчоор үлдсэн бөгөөд багт орох боломжтой хэвээр байна. Тэмцээн дуустал багт ороогүй тохиолдолд дүрмийн дагуу хураамжийг тань төлбөр төлсөн данс руу буцаан олгоно.</p>
+  {{end}}
+  <div class="panel">
+    <dl>
+      <dt>Discord</dt><dd>{{.Player.DiscordUsername}}</dd>
+      <dt>Steam</dt><dd>{{.Player.SteamURL}}</dd>
+      <dt>Түвшин</dt><dd>{{if and (eq .Player.Review "ok") .Player.Level}}{{template "lvl" .Player.Level}} <span class="dim">{{if deref .Player.Level}}/ 10{{else}}Rank тодорхойгүй{{end}}</span>{{else}}<span class="dim">—</span>{{end}}</dd>
+    </dl>
+  </div>
+  <p><a href="/bracket">Bracket</a> · <a href="/draft">Draft</a> · <a href="/players">Тоглогчид</a></p>
+  {{template "cuprules"}}
 {{else if eq .Step "completed"}}
   <img class="done-emblem" src="/media/emblem.webp?v=2" width="1120" height="1120" alt="">
   <h1>Бүртгэл <em>амжилттай</em></h1>
@@ -118,35 +146,7 @@
       {{if .Player.Captain}}<dt>Draft</dt><dd>Та багийн ахлагч</dd>{{end}}
     </dl>
   </div>
-  {{with .Team}}
-  <section id="team">
-    <h2>Таны <em>баг</em></h2>
-    <div class="teams one">{{template "teamcard" (teamCardOf .)}}</div>
-    {{if and $.Captain $.TeamLocked}}
-    {{with $.TeamError}}<p class="error">{{.}}</p>{{end}}{{with $.LogoError}}<p class="error">{{.}}</p>{{end}}
-    <p class="hint">Зохион байгуулагч багийн нэр, логог түгжсэн. Солих бол зохион байгуулагчид хандана уу.</p>
-    {{else if $.Captain}}
-    <form method="post" action="/team/name">
-      <input type="hidden" name="csrf" value="{{$.CSRF}}">
-      <label for="team-name">Багийн нэр</label>
-      <input type="text" id="team-name" name="name" value="{{.Name}}" minlength="2" maxlength="24" required placeholder="{{.Label}}"{{if $.TeamError}} aria-invalid="true" aria-describedby="team-error"{{end}}>
-      {{with $.TeamError}}<p class="error" id="team-error">{{.}}</p>{{end}}
-      <p class="hint">Та ахлагч тул багийн нэрийг өгнө. Зохион байгуулагч түгжих хүртэл нэрээ сольж болно.</p>
-      <button class="btn">Нэр хадгалах</button>
-    </form>
-    <form method="post" action="/team/logo" enctype="multipart/form-data" class="logo-form">
-      <input type="hidden" name="csrf" value="{{$.CSRF}}">
-      <label for="team-logo">Багийн лого</label>
-      {{if $.LogoPending}}<div class="logo-wait"><img src="{{$.LogoPending}}" alt="Шалгагдаж буй лого" width="72" height="72"><p>Зохион байгуулагч шалгаж байна. Зөвшөөрсний дараа draft, bracket дээр харагдана.</p></div>
-      {{else if $.LogoRejected}}<p class="error">Лого зөвшөөрөгдсөнгүй, өөр зураг оруулна уу.</p>{{end}}
-      <input type="file" id="team-logo" name="logo" accept="image/png,image/jpeg,image/webp" required{{if $.LogoError}} aria-invalid="true" aria-describedby="logo-error"{{end}}>
-      {{with $.LogoError}}<p class="error" id="logo-error">{{.}}</p>{{end}}
-      <p class="hint">PNG, JPG эсвэл WebP, 2 MB хүртэл. Дөрвөлжин зураг тохиромжтой; бусдыг голоос нь дөрвөлжин болгож тайрна. Зохион байгуулагч зөвшөөрсний дараа бусдад харагдана. Зохион байгуулагч түгжих хүртэл сольж болно.</p>
-      <button class="btn">Лого оруулах</button>
-    </form>
-    {{end}}
-  </section>
-  {{end}}
+  {{template "myteam" .}}
   <p><a href="/players">Бүртгүүлсэн бүх тоглогчийг харах</a> · <a href="/draft">Draft</a> · <a href="/bracket">Bracket</a></p>
   {{template "cuprules"}}
 {{end}}
@@ -204,3 +204,34 @@
       </dl>
     </div>
 {{end}}
+
+{{/* The player's team, and for its captain the name and logo forms; the page's data is the dot. */}}
+{{define "myteam"}}{{with .Team}}
+  <section id="team">
+    <h2>Таны <em>баг</em></h2>
+    <div class="teams one">{{template "teamcard" (teamCardOf .)}}</div>
+    {{if and $.Captain $.TeamLocked}}
+    {{with $.TeamError}}<p class="error">{{.}}</p>{{end}}{{with $.LogoError}}<p class="error">{{.}}</p>{{end}}
+    <p class="hint">Зохион байгуулагч багийн нэр, логог түгжсэн. Солих бол зохион байгуулагчид хандана уу.</p>
+    {{else if $.Captain}}
+    <form method="post" action="/team/name">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <label for="team-name">Багийн нэр</label>
+      <input type="text" id="team-name" name="name" value="{{.Name}}" minlength="2" maxlength="24" required placeholder="{{.Label}}"{{if $.TeamError}} aria-invalid="true" aria-describedby="team-error"{{end}}>
+      {{with $.TeamError}}<p class="error" id="team-error">{{.}}</p>{{end}}
+      <p class="hint">Та ахлагч тул багийн нэрийг өгнө. Зохион байгуулагч түгжих хүртэл нэрээ сольж болно.</p>
+      <button class="btn">Нэр хадгалах</button>
+    </form>
+    <form method="post" action="/team/logo" enctype="multipart/form-data" class="logo-form">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <label for="team-logo">Багийн лого</label>
+      {{if $.LogoPending}}<div class="logo-wait"><img src="{{$.LogoPending}}" alt="Шалгагдаж буй лого" width="72" height="72"><p>Зохион байгуулагч шалгаж байна. Зөвшөөрсний дараа draft, bracket дээр харагдана.</p></div>
+      {{else if $.LogoRejected}}<p class="error">Лого зөвшөөрөгдсөнгүй, өөр зураг оруулна уу.</p>{{end}}
+      <input type="file" id="team-logo" name="logo" accept="image/png,image/jpeg,image/webp" required{{if $.LogoError}} aria-invalid="true" aria-describedby="logo-error"{{end}}>
+      {{with $.LogoError}}<p class="error" id="logo-error">{{.}}</p>{{end}}
+      <p class="hint">PNG, JPG эсвэл WebP, 2 MB хүртэл. Дөрвөлжин зураг тохиромжтой; бусдыг голоос нь дөрвөлжин болгож тайрна. Зохион байгуулагч зөвшөөрсний дараа бусдад харагдана. Зохион байгуулагч түгжих хүртэл сольж болно.</p>
+      <button class="btn">Лого оруулах</button>
+    </form>
+    {{end}}
+  </section>
+{{end}}{{end}}

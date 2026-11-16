@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"html/template"
+	"slices"
 	"strings"
 
 	"lunanne-esports/models"
@@ -38,6 +39,36 @@ type registerPage struct {
 	LogoError    string
 	// TeamLocked is set once an organizer locks the teams: the captain's name and logo forms give way to a note.
 	TeamLocked bool
+	// AfterDraft is set once the draft is over: the page is about the team and its matches, or, for a
+	// player left without a team, about being a reserve.
+	AfterDraft bool
+	// BracketMade, TeamMatches and TeamPlace follow the player's team through the cup.
+	BracketMade bool
+	TeamMatches []matchView
+	TeamPlace   string
+}
+
+// teamMatches lists the team's matches in the order they are played, byes left out.
+func teamMatches(b bracketState, team uint) []matchView {
+	all := slices.Clone(b.Opening)
+	all = append(all, b.Chance...)
+	for _, g := range b.Groups {
+		all = append(all, g.Matches...)
+	}
+	for _, r := range b.Playoff {
+		all = append(all, r.Matches...)
+	}
+	if b.Third != nil {
+		all = append(all, *b.Third)
+	}
+	var out []matchView
+	for _, m := range all {
+		plays := (m.Team1ID != nil && *m.Team1ID == team) || (m.Team2ID != nil && *m.Team2ID == team)
+		if plays && m.Status != models.MatchBye {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 func (s *Server) step(p *models.Player) string {
@@ -116,6 +147,24 @@ func (s *Server) register(c fiber.Ctx) error {
 				return err
 			}
 			page.LogoError = logoErrors[c.Query("logo")]
+		}
+		draft, err := loadDraft(s.DB)
+		if err != nil {
+			return err
+		}
+		page.AfterDraft = draft.Done()
+		if page.AfterDraft && team != nil {
+			b, err := loadBracket(s.DB)
+			if err != nil {
+				return err
+			}
+			page.BracketMade = b.Matches > 0
+			page.TeamMatches = teamMatches(b, team.ID)
+			for _, p := range b.Placements {
+				if p.Team != nil && p.Team.ID == team.ID {
+					page.TeamPlace = p.Place
+				}
+			}
 		}
 	}
 	return s.render(c, "register", page)
