@@ -103,7 +103,9 @@
 {{else if and (eq .Step "completed") .AfterDraft}}
   {{with .Team}}
   <h1>{{.Label}}</h1>
-  <p>Тэмцээн <strong class="date">11-р сарын 20–22</strong>-нд LUNANNE Discord дээр явагдана.{{with $.TeamPlace}} <strong>Танай баг {{.}}-р байр</strong> эзэллээ.{{end}}</p>
+  <p>Тэмцээн <strong class="date">11-р сарын 20–22</strong>-нд LUNANNE Discord дээр явагдана.</p>
+  {{if $.TeamOut}}<p class="team-standing out"><strong>Танай баг хасагдлаа{{with $.TeamPlace}} ({{.}}-р байр){{end}}.</strong> Тэмцээнд оролцсонд баярлалаа!</p>
+  {{else if $.TeamPlace}}<p class="team-standing"><strong>Танай баг {{$.TeamPlace}}-р байр эзэллээ.</strong></p>{{end}}
   {{template "myteam" $}}
   <section id="matches">
     {{if $.TeamMatches}}<h2>Танай <em>тоглолтууд</em></h2>
