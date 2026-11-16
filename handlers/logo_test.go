@@ -114,11 +114,17 @@ func TestCaptainLogoNeedsApproval(t *testing.T) {
 	if !strings.Contains(admin, "Хүлээгдэж буй лого") || !strings.Contains(admin, fmt.Sprintf(`action="/admin/teams/%d/logo/approve"`, team.ID)) {
 		t.Fatal("organizer does not see the waiting logo")
 	}
+	if page := body(t, ts.get(t, "/admin/bracket", org)); !strings.Contains(page, "Хүлээгдэж буй 1 лого") || !strings.Contains(page, `href="/admin/draft#logos"`) {
+		t.Fatal("the organizer's bracket page does not point at the waiting logo")
+	}
 	if res := act("approve"); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/admin/draft#logos" {
 		t.Fatalf("approve: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	if admin := body(t, ts.get(t, "/admin/draft", org)); strings.Contains(admin, "Хүлээгдэж буй лого") {
 		t.Fatal("approved logo still waiting")
+	}
+	if page := body(t, ts.get(t, "/admin/bracket", org)); strings.Contains(page, "Хүлээгдэж буй") {
+		t.Fatal("the bracket page still points at a logo once approved")
 	}
 
 	res := ts.get(t, logo)

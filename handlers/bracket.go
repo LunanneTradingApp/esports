@@ -1592,6 +1592,8 @@ type bracketPage struct {
 	Bracket bracketState
 	OBS     bool
 	MyTeam  uint // the signed-in viewer's team, marked on the public bracket; 0 for none
+	// PendingLogos counts captains' logos waiting for an organizer, pointed at from the organizer's page.
+	PendingLogos int64
 }
 
 func (s *Server) adminBracket(c fiber.Ctx) error {
@@ -1600,7 +1602,11 @@ func (s *Server) adminBracket(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, "adminbracket", bracketPage{CSRF: csrf, Bracket: b})
+	page := bracketPage{CSRF: csrf, Bracket: b}
+	if err := s.DB.Model(&models.TeamLogo{}).Where("status = ?", models.LogoPending).Count(&page.PendingLogos).Error; err != nil {
+		return err
+	}
+	return s.render(c, "adminbracket", page)
 }
 
 // bracket is the public bracket; ?obs=1 drops the header for a stream overlay.

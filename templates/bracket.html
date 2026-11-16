@@ -48,7 +48,7 @@
 {{/* The second-chance format's round-1 losers, by rounds won in their loss; a draw settled a tie. */}}
 {{define "losers"}}<div class="scroll"><table class="pool standings losers">
   <tr><th>#</th><th>Баг</th><th title="1-р тойрогт хожигдсон тоглолтдоо авсан round">Round</th><th>Дараа нь</th></tr>
-  {{range .}}<tr data-team="{{.Team.ID}}"><td class="n place">{{.Rank}}</td><td class="name"><span class="team-cell">{{template "mono" .Team}}<span data-roll>{{.Team.Label}}</span></span></td><td>{{.Rounds}}</td><td class="dim">{{if eq .Rank 1}}Шөвгийн 8{{else}}2-р боломж{{end}}{{if .Drawn}} · сугалаагаар{{end}}</td></tr>{{end}}
+  {{range .}}<tr data-team="{{.Team.ID}}"><td class="n place">{{.Rank}}</td><td class="name"><span class="team-cell">{{template "mono" .Team}}<span data-roll>{{.Team.Label}}</span></span></td><td>{{.Rounds}}{{if .Drawn}}<small class="dim drawn">сугалаа</small>{{end}}</td><td class="dim">{{if eq .Rank 1}}Шөвгийн 8{{else}}2-р боломж{{end}}</td></tr>{{end}}
 </table></div>{{end}}
 
 {{define "results"}}{{with .Champion}}<section class="champ">
@@ -210,6 +210,7 @@
   {{template "adminnav" "bracket"}}
   {{$csrf := .CSRF}}{{$b := .Bracket}}
   {{if $b.Draft.Teams}}{{template "teamlock" (teamlock $csrf $b.Tournament.TeamsLockedAt "bracket")}}{{end}}
+  {{with .PendingLogos}}<p class="logo-notice">Хүлээгдэж буй {{.}} лого байна. <a href="/admin/draft#logos">Draft хуудаснаас зөвшөөрнө</a></p>{{end}}
   <datalist id="maps"><option>Ancient</option><option>Anubis</option><option>Dust2</option><option>Inferno</option><option>Mirage</option><option>Nuke</option><option>Overpass</option><option>Train</option></datalist>
 
   {{if not $b.Matches}}

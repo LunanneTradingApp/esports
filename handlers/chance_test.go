@@ -92,7 +92,7 @@ func TestSecondChanceBracket(t *testing.T) {
 		t.Fatalf("second chance again: %d", res.StatusCode)
 	}
 	b = ts.bracketState(t)
-	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "2-р <em>боломж</em>") || !strings.Contains(page, "Хожигдогчдын <em>эрэмбэ</em>") || !strings.Contains(page, "· сугалаагаар") || !strings.Contains(page, "Ялагчдын <em>эрэмбэ</em>") {
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "2-р <em>боломж</em>") || !strings.Contains(page, "Хожигдогчдын <em>эрэмбэ</em>") || strings.Count(page, `<small class="dim drawn">сугалаа</small>`) != 4 || strings.Contains(page, "· сугалаагаар") || !strings.Contains(page, "Ялагчдын <em>эрэмбэ</em>") {
 		t.Fatal("the public page must show both rankings and the second chance")
 	}
 	if page := body(t, ts.get(t, "/admin/bracket", cookie)); !strings.Contains(page, "Ялагчдын <em>эрэмбэ</em>") {
