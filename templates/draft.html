@@ -225,6 +225,23 @@
   {{template "draftboard" .}}
 </main>
 <script src="/static/htmx.min.js"></script>
+<script>
+  // A pick takes two taps on the same player: the first marks it, the second sends it. Some in-app browsers
+  // (Discord's) drop confirm() and answer no, which left captains unable to pick. A mark lapses after 8 s.
+  (() => {
+    let timer;
+    const disarm = () => document.querySelectorAll('form[data-pick].armed').forEach(f => f.classList.remove('armed'));
+    document.addEventListener('submit', e => {
+      const f = e.target;
+      if (!f.matches('form[data-pick]') || f.classList.contains('armed')) return;
+      e.preventDefault();
+      disarm();
+      f.classList.add('armed');
+      clearTimeout(timer);
+      timer = setTimeout(disarm, 8000);
+    });
+  })();
+</script>
 {{template "sfx"}}
 </body>
 </html>
@@ -246,9 +263,9 @@
   <section class="my-turn" aria-labelledby="my-turn">
     <h2 id="my-turn">Таны <em>ээлж</em></h2>
     <p>{{$d.PickNo}}-р сонголт. {{with $d.PotLimit}}{{.}}-р савнаас сонгоно. {{end}}Багтаа авах тоглогчоо дарж сонгоно уу. Сонгосны дараа буцаах бол зохион байгуулагчид хэлнэ.</p>
-    <ul class="pick-grid">{{range $d.Pool}}{{if $d.CaptainMay .}}<li><form method="post" action="/draft/pick" data-top onsubmit="return confirm('{{.Name}}-г сонгох уу?')">
+    <ul class="pick-grid">{{range $d.Pool}}{{if $d.CaptainMay .}}<li><form method="post" action="/draft/pick" data-top data-pick>
       <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="pick" value="{{$d.PickNo}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
-      <button>{{template "lvl" .Level}}{{template "ava" .}}<span class="who"><b>{{.Name}}</b><small>{{with .Steam}}Steam: {{.}} · {{end}}{{.Location}}</small></span></button>
+      <button>{{template "lvl" .Level}}{{template "ava" .}}<span class="who"><b>{{.Name}}</b><small>{{with .Steam}}Steam: {{.}} · {{end}}{{.Location}}</small></span><span class="sure">Дахин дарж сонгоно</span></button>
     </form></li>{{end}}{{end}}</ul>
   </section>
   {{end}}

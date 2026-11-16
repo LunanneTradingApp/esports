@@ -76,3 +76,27 @@ func TestLoginMoveKeepsNext(t *testing.T) {
 		t.Fatalf("status %d, location %q", res.StatusCode, res.Header.Get("Location"))
 	}
 }
+
+// Some in-app browsers drop confirm() and answer no, so the pick is confirmed by a second tap on the page.
+func TestCaptainPickAsksOnPage(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 10)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID)
+	ts.spin(t, cookie, csrf, 0)
+	ts.Now = func() time.Time { return time.Now().Add(time.Minute) } // past the wheel's turn
+
+	captain, _ := ts.login(t, p[0])
+	for _, path := range []string{"/draft", "/draft/board"} {
+		page := body(t, ts.get(t, path, captain))
+		if !strings.Contains(page, `action="/draft/pick"`) {
+			t.Fatalf("%s: captain sees no pick buttons", path)
+		}
+		if strings.Contains(page, "confirm(") {
+			t.Fatalf("%s: the pick still asks through confirm()", path)
+		}
+		if !strings.Contains(page, "data-pick") || !strings.Contains(page, "Дахин дарж сонгоно") {
+			t.Fatalf("%s: the pick has no on-page confirmation", path)
+		}
+	}
+}
