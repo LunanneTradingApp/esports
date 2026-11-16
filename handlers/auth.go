@@ -16,16 +16,31 @@ import (
 
 func (s *Server) login(c fiber.Ctx) error {
 	// The state cookie must be set on the host Discord redirects back to; "moved" stops a loop if a proxy rewrites Host.
+	next := c.Query("next")
+	if !returnPages[next] {
+		next = ""
+	}
 	if base, err := url.Parse(s.BaseURL); err == nil && base.Host != "" && c.Host() != base.Host && c.Query("moved") == "" {
-		return c.Redirect().Status(fiber.StatusSeeOther).To(s.BaseURL + "/auth/discord?moved=1")
+		to := s.BaseURL + "/auth/discord?moved=1"
+		if next != "" {
+			to += "&next=" + next
+		}
+		return c.Redirect().Status(fiber.StatusSeeOther).To(to)
 	}
 	state, err := randomToken()
 	if err != nil {
 		return err
 	}
 	s.setCookie(c, stateCookie, state, 10*time.Minute)
+	if next != "" {
+		s.setCookie(c, nextCookie, next, 10*time.Minute)
+	}
 	return c.Redirect().Status(fiber.StatusSeeOther).To(s.Discord.AuthURL(state))
 }
+
+// returnPages are the pages a sign-in may come back to instead of /register; anything else in ?next= is
+// ignored, so a link cannot send a fresh session off the site.
+var returnPages = map[string]bool{"/draft": true}
 
 func (s *Server) callback(c fiber.Ctx) error {
 	state := c.Cookies(stateCookie)
@@ -61,7 +76,14 @@ func (s *Server) callback(c fiber.Ctx) error {
 		return err
 	}
 	s.setCookie(c, sessionCookie, cookie, sessionLife)
-	return c.Redirect().Status(fiber.StatusSeeOther).To("/register")
+	to := "/register"
+	if next := c.Cookies(nextCookie); returnPages[next] {
+		to = next
+	}
+	if c.Cookies(nextCookie) != "" {
+		s.setCookie(c, nextCookie, "", -time.Hour)
+	}
+	return c.Redirect().Status(fiber.StatusSeeOther).To(to)
 }
 
 // upsertPlayer never rewrites a whole row: an admin may mark this player paid

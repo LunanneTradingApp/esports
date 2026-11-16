@@ -16,6 +16,7 @@ import (
 const (
 	sessionCookie = "lunanne_session"
 	stateCookie   = "lunanne_state"
+	nextCookie    = "lunanne_next" // the page a sign-in comes back to
 	sessionLife   = 30 * 24 * time.Hour
 )
 

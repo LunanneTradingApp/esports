@@ -219,7 +219,7 @@
 
 {{define "draft"}}{{template "top" "Draft"}}
 <body{{if .OBS}} class="obs"{{end}}>
-{{if not .OBS}}<header class="bar">{{template "brand"}}<nav>{{template "soundtoggle"}}<a href="/players">Тоглогчид</a><a href="/bracket">Bracket</a></nav></header>{{end}}
+{{if not .OBS}}<header class="bar">{{template "brand"}}<nav>{{template "soundtoggle"}}<a href="/players">Тоглогчид</a><a href="/bracket">Bracket</a>{{if .SignedOut}}<a href="/auth/discord?next=/draft">Нэвтрэх</a>{{end}}</nav></header>{{end}}
 <main class="wide">
   {{if not .OBS}}<h1>Live <em>draft</em></h1>{{end}}
   {{template "draftboard" .}}
@@ -241,6 +241,7 @@
   <ul class="chips">{{range $d.Pool}}<li>{{template "lvl" .Level}} {{template "who" .}}</li>{{end}}</ul>
   {{end}}
   {{else}}
+  {{if and .SignedOut (not $d.Done)}}<p class="signin-note">Ахлагч бол Discord-оор нэвтэрч сонголтоо хийнэ. Ээлж ирэхэд сонгох товч энд гарна. <a class="btn small" href="/auth/discord?next=/draft">Нэвтрэх</a></p>{{end}}
   {{if .MyTurn}}
   <section class="my-turn" aria-labelledby="my-turn">
     <h2 id="my-turn">Таны <em>ээлж</em></h2>
