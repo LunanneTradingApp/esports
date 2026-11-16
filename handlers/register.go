@@ -50,6 +50,37 @@ type registerPage struct {
 	TeamMatches []matchView
 	TeamPlace   string
 	TeamOut     bool
+	TeamNote    string // what comes next for a team that lost but is not out
+}
+
+// teamNote tells a team that lost a match but is not out what comes next: after round 1 of the
+// second-chance format, the losers' ranking and then either the quarter-finals or the second chance; after
+// a semi-final with a third-place match, that match. "" for every other team.
+func teamNote(b bracketState, team uint) string {
+	ms := teamMatches(b, team)
+	if len(ms) == 0 {
+		return ""
+	}
+	var rank int
+	for _, t := range b.Seeded {
+		if t.ID == team {
+			rank = t.ChanceRank
+		}
+	}
+	last := ms[len(ms)-1]
+	lost := last.Status == models.MatchDone && last.WinnerTeamID != nil && *last.WinnerTeamID != team
+	switch {
+	case last.Stage == models.StageOpening && lost && rank == 0:
+		return "Танай баг 1-р тойрогт хожигдсон ч хасагдаагүй. Хожигдогчдын эрэмбэ гарахыг хүлээнэ үү: 1-р байр шөвгийн 8-д шууд гарна, 2–5-р байр 2-р боломжид тоглоно."
+	case last.Stage == models.StageOpening && lost && rank == 1:
+		return "Танай баг хожигдогчдын эрэмбэд 1-р байр авч шөвгийн 8-д шууд гарлаа. Хуваарь гармагц энд харагдана."
+	case last.Stage == models.StageChance && last.Status != models.MatchDone && rank > 0:
+		return fmt.Sprintf("Танай баг хожигдогчдын эрэмбэд %d-р байр авч 2-р боломжид тоглоно. Хожвол шөвгийн 8-д гарна.", rank)
+	case last.Stage == models.StageThird && last.Status != models.MatchDone,
+		last.Stage == models.StagePlayoff && lost && last.LoserMatchID != nil:
+		return "Танай баг хагас шигшээд хожигдсон ч 3-р байрын төлөө тоглоно."
+	}
+	return ""
 }
 
 // teamStanding says where the team stands: its final place once placings are out; before that, whether it
@@ -230,6 +261,9 @@ func (s *Server) register(c fiber.Ctx) error {
 			page.BracketMade = b.Matches > 0
 			page.TeamMatches = teamMatches(b, team.ID)
 			page.TeamPlace, page.TeamOut = teamStanding(b, team.ID)
+			if !page.TeamOut && page.TeamPlace == "" {
+				page.TeamNote = teamNote(b, team.ID)
+			}
 		}
 	}
 	return s.render(c, "register", page)

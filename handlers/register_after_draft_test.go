@@ -89,8 +89,11 @@ func TestRegisterShowsEliminated(t *testing.T) {
 	b := ts.bracketState(t)
 	play(b.Opening)
 	member := page(b.Opening[0].Team2.ID)
-	if strings.Contains(member, "хасагдлаа") {
-		t.Error("a round-1 loser of the second-chance format is not out")
+	if strings.Contains(member, "хасагдлаа") || !strings.Contains(member, "Хожигдогчдын эрэмбэ гарахыг хүлээнэ үү") {
+		t.Error("a round-1 loser of the second-chance format is not out, and waits for the losers' ranking")
+	}
+	if p := page(b.Opening[0].Team1.ID); strings.Contains(p, "хүлээнэ үү") {
+		t.Error("a round-1 winner gets the losers' note")
 	}
 	if !strings.Contains(member, "Танай <em>тоглолтууд</em>") || !strings.Contains(member, b.Opening[0].Team1.Label) || strings.Contains(member, `action="/team/name"`) || strings.Contains(member, `action="/team/logo"`) {
 		t.Error("a member's page must show the team's matches without the captain's forms")
@@ -98,6 +101,12 @@ func TestRegisterShowsEliminated(t *testing.T) {
 
 	ts.post(t, "/admin/bracket/chance", url.Values{"csrf": {orgCSRF}}, org)
 	b = ts.bracketState(t)
+	if p := page(b.Losers[0].Team.ID); !strings.Contains(p, "шөвгийн 8-д шууд гарлаа") {
+		t.Error("the best loser is told it goes straight to the quarter-finals")
+	}
+	if p := page(b.Chance[0].Team1.ID); !strings.Contains(p, "хожигдогчдын эрэмбэд 2-р байр авч 2-р боломжид тоглоно") {
+		t.Error("a second-chance team is told its rank and that it plays the second chance")
+	}
 	play(b.Chance)
 	for _, m := range b.Chance {
 		if p := page(m.Team2.ID); !strings.Contains(p, "Танай баг хасагдлаа (9–10-р байр)") {
@@ -116,7 +125,7 @@ func TestRegisterShowsEliminated(t *testing.T) {
 	}
 	semis := ts.bracketState(t).Playoff[1].Matches
 	play(semis)
-	if p := page(semis[0].Team2.ID); strings.Contains(p, "хасагдлаа") {
+	if p := page(semis[0].Team2.ID); strings.Contains(p, "хасагдлаа") || !strings.Contains(p, "3-р байрын төлөө тоглоно") {
 		t.Error("a semi-final loser still plays for third place")
 	}
 }
