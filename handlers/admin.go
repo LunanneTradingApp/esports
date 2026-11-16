@@ -70,11 +70,15 @@ type adminPage struct {
 	Ranks    []paymentTab
 	Summary  rankSummary
 	Levels   []int
+	// Closed, CloseAt and CloseInput describe when registration closes: for reading, and for the form.
+	Closed              bool
+	CloseAt, CloseInput string
 }
 
 func (s *Server) adminRoutes(app *fiber.App) {
 	admin := app.Group("/admin", s.requireAdmin)
 	admin.Get("/", s.adminHome)
+	admin.Post("/registration", s.adminRegistration)
 	admin.Post("/payments/:id/link", s.adminLink)
 	admin.Post("/payments/:id/resolve", s.adminResolve)
 	admin.Post("/players/:id/override", s.adminOverride)
@@ -128,6 +132,10 @@ func (s *Server) adminHome(c fiber.Ctx) error {
 		Rank:     c.Query("rank"),
 		Ranks:    rankFilters,
 	}
+	closeAt := s.closeAt()
+	page.Closed = !s.Now().Before(closeAt)
+	page.CloseAt = rules.CloseText(closeAt)
+	page.CloseInput = closeAt.In(rules.Zone).Format("2006-01-02T15:04")
 	for level := rules.LevelMax; level >= rules.LevelMin; level-- {
 		page.Levels = append(page.Levels, level)
 	}

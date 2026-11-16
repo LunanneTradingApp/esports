@@ -24,6 +24,8 @@ type registerPage struct {
 	Errors                      map[string]string
 	RoleRequired                bool
 	MonthsRequired              bool
+	// CloseAt is when registration closes, as rules.CloseText writes it.
+	CloseAt string
 	// Team is the player's drafted team, once the draft placed them; captains can name it.
 	Team      *draftTeam
 	Captain   bool
@@ -39,7 +41,7 @@ func (s *Server) step(p *models.Player) string {
 		return "notopen"
 	}
 
-	if !s.Now().Before(rules.Close) {
+	if s.closed() {
 		return "closed"
 	}
 
@@ -52,6 +54,7 @@ func (s *Server) registerPage(p *models.Player, session *models.Session) registe
 		Step:           s.step(p),
 		RoleRequired:   rules.RoleRequired,
 		MonthsRequired: rules.MonthsRequired,
+		CloseAt:        rules.CloseText(s.closeAt()),
 		Player:         p,
 		CSRF:           session.CSRFToken,
 		BankName:       s.BankName,

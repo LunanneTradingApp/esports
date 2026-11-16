@@ -286,7 +286,7 @@ func TestHomeAfterClose(t *testing.T) {
 	ts.addPlayer(t, models.Player{DiscordID: "3", Status: rules.StatusPaid})
 
 	open := body(t, ts.get(t, "/"))
-	for _, s := range []string{heroOpen, "Бүртгэл 11.15-ны өдрийг дуустал нээлттэй.", "<h2>Өрсөлдөхөд <em>бэлэн үү?</em></h2>", `href="/register" class="pill pill-line">Бүртгүүлэх`, `href="/register" class="pill">Бүртгүүлэх`, `href="/players">Тоглогчид`} {
+	for _, s := range []string{"<b>Бүртгэл нээлттэй</b> · <span>11.15, 23:59 хүртэл</span>", "Бүртгэл 11.15, 23:59 хүртэл нээлттэй.", `<time datetime="2026-11-16T00:00+08:00">11.15, 23:59</time>`, "<h2>Өрсөлдөхөд <em>бэлэн үү?</em></h2>", `href="/register" class="pill pill-line">Бүртгүүлэх`, `href="/register" class="pill">Бүртгүүлэх`, `href="/players">Тоглогчид`} {
 		if !strings.Contains(open, s) {
 			t.Errorf("index.html drifted from closedCopy: %q", s)
 		}

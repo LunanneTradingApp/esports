@@ -55,11 +55,24 @@ const (
 )
 
 var (
-	Open  = mustTime("2026-11-04T00:00:00+08:00")
-	Close = mustTime("2026-11-16T00:00:00+08:00") // exclusive
+	Open = mustTime("2026-11-04T00:00:00+08:00")
+	// Close seeds the tournament row's CloseAt, which organizers then move on the admin page; exclusive.
+	Close = mustTime("2026-11-16T00:00:00+08:00")
+	// Zone is the organizers' clock, for times people read and type.
+	Zone = time.FixedZone("+08:00", 8*60*60)
 
 	steamURL = regexp.MustCompile(`^https://steamcommunity\.com/(id/[A-Za-z0-9_-]+|profiles/\d{17})/?$`)
 )
+
+// CloseText is how the site writes a close time, like "11.16, 19:00"; a midnight close reads as the
+// last minute of the day before, so 11.16 00:00 is "11.15, 23:59".
+func CloseText(t time.Time) string {
+	t = t.In(Zone)
+	if t.Hour() == 0 && t.Minute() == 0 {
+		t = t.Add(-time.Minute)
+	}
+	return t.Format("01.02, 15:04")
+}
 
 func mustTime(s string) time.Time {
 	t, err := time.Parse(time.RFC3339, s)
