@@ -56,6 +56,9 @@ type Team struct {
 	DraftOrder *int `gorm:"uniqueIndex:idx_team_order"`
 	// Seed is the team's bracket position; nil until the bracket is made.
 	Seed *int
+	// ChanceRank is the team's place among the round-1 losers of the second-chance format, 1 = most rounds
+	// won (ties drawn); nil for every other team and format.
+	ChanceRank *int
 	// LogoAt is when the team's current logo was approved; nil while the team has none. Its time is in the
 	// logo's address, so a new logo is never served from a browser's cache of the old one.
 	LogoAt *time.Time
@@ -140,6 +143,11 @@ const (
 
 	StageGroup   = "group"
 	StagePlayoff = "playoff"
+	// The second-chance format for 10 teams: round 1 (opening), the losers' second chance, then the playoff
+	// with a third-place match.
+	StageOpening = "opening"
+	StageChance  = "chance"
+	StageThird   = "third"
 )
 
 // Match is one series between two teams. Playoff matches name the match their winner goes to.
@@ -154,6 +162,8 @@ type Match struct {
 	Team2ID      *uint
 	NextMatchID  *uint
 	NextSlot     int    `gorm:"not null;default:0"` // 1 or 2: which side of the next match the winner takes
+	LoserMatchID *uint  // the match the loser goes to: a semi-final's loser plays for third place
+	LoserSlot    int    `gorm:"not null;default:0"` // 1 or 2: which side of that match the loser takes
 	BestOf       int    `gorm:"not null"`
 	Status       string `gorm:"not null"`
 	WinnerTeamID *uint

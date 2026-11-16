@@ -193,6 +193,8 @@
   .bar nav { display: flex; align-items: center; gap: 20px; }
   .bar nav a { color: #fff; font-weight: 800; text-decoration: none; text-underline-offset: 4px; }
   .bar nav a:hover { text-decoration: underline; }
+  /* Phones: the links go under the logo instead of pushing the page wider than the screen. */
+  @media (max-width: 560px) { .bar { flex-wrap: wrap; row-gap: 12px; } .bar nav { gap: 16px; } }
 
   /* draft board. Red means "now" and nothing else: the team on the clock, the slot it fills, the newest pick. */
   .board { display: grid; gap: 14px; margin-top: 8px; }
@@ -357,6 +359,41 @@
   .t-slot { position: relative; padding: 8px 0 32px; }
   .t-round:not(:last-child) .t-pair::after { content: ""; position: absolute; top: 25%; bottom: 25%; right: -28px; width: 28px; border: 2px solid #3a3a42; border-left: 0; }
   .t-round:not(:first-child) .t-slot::before { content: ""; position: absolute; top: 50%; left: -28px; width: 28px; border-top: 2px solid #3a3a42; }
+  /* The second-chance format as one bracket (flow.go places it): wide screens only; narrower ones get the
+     stages one under another. */
+  .flow-wrap { overflow-x: auto; margin-top: 8px; }
+  .flow { position: relative; }
+  .flow > .fm, .flow > .frank, .flow > .fh, .flow > .fnote, .flow > .fdraw, .flow > .fcup { position: absolute; }
+  .flow-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .flow-lines path { fill: none; stroke: #3a3a42; stroke-width: 2; }
+  .flow-lines path.drop { stroke: var(--red); stroke-dasharray: 6 5; opacity: .75; }
+  .flow .fh { margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 1rem; letter-spacing: .06em; text-align: center; }
+  .flow .fh.lane { text-align: left; color: var(--muted); border-bottom: 1px dashed #5a2a33; }
+  .ftag { flex: none; margin: 0 8px 0 4px; font-size: .66rem; font-weight: 700; letter-spacing: .04em; color: #8a8a93; white-space: nowrap; }
+  .flow .frank { background: #18181c; box-shadow: inset 0 0 0 1px #2c2c33; }
+  .flow .m-side { font-size: .88rem; }
+  .flow .ftag { margin: 0 6px 0 2px; font-size: .6rem; }
+  .flow .frank .m-label { padding: 0 10px; }
+  .flow .frank .m-side { padding-right: 0; }
+  .flow .frank .m-side.up { background: rgba(233,2,50,.12); }
+  .flow .frank .rk { width: 16px; color: #8a8a93; font-style: italic; }
+  .flow .frank .to { width: 56px; font-size: .72rem; font-weight: 700; color: #8a8a93; text-align: center; }
+  .flow .frank-wait { margin: 0; padding: 12px 14px 16px; font-size: .85rem; }
+  .flow .fnote { margin: 0; font-size: .8rem; font-weight: 700; color: var(--text); }
+  .flow .fnote span { color: #e2627c; }
+  .flow .fdraw { writing-mode: vertical-rl; transform: rotate(180deg); font-size: .72rem; font-weight: 800; letter-spacing: .2em; color: #8a8a93; text-transform: uppercase; background: var(--ink); padding: 6px 2px; }
+  .flow .fcup { width: 120px; height: 120px; background: url("/media/emblem.webp?v=2") center / contain no-repeat; filter: drop-shadow(0 16px 26px rgba(0,0,0,.55)); }
+  .flow-fallback { display: none; }
+  @media (max-width: 1100px) {
+    .flow-wrap { display: none; }
+    .flow-fallback { display: block; }
+  }
+  /* the third-place match under the final, in the final's column */
+  .t-third { margin-top: 18px; }
+  .t-third h3 { margin: 0 0 6px; font-size: .85rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); text-align: center; }
+  .t-final .t-third .m { box-shadow: inset 0 0 0 1px #2c2c33; }
+  .t-final .t-third .m-side { padding-top: 8px; padding-bottom: 8px; font-size: inherit; }
+  body.obs .chance-stage p.dim { display: none; }
   /* the cup sits over the grand final */
   .t-final .t-slot::after { content: ""; position: absolute; left: 50%; bottom: calc(100% - 4px); width: 168px; height: 168px; transform: translateX(-50%); background: url("/media/emblem.webp?v=2") center / contain no-repeat; filter: drop-shadow(0 16px 26px rgba(0,0,0,.55)); pointer-events: none; }
   .t-final .m { box-shadow: inset 0 0 0 1px #4a4a52, 0 18px 40px -18px rgba(0,0,0,.8); }
