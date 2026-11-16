@@ -135,6 +135,7 @@
   </section>
   {{end}}
   <p><a href="/players">Бүртгүүлсэн бүх тоглогчийг харах</a> · <a href="/draft">Draft</a> · <a href="/bracket">Bracket</a></p>
+  {{template "cuprules"}}
 {{end}}
 </main>
 <script src="/static/htmx.min.js"></script>
@@ -167,7 +168,7 @@
 {{define "paywait"}}<p class="status" role="status">Төлбөр баталгаажихыг хүлээж байна. Шилжүүлэг банкнаас ирэхэд хэдэн минут болж магадгүй.</p>
 <button type="button" class="btn" hx-get="/register/status" hx-target="#pay-status" hx-disabled-elt="this">Төлбөр дахин шалгах</button>{{end}}
 
-{{/* The rules and the prizes: on the fee step and, after the close, for everyone who did not pay. */}}
+{{/* The rules and the prizes: on the fee step, on a registered player's page and, after the close, for everyone who did not pay. */}}
 {{define "cuprules"}}
     <h2>Дүрэм</h2>
     <ul class="steps">
