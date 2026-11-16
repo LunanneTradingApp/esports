@@ -45,6 +45,7 @@ type bracketTeam struct {
 	Seed    int
 	Total   int
 	Members []draftMember
+	Short   string // the label without «-ийн баг» for an unnamed team
 	Mono    string // two letters standing in for a logo
 	Hue     int    // the team's colour on its monogram
 	// ChanceRank is the team's place among the round-1 losers in the second-chance format; 0 otherwise.
@@ -79,6 +80,9 @@ type matchView struct {
 	Wins1, Wins2 int
 	Next         bool   // the next match to be played
 	Code         string // a short name for the match, like A or B in the playoff and A·2 in a group
+	Tag1, Tag2   string // where each side's team came from, shown in the second-chance flow
+	Hint1, Hint2 string // where a side's team will come from while it is empty
+	Short        bool   // show team names without «-ийн баг», in the narrow flow columns
 }
 
 // stageOrder is the order stages are played in: the second-chance format's round 1 and second chance, the
@@ -111,6 +115,8 @@ type sideView struct {
 	T              *bracketTeam
 	Won, Lost, Bye bool
 	Score          string
+	Tag, Hint      string
+	Short          bool
 }
 
 func side(m matchView, n int) sideView {
@@ -119,7 +125,11 @@ func side(m matchView, n int) sideView {
 		t = m.Team2
 	}
 	won := m.won(n)
-	return sideView{T: t, Won: won, Lost: m.Status == models.MatchDone && !won, Bye: m.Status == models.MatchBye, Score: m.Score(n)}
+	tag, hint := m.Tag1, m.Hint1
+	if n == 2 {
+		tag, hint = m.Tag2, m.Hint2
+	}
+	return sideView{T: t, Won: won, Lost: m.Status == models.MatchDone && !won, Bye: m.Status == models.MatchBye, Score: m.Score(n), Tag: tag, Hint: hint, Short: m.Short}
 }
 
 // pairs groups a round's matches two by two, the pairs whose winners meet next, so the tree can draw their connector.
@@ -312,7 +322,7 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		return byTotal(a, b)
 	})
 	for i, t := range ordered {
-		bt := &bracketTeam{ID: t.ID, Label: t.Label(), Seed: i + 1, Total: t.Total, Members: t.Members, Mono: monogram(t.Label()), Hue: teamHues[int(t.ID)%len(teamHues)]}
+		bt := &bracketTeam{ID: t.ID, Label: t.Label(), Seed: i + 1, Total: t.Total, Members: t.Members, Short: strings.TrimSuffix(t.Label(), "-ийн баг"), Mono: monogram(t.Label()), Hue: teamHues[int(t.ID)%len(teamHues)]}
 		if t.ChanceRank != nil {
 			bt.ChanceRank = *t.ChanceRank
 		}

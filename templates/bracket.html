@@ -1,10 +1,10 @@
 {{define "mono"}}<span class="mono" data-mono="{{.Mono}}" style="--h: {{.Hue}}" aria-hidden="true"></span>{{end}}
 
-{{define "side"}}{{if .T}}<div class="m-side{{if .Won}} win{{else if .Lost}} lost{{end}}" data-team="{{.T.ID}}">{{template "mono" .T}}<span class="tn" title="{{.T.Label}}" data-roll>{{.T.Label}}</span><b class="sc">{{.Score}}</b></div>{{else}}<div class="m-side tbd"><span class="mono empty" aria-hidden="true"></span><span class="tn">{{if .Bye}}Bye{{else}}Тодроогүй{{end}}</span><b class="sc"></b></div>{{end}}{{end}}
+{{define "side"}}{{if .T}}<div class="m-side{{if .Won}} win{{else if .Lost}} lost{{end}}" data-team="{{.T.ID}}">{{template "mono" .T}}<span class="tn" title="{{.T.Label}}" data-roll>{{if .Short}}{{.T.Short}}{{else}}{{.T.Label}}{{end}}</span>{{with .Tag}}<span class="ftag">{{.}}</span>{{end}}<b class="sc">{{.Score}}</b></div>{{else}}<div class="m-side tbd"><span class="mono empty" aria-hidden="true"></span><span class="tn">{{if .Bye}}Bye{{else if .Hint}}{{.Hint}}{{else}}Тодроогүй{{end}}</span><b class="sc"></b></div>{{end}}{{end}}
 
 {{/* A match: a label line above the card (code, time or format, maps once played), then the two teams. */}}
 {{define "matchcard"}}<div class="m-wrap">
-  <p class="m-label">{{if .Next}}<b>Дараагийн</b>{{end}}<span class="mcode">{{.Code}}</span>{{with .ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}<span>BO{{.BestOf}}</span>{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
+  <p class="m-label">{{if .Next}}<b>Дараагийн</b>{{end}}<span class="mcode">{{.Code}}</span>{{with .ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}{{if .BestOf}}<span>BO{{.BestOf}}</span>{{end}}{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
   <article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
     {{template "side" (side . 1)}}
     {{template "side" (side . 2)}}
@@ -15,6 +15,21 @@
   <tr><th>#</th><th>Баг</th><th title="Тоглосон">Т</th><th title="Хожсон">Х</th><th title="Хожигдсон">Я</th><th title="Round-ын зөрүү">+/−</th></tr>
   {{range .}}<tr data-team="{{.Team.ID}}"><td class="n place">{{.Place}}</td><td class="name"><span class="team-cell">{{template "mono" .Team}}<span data-roll>{{.Team.Label}}</span></span></td><td>{{.Played}}</td><td>{{.Wins}}</td><td>{{.Losses}}</td><td>{{if gt .Diff 0}}+{{end}}{{.Diff}}</td></tr>{{end}}
 </table></div>{{end}}
+
+{{/* The second-chance format as one bracket for wide screens; flow.go places every card and line. */}}
+{{define "flow"}}{{with .}}<div class="flow-wrap"><div class="flow" style="width:{{.Width}}px;height:{{.Height}}px">
+  <svg class="flow-lines" viewBox="{{.ViewBox}}" aria-hidden="true">{{range .Paths}}<path d="{{.}}"></path>{{end}}{{range .Drops}}<path class="drop" d="{{.}}"></path>{{end}}</svg>
+  {{range .Heads}}<h2 class="fh{{if .Lane}} lane{{end}}" style="left:{{.X}}px;top:{{.Y}}px;width:{{.W}}px">{{.Text}}</h2>{{end}}
+  <span class="fdraw" style="left:{{.DrawX}}px;top:{{.DrawY}}px">Сугалаа</span>
+  <div class="fcup" style="left:{{.CupX}}px;top:{{.CupY}}px" aria-hidden="true"></div>
+  {{range .Cards}}<div class="fm" style="left:{{.X}}px;top:{{.Y}}px;width:{{.W}}px">{{template "matchcard" .M}}</div>{{end}}
+  <div class="frank" style="left:{{.RankX}}px;top:{{.RankY}}px;width:{{.RankW}}px">
+    <p class="m-label"><span class="mcode">Эрэмбэ</span><span>хожигдсон тоглолтын round</span></p>
+    {{range .Rows}}<div class="m-side{{if eq .Rank 1}} up{{end}}" data-team="{{.Team.ID}}"><b class="rk">{{.Rank}}</b>{{template "mono" .Team}}<span class="tn" data-roll>{{.Team.Short}}</span>{{if .Drawn}}<span class="ftag">сугалаа</span>{{end}}<b class="sc">{{.Rounds}}</b><span class="to">{{.Target}}</span></div>
+    {{else}}<p class="dim frank-wait">1-р тойрог дуусахад хожигдсон 5 багийг авсан round-аар нь энд эрэмбэлнэ.</p>{{end}}
+  </div>
+  {{range .Notes}}<p class="fnote" style="left:{{.X}}px;top:{{.Y}}px">{{.Text}}<br><span>{{.Sub}}</span></p>{{end}}
+</div></div>{{end}}{{end}}
 
 {{/* The second-chance format's round-1 losers, by rounds won in their loss; a draw settled a tie. */}}
 {{define "losers"}}<div class="scroll"><table class="pool standings losers">
@@ -64,6 +79,8 @@
   {{end}}
   </div>
   {{end}}
+  {{if and $b.Opening (not .OBS)}}{{template "flow" $b.Flow}}{{end}}
+  <div{{if and $b.Opening (not .OBS)}} class="flow-fallback"{{end}}>
   {{if and $b.Opening (not (and .OBS $b.Playoff))}}
   <section class="chance-stage">
     {{if not (and .OBS $b.Chance)}}<h2>1-р <em>тойрог</em></h2>
@@ -77,6 +94,7 @@
   </section>
   {{end}}
   {{if $b.Playoff}}{{if and (or $b.Groups $b.Opening) (not .OBS)}}<h2>Playoff</h2>{{end}}{{template "tree" $b}}{{end}}
+  </div>
   {{end}}
 </div>{{end}}
 

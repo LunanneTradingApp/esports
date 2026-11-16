@@ -306,3 +306,39 @@ func cmpFloat(a, b float64) int {
 	}
 	return 0
 }
+
+// On a wide screen the second-chance format is one bracket: round 1 and the draw into the quarter-finals on
+// top, the ranking and the second chance in a lane below, every place naming where its team comes from. The
+// overlay and other formats keep their layout.
+func TestSecondChanceFlow(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 10)
+	ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"chance"}, "order": {"total"}, "bo": {"1"}, "final_bo": {"3"}}, cookie)
+	page := body(t, ts.get(t, "/bracket"))
+	for _, want := range []string{`class="flow"`, "Эрэмбэ 1", "2·1-ийн ялагч", "A-ийн ялагч", "E-ийн хожигдогч", "Ялагч · сугалаа", `class="fdraw"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the flow before the second chance lacks %q", want)
+		}
+	}
+	if strings.Count(page, `class="fm"`) != 5+4+2+1+1+2 {
+		t.Fatalf("%d cards in the flow, want 15", strings.Count(page, `class="fm"`))
+	}
+	if obs := body(t, ts.get(t, "/bracket?obs=1")); strings.Contains(obs, `class="flow"`) {
+		t.Fatal("the overlay keeps its own layout")
+	}
+	for i, m := range ts.bracketState(t).Opening {
+		ts.result(t, cookie, csrf, m.ID, url.Values{"a1": {"13"}, "b1": {fmt.Sprint(i + 2)}})
+	}
+	ts.post(t, "/admin/bracket/chance", url.Values{"csrf": {csrf}}, cookie)
+	for _, m := range ts.bracketState(t).Chance {
+		ts.result(t, cookie, csrf, m.ID, url.Values{"a1": {"13"}, "b1": {"3"}})
+	}
+	ts.post(t, "/admin/bracket/playoff", url.Values{"csrf": {csrf}, "bo": {"1"}, "semi_bo": {"3"}, "final_bo": {"3"}, "third_bo": {"3"}}, cookie)
+	page = body(t, ts.get(t, "/bracket"))
+	for _, want := range []string{`<span class="ftag">Эрэмбэ 1</span>`, `<span class="ftag">2·1</span>`, `<span class="ftag">2·2</span>`, `<span class="ftag">1·1</span>`, `class="frank"`, "→ 2·1"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the flow after the draw lacks %q", want)
+		}
+	}
+}
