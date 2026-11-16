@@ -59,6 +59,9 @@ type Team struct {
 	// ChanceRank is the team's place among the round-1 losers of the second-chance format, 1 = most rounds
 	// won (ties drawn); nil for every other team and format.
 	ChanceRank *int
+	// WinRank is the team's place among the round-1 winners of the second-chance format, which seeds the
+	// quarter-finals: 1 = the biggest win (ties drawn), a forfeit win last; nil for every other team and format.
+	WinRank *int
 	// LogoAt is when the team's current logo was approved; nil while the team has none. Its time is in the
 	// logo's address, so a new logo is never served from a browser's cache of the old one.
 	LogoAt *time.Time
