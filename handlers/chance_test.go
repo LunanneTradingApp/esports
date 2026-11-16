@@ -1,0 +1,181 @@
+package handlers
+
+import (
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+
+	"lunanne-esports/models"
+)
+
+// The second-chance format is for exactly 10 teams.
+func TestSecondChanceNeedsTenTeams(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 8)
+	res := ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"chance"}, "order": {"total"}, "bo": {"1"}, "final_bo": {"3"}}, cookie)
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body(t, res), "10 баг") {
+		t.Fatalf("8 teams: %d", res.StatusCode)
+	}
+}
+
+// Ten teams: round 1 pairs all ten; the five losers are ranked by rounds won (ties drawn); the best goes to
+// the quarter-finals, 2nd–5th play a second chance (2 v 5, 3 v 4) whose winners go on and whose losers
+// finish 9th–10th. In the quarter-finals round-1 winners are drawn against the three teams that came back,
+// never against the team they beat, and the other two winners meet. Semi-final losers play for third.
+func TestSecondChanceBracket(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 10)
+	if res := ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"chance"}, "order": {"total"}, "bo": {"1"}, "semi_bo": {"3"}, "final_bo": {"3"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create: %d %s", res.StatusCode, body(t, res))
+	}
+	b := ts.bracketState(t)
+	if len(b.Opening) != 5 || len(b.Chance) != 0 || len(b.Playoff) != 0 {
+		t.Fatalf("opening %d, chance %d, playoff %d", len(b.Opening), len(b.Chance), len(b.Playoff))
+	}
+	for _, m := range b.Opening {
+		if m.Status != models.MatchReady || m.Team1 == nil || m.Team2 == nil || m.BestOf != 1 {
+			t.Fatalf("opening match %s: %s", m.Code, m.Status)
+		}
+	}
+	chance := url.Values{"csrf": {csrf}}
+	if res := ts.post(t, "/admin/bracket/chance", chance, cookie); res.StatusCode != http.StatusConflict {
+		t.Fatalf("second chance before round 1 ends: %d", res.StatusCode)
+	}
+
+	// Side 1 wins every round-1 match; the losers take 11, 9, 9, 5 rounds and a forfeit (0).
+	scores := []url.Values{{"a1": {"13"}, "b1": {"11"}}, {"a1": {"13"}, "b1": {"9"}}, {"a1": {"13"}, "b1": {"9"}}, {"a1": {"13"}, "b1": {"5"}}, {"forfeit": {"1"}}}
+	opponent := map[uint]uint{}
+	for i, m := range b.Opening {
+		if res := ts.result(t, cookie, csrf, m.ID, scores[i]); res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("round 1 result: %d %s", res.StatusCode, body(t, res))
+		}
+		opponent[m.Team1.ID], opponent[m.Team2.ID] = m.Team2.ID, m.Team1.ID
+	}
+	winners := []uint{b.Opening[0].Team1.ID, b.Opening[1].Team1.ID, b.Opening[2].Team1.ID, b.Opening[3].Team1.ID, b.Opening[4].Team1.ID}
+	if res := ts.post(t, "/admin/bracket/chance", chance, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("second chance: %d %s", res.StatusCode, body(t, res))
+	}
+	b = ts.bracketState(t)
+	if len(b.Losers) != 5 {
+		t.Fatalf("%d losers ranked", len(b.Losers))
+	}
+	rank := func(i int) uint { return b.Losers[i].Team.ID }
+	tied := []uint{b.Opening[1].Team2.ID, b.Opening[2].Team2.ID}
+	if rank(0) != b.Opening[0].Team2.ID || !slices.Contains(tied, rank(1)) || !slices.Contains(tied, rank(2)) || rank(1) == rank(2) ||
+		rank(3) != b.Opening[3].Team2.ID || rank(4) != b.Opening[4].Team2.ID {
+		t.Fatalf("loser ranking %v", b.Losers)
+	}
+	if b.Losers[0].Rounds != 11 || b.Losers[4].Rounds != 0 || !b.Losers[1].Drawn || !b.Losers[2].Drawn || b.Losers[0].Drawn {
+		t.Fatalf("rounds and draws %+v", b.Losers)
+	}
+	if len(b.Chance) != 2 || b.Chance[0].Team1.ID != rank(1) || b.Chance[0].Team2.ID != rank(4) || b.Chance[1].Team1.ID != rank(2) || b.Chance[1].Team2.ID != rank(3) {
+		t.Fatal("second chance must pair 2nd v 5th and 3rd v 4th")
+	}
+	// Round 1 is locked once the second chance exists; taking the second chance back unlocks it.
+	if res := ts.result(t, cookie, csrf, b.Opening[0].ID, url.Values{"a1": {"9"}, "b1": {"13"}, "note": {"x"}}); res.StatusCode != http.StatusConflict {
+		t.Fatalf("round 1 edit after the second chance: %d", res.StatusCode)
+	}
+	if res := ts.post(t, "/admin/bracket/chance/reset", chance, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("second chance reset: %d %s", res.StatusCode, body(t, res))
+	}
+	if after := ts.bracketState(t); len(after.Chance) != 0 || len(after.Losers) != 0 {
+		t.Fatal("reset must remove the second chance and the ranking")
+	}
+	if res := ts.post(t, "/admin/bracket/chance", chance, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("second chance again: %d", res.StatusCode)
+	}
+	b = ts.bracketState(t)
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "2-р <em>боломж</em>") || !strings.Contains(page, "Хожигдогчдын <em>эрэмбэ</em>") || !strings.Contains(page, "· сугалаагаар") {
+		t.Fatal("the public page must show the ranking and the second chance")
+	}
+
+	quarters := url.Values{"csrf": {csrf}, "bo": {"1"}, "semi_bo": {"3"}, "final_bo": {"3"}, "third_bo": {"3"}}
+	if res := ts.post(t, "/admin/bracket/playoff", quarters, cookie); res.StatusCode != http.StatusConflict {
+		t.Fatalf("quarter-finals before the second chance ends: %d", res.StatusCode)
+	}
+	back := []uint{rank(0)}
+	for _, m := range b.Chance {
+		if res := ts.result(t, cookie, csrf, m.ID, url.Values{"a1": {"13"}, "b1": {"7"}}); res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("second chance result: %d", res.StatusCode)
+		}
+		back = append(back, m.Team1.ID)
+	}
+	ts.Random = func(int) int { return 0 } // the draw must still avoid rematches
+	if res := ts.post(t, "/admin/bracket/playoff", quarters, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("quarter-finals: %d %s", res.StatusCode, body(t, res))
+	}
+	b = ts.bracketState(t)
+	if len(b.Playoff) != 3 || len(b.Playoff[0].Matches) != 4 || b.Third == nil || b.Third.BestOf != 3 {
+		t.Fatalf("playoff shape: %d rounds, third %v", len(b.Playoff), b.Third)
+	}
+	qf := b.Playoff[0].Matches
+	seen := map[uint]bool{}
+	for i, m := range qf {
+		seen[m.Team1.ID], seen[m.Team2.ID] = true, true
+		if !slices.Contains(winners, m.Team1.ID) {
+			t.Fatalf("quarter-final %d: side 1 must be a round-1 winner", i)
+		}
+		if i == 0 {
+			if !slices.Contains(winners, m.Team2.ID) {
+				t.Fatal("the first quarter-final pairs two round-1 winners")
+			}
+			continue
+		}
+		if m.Team2.ID != back[i-1] {
+			t.Fatalf("quarter-final %d: side 2 must be the team that came back (%d)", i, back[i-1])
+		}
+		if opponent[m.Team2.ID] == m.Team1.ID {
+			t.Fatalf("quarter-final %d is a round-1 rematch", i)
+		}
+	}
+	if len(seen) != 8 {
+		t.Fatal("the quarter-finals must hold eight different teams")
+	}
+	// The second chance is locked now.
+	if res := ts.result(t, cookie, csrf, b.Chance[0].ID, url.Values{"a1": {"2"}, "b1": {"13"}, "note": {"x"}}); res.StatusCode != http.StatusConflict {
+		t.Fatalf("second chance edit after the quarter-finals: %d", res.StatusCode)
+	}
+
+	play := func(m matchView) {
+		t.Helper()
+		form := url.Values{"a1": {"13"}, "b1": {"6"}}
+		if m.BestOf == 3 {
+			form = url.Values{"a1": {"13"}, "b1": {"6"}, "a2": {"13"}, "b2": {"8"}}
+		}
+		if res := ts.result(t, cookie, csrf, m.ID, form); res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("%s result: %d %s", m.Code, res.StatusCode, body(t, res))
+		}
+	}
+	for _, m := range qf {
+		play(m)
+	}
+	for _, m := range ts.bracketState(t).Playoff[1].Matches {
+		play(m)
+	}
+	b = ts.bracketState(t)
+	semis := b.Playoff[1].Matches
+	if b.Third.Status != models.MatchReady || b.Third.Team1.ID != *semis[0].Team2ID || b.Third.Team2.ID != *semis[1].Team2ID {
+		t.Fatal("the semi-final losers must meet for third place")
+	}
+	play(*b.Third)
+	if res := ts.result(t, cookie, csrf, semis[0].ID, url.Values{"a1": {"6"}, "b1": {"13"}, "a2": {"6"}, "b2": {"13"}, "note": {"x"}}); res.StatusCode != http.StatusConflict {
+		t.Fatalf("semi-final edit after third place: %d", res.StatusCode)
+	}
+	play(b.Playoff[2].Matches[0])
+
+	b = ts.bracketState(t)
+	var places []string
+	for _, p := range b.Placements {
+		places = append(places, p.Place)
+	}
+	if b.Champion == nil || strings.Join(places, ",") != "1,2,3,4,5–8,5–8,5–8,5–8,9–10,9–10" {
+		t.Fatalf("placements %v", places)
+	}
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "3-р <em>байр</em>") {
+		t.Fatal("the public page must show the third-place match")
+	}
+}
