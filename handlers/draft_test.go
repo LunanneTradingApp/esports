@@ -926,4 +926,12 @@ func TestTeamAverage(t *testing.T) {
 	if strings.Contains(page, `style="--p:`) {
 		t.Fatal("team cards must not show the strength bar")
 	}
+	// Instead the card counts its members against the team size: two captains alone are 1/5 each.
+	if strings.Count(page, `<small class="count">1/5</small>`) != 2 {
+		t.Fatal("each live team card must count its members, 1/5 for a captain alone")
+	}
+	ts.pick(t, cookie, csrf, 1, p[2].ID)
+	if page := body(t, ts.get(t, "/draft")); strings.Count(page, `<small class="count">2/5</small>`) != 1 {
+		t.Fatal("the team that picked must count 2/5")
+	}
 }

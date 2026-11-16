@@ -874,6 +874,7 @@ type teamCardData struct {
 	PickNo int // the pick being made now, to mark this team's next slot
 	Fresh  int
 	Empty  []struct{} // slots no pick will fill
+	Size   int        // places on the team, for the «3/5» count on a live card; 0 outside a live draft
 }
 
 func teamCard(d draftState, i int) teamCardData {
@@ -882,6 +883,7 @@ func teamCard(d draftState, i int) teamCardData {
 	return teamCardData{
 		Team: t, Turn: i == d.Turn, PickNo: d.PickNo, Fresh: d.FreshPick,
 		Empty: make([]struct{}, max(size-len(t.Members)-len(t.Upcoming), 0)),
+		Size:  size,
 	}
 }
 
