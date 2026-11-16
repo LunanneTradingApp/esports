@@ -253,3 +253,56 @@ func TestSecondChanceOverlayAndThirdPlace(t *testing.T) {
 		t.Fatalf("the lock must name the third-place match: %q", msg)
 	}
 }
+
+// «Ойролцоо түвшинтэй нь»: round 1 pairs neighbours by the teams' exact average level (a «?» player left out),
+// 1st v 2nd, 3rd v 4th … with ties put in a random order; the pages play the draw. It is for this format only.
+func TestSecondChanceNeighbourPairs(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 10)
+	form := url.Values{"csrf": {csrf}, "format": {"single"}, "order": {"close"}, "bo": {"1"}, "final_bo": {"3"}}
+	if res := ts.post(t, "/admin/bracket/create", form, cookie); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("neighbour pairing outside the second-chance format: %d", res.StatusCode)
+	}
+	form.Set("format", "chance")
+	if res := ts.post(t, "/admin/bracket/create", form, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create: %d %s", res.StatusCode, body(t, res))
+	}
+	b := ts.bracketState(t)
+	avg := func(team *bracketTeam) float64 {
+		sum, n := 0, 0
+		for _, m := range team.Members {
+			if m.Level != nil && *m.Level != 0 {
+				sum, n = sum+*m.Level, n+1
+			}
+		}
+		return float64(sum) / float64(max(n, 1))
+	}
+	var all []float64
+	var pairs [][2]float64
+	for _, m := range b.Opening {
+		a, c := avg(m.Team1), avg(m.Team2)
+		all = append(all, a, c)
+		pairs = append(pairs, [2]float64{max(a, c), min(a, c)})
+	}
+	slices.SortFunc(all, func(x, y float64) int { return cmpFloat(y, x) })
+	slices.SortFunc(pairs, func(x, y [2]float64) int { return cmpFloat(y[0], x[0]) })
+	for i, p := range pairs {
+		if p[0] != all[2*i] || p[1] != all[2*i+1] {
+			t.Fatalf("pair %d is %v, want neighbours %v and %v (averages %v)", i, p, all[2*i], all[2*i+1], all)
+		}
+	}
+	if b.Tournament.BracketDrawnAt == nil {
+		t.Fatal("the pages must play the draw")
+	}
+}
+
+func cmpFloat(a, b float64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}

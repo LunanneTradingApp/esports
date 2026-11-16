@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"lunanne-esports/models"
+	"lunanne-esports/rules"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/rs/zerolog/log"
@@ -667,13 +668,32 @@ func rankedLosers(b bracketState) []loserRow {
 	return rows
 }
 
-// buildOpening makes round 1 of the second-chance format: ten teams in seed order, 1 v 10, 2 v 9 … 5 v 6.
-func buildOpening(tx *gorm.DB, cup uint, teams []uint, bo int) error {
+// averageLevel is the members' mean level, leaving out «?» players; 0 when no level is known.
+func averageLevel(members []draftMember) float64 {
+	sum, n := 0, 0
+	for _, m := range members {
+		if m.Level != nil && *m.Level != rules.LevelUnknown {
+			sum += *m.Level
+			n++
+		}
+	}
+	if n == 0 {
+		return 0
+	}
+	return float64(sum) / float64(n)
+}
+
+// buildOpening makes round 1 of the second-chance format from ten teams in seed order: 1 v 10, 2 v 9 … 5 v 6,
+// or, for neighbours, 1 v 2, 3 v 4 … 9 v 10.
+func buildOpening(tx *gorm.DB, cup uint, teams []uint, bo int, neighbours bool) error {
 	if len(teams) != 10 {
 		return errNeedTen
 	}
 	for p := range 5 {
 		a, b := teams[p], teams[9-p]
+		if neighbours {
+			a, b = teams[2*p], teams[2*p+1]
+		}
 		m := models.Match{TournamentID: cup, Stage: models.StageOpening, Round: 1, Position: p + 1, Team1ID: &a, Team2ID: &b, BestOf: bo, Status: models.MatchReady}
 		if err := tx.Create(&m).Error; err != nil {
 			return err
@@ -965,6 +985,11 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Формат буруу байна.")
 	}
 	shuffle := c.FormValue("order") == "shuffle"
+	// Close levels: teams ordered by average level with ties drawn, then neighbours meet in round 1.
+	closeLevels := c.FormValue("order") == "close"
+	if closeLevels && format != formatChance {
+		return c.Status(fiber.StatusUnprocessableEntity).SendString("«Ойролцоо түвшинтэй нь» хослол зөвхөн 10 багийн 2-р боломжтой форматад.")
+	}
 
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		b, err := loadBracket(tx)
@@ -976,7 +1001,7 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 		}
 		order := slices.Clone(b.Seeded)
 		var drawnAt *time.Time
-		if shuffle {
+		if shuffle || closeLevels {
 			// A fair shuffle: every order of the teams is equally likely.
 			for i := len(order) - 1; i > 0; i-- {
 				j := s.random(i + 1)
@@ -984,6 +1009,12 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 			}
 			now := s.Now()
 			drawnAt = &now
+		}
+		if closeLevels {
+			// Strongest average first; the shuffle above leaves teams level on average in a random order.
+			slices.SortStableFunc(order, func(a, b *bracketTeam) int {
+				return cmp.Compare(averageLevel(b.Members), averageLevel(a.Members))
+			})
 		}
 		if err := tx.Model(&b.Tournament).Update("bracket_drawn_at", drawnAt).Error; err != nil {
 			return err
@@ -996,7 +1027,7 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 			ids = append(ids, t.ID)
 		}
 		if format == formatChance {
-			return buildOpening(tx, b.Tournament.ID, ids, bo)
+			return buildOpening(tx, b.Tournament.ID, ids, bo, closeLevels)
 		}
 		if format == formatGroups {
 			if len(ids) < groups*2 {
