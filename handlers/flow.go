@@ -8,8 +8,9 @@ import (
 )
 
 // The second-chance format drawn as one bracket on wide screens: round 1 on the left, its winners joining
-// at the draw and fanning into the quarter-finals, then the semi-finals, the final and the third-place match;
-// below, in its own lane, the round-1 losers' ranking and the second chance. Places in the quarter-finals name
+// at the ranking and fanning into the quarter-finals' places for winners, then the semi-finals, the final and
+// the third-place match; below, the winners' ranking that seeds the quarter-finals, and in its own lane the
+// round-1 losers' ranking and the second chance. Places in the quarter-finals name
 // where their team comes from, so no line has to cross between the lanes. Positions are fixed pixels: a match
 // card is a 24 px label over two 44 px sides.
 
@@ -34,6 +35,10 @@ type flowRow struct {
 	Target string // where the team goes: the quarter-final or its second-chance match
 }
 
+type flowWinRow struct {
+	winnerRow
+}
+
 type flowView struct {
 	Width, Height    int
 	Cards            []flowCard
@@ -44,6 +49,8 @@ type flowView struct {
 	Rows             []flowRow
 	RankX, RankY     int
 	RankW            int
+	WinRows          []flowWinRow
+	WinX, WinY, WinW int
 	DrawX, DrawY     int
 	CupX, CupY       int
 	ViewBox          string
@@ -78,56 +85,60 @@ func (b bracketState) Flow() *flowView {
 	if !b.IsChance() {
 		return nil
 	}
-	const w, wLast, laneY = 220, 270, 760
+	const w, wLast, winY, laneY = 220, 270, 760, 1100
 	x := [4]int{30, 310, 570, 830}
 	top := func(y int) int { return y + 46 } // centre of side 1
 	bot := func(y int) int { return y + 91 } // centre of side 2
 	mid := func(y int) int { return y + 69 } // between the sides
-	f := &flowView{Width: 1110, Height: 1060, ViewBox: "0 0 1110 1060", LaneY: laneY - 52, LaneWidth: 1100}
+	f := &flowView{Width: 1110, Height: 1400, ViewBox: "0 0 1110 1400", LaneY: laneY - 52, LaneWidth: 1100}
 	for i, h := range []string{"1-р тойрог", "Шөвгийн 8", "Хагас шигшээ", "Финал"} {
 		f.Heads = append(f.Heads, flowHead{X: x[i], Y: 0, W: map[bool]int{true: wLast, false: w}[i == 3], Text: h})
 	}
 	f.Heads = append(f.Heads, flowHead{X: x[3], Y: 520, W: wLast, Text: "3-р байр"})
 
-	// Round 1, and the round-1 match each winner came from.
+	// Round 1.
 	r1y := []int{50, 170, 290, 410, 530}
-	from := map[uint]string{}
 	for i, m := range b.Opening {
 		if i >= len(r1y) {
 			break
 		}
 		f.Cards = append(f.Cards, flowCard{X: x[0], Y: r1y[i], W: w, M: m})
+	}
+
+	// Quarter-finals, seeded 1–8, 4–5, 2–7, 3–6: made, or the places waiting for the seeding. A team that came
+	// back is tagged with where it came from: the losers' ranking or its second-chance match.
+	qy := []int{80, 230, 380, 530}
+	came := map[uint]string{}
+	if len(b.Losers) > 0 {
+		came[b.Losers[0].Team.ID] = "Эрэмбэ 1"
+	}
+	for _, m := range b.Chance {
 		if m.Status == models.MatchDone {
 			winner := m.Team1
 			if m.won(2) {
 				winner = m.Team2
 			}
-			from[winner.ID] = m.Code
+			came[winner.ID] = m.Code
 		}
 	}
-
-	// Quarter-finals: drawn, or the places waiting for the draw.
-	qy := []int{80, 230, 380, 530}
-	back := []string{"", "Эрэмбэ 1", "2·1", "2·2"}
+	tag := func(t *bracketTeam) string {
+		if t == nil {
+			return ""
+		}
+		if t.WinRank > 0 {
+			return fmt.Sprintf("Ялагч %d", t.WinRank)
+		}
+		return came[t.ID]
+	}
 	if len(b.Playoff) > 0 && len(b.Playoff[0].Matches) == 4 {
 		for i, m := range b.Playoff[0].Matches {
-			if m.Team1 != nil {
-				m.Tag1 = from[m.Team1.ID]
-			}
-			m.Tag2 = back[i]
-			if i == 0 && m.Team2 != nil {
-				m.Tag2 = from[m.Team2.ID]
-			}
+			m.Tag1, m.Tag2 = tag(m.Team1), tag(m.Team2)
 			f.Cards = append(f.Cards, flowCard{X: x[1], Y: qy[i], W: w, M: m})
 		}
 	} else {
-		hints := []string{"Ялагч · сугалаа", "Эрэмбэ 1", "2·1-ийн ялагч", "2·2-ийн ялагч"}
+		hints := [][2]string{{"Ялагч 1", "Буцаж ирсэн 3"}, {"Ялагч 4", "Ялагч 5"}, {"Ялагч 2", "Буцаж ирсэн 2"}, {"Ялагч 3", "Буцаж ирсэн 1"}}
 		for i, code := range []string{"A", "B", "C", "D"} {
-			second := hints[i]
-			if i == 0 {
-				second = hints[0]
-			}
-			f.Cards = append(f.Cards, flowCard{X: x[1], Y: qy[i], W: w, M: placeholder(code, hints[0], second)})
+			f.Cards = append(f.Cards, flowCard{X: x[1], Y: qy[i], W: w, M: placeholder(code, hints[i][0], hints[i][1])})
 		}
 	}
 
@@ -151,10 +162,20 @@ func (b bracketState) Flow() *flowView {
 	)
 	f.CupX, f.CupY = x[3]+75, 150
 
+	// Below the bracket: the winners' ranking that seeds the quarter-finals.
+	f.Heads = append(f.Heads, flowHead{X: 0, Y: winY - 52, W: 1100, Text: "Ялагчдын эрэмбэ", Lane: true})
+	f.WinX, f.WinY, f.WinW = x[0], winY, 500
+	for _, r := range b.Winners {
+		f.WinRows = append(f.WinRows, flowWinRow{winnerRow: r})
+	}
+	f.Notes = append(f.Notes,
+		flowNote{X: x[2], Y: winY + 40, Text: "Зөрүү → авсан round → сугалаа", Sub: "Ирээгүй багийн эсрэг хожвол хамгийн сүүлд"},
+		flowNote{X: x[2], Y: winY + 110, Text: "Ялагч 1 хамгийн сул буцаж ирсэн багтай", Sub: "1-р тойрогт таарсан баг бол дараагийнх нь"})
+
 	// The lane below: the ranking and the second chance.
 	f.Heads = append(f.Heads, flowHead{X: 0, Y: laneY - 52, W: 1100, Text: "2-р боломж", Lane: true})
 	f.RankX, f.RankY, f.RankW = x[0], laneY, 500
-	targets := map[int]string{1: "→ B", 2: "→ 2·1", 5: "→ 2·1", 3: "→ 2·2", 4: "→ 2·2"}
+	targets := map[int]string{1: "Шөвгийн 8", 2: "→ 2·1", 5: "→ 2·1", 3: "→ 2·2", 4: "→ 2·2"}
 	for _, r := range b.Losers {
 		f.Rows = append(f.Rows, flowRow{loserRow: r, Target: targets[r.Rank]})
 	}
@@ -165,16 +186,16 @@ func (b bracketState) Flow() *flowView {
 	}
 	for i, m := range chance {
 		f.Cards = append(f.Cards, flowCard{X: x[2], Y: cy[i], W: w, M: m})
-		f.Notes = append(f.Notes, flowNote{X: x[3], Y: cy[i] + 40, Text: fmt.Sprintf("Ялагч → шөвгийн 8 (%s)", []string{"C", "D"}[i]), Sub: "Хожигдогч → 9–10-р байр"})
+		f.Notes = append(f.Notes, flowNote{X: x[3], Y: cy[i] + 40, Text: "Ялагч → шөвгийн 8", Sub: "Хожигдогч → 9–10-р байр"})
 	}
 
-	// Lines: round-1 winners meet at the draw and fan into the quarter-finals' places for winners.
+	// Lines: round-1 winners meet at the ranking and fan into the quarter-finals' places for winners.
 	bus := 280
 	for _, y := range r1y {
 		f.Paths = append(f.Paths, pathData(x[0]+w, mid(y), bus, mid(y)))
 	}
 	f.Paths = append(f.Paths, pathData(bus, mid(r1y[0]), bus, mid(r1y[4])))
-	for _, y := range []int{top(qy[0]), bot(qy[0]), top(qy[1]), top(qy[2]), top(qy[3])} {
+	for _, y := range []int{top(qy[0]), top(qy[1]), bot(qy[1]), top(qy[2]), top(qy[3])} {
 		f.Paths = append(f.Paths, pathData(bus, y, x[1], y))
 	}
 	f.DrawX, f.DrawY = bus-13, mid(r1y[2])-50
