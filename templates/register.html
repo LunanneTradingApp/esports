@@ -1,6 +1,6 @@
 {{define "register"}}{{template "top" "Бүртгэл"}}
 <body hx-headers='{"X-CSRF-Token":"{{.CSRF}}"}'>
-<header class="bar">{{template "brand"}}{{template "logout" .CSRF}}</header>
+<header class="bar">{{template "brand"}}<div class="bar-actions"><nav><a href="/players">Тоглогчид</a><a href="/draft">Draft</a><a href="/bracket">Bracket</a></nav>{{template "logout" .CSRF}}</div></header>
 <main>
 {{if or (eq .Step "eligible") (eq .Step "paid") (eq .Step "completed")}}
 <ol class="progress" aria-label="Бүртгэлийн алхам">
@@ -32,7 +32,8 @@
   <p>Бүртгэл 11.04-нд нээгдэнэ. Тэр үед энэ хуудсаар орж хураамжаа төлнө үү.</p>
 {{else if eq .Step "closed"}}
   <h1>Бүртгэл <em>хаагдсан</em></h1>
-  <p>Бүртгэл {{.CloseAt}}-д хаагдсан.</p>
+  <p>Бүртгэл {{.CloseAt}}-д хаагдсан. Тэмцээнийг эндээс дагаарай: draft-аар багууд бүрдэж, bracket дээр тоглолтын хуваарь, үр дүн гарна.</p>
+  <p><a href="/players">Тэмцээний тоглогчид</a> · <a href="/draft">Draft</a> · <a href="/bracket">Bracket</a></p>
 {{else if eq .Step "eligible"}}
   {{/* The fee button links to #pay so a reload keeps the payment window open. */}}
   <section id="info">
