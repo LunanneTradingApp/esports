@@ -163,9 +163,14 @@ func TestCaptainLogoNeedsApproval(t *testing.T) {
 	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, `<img class="mono logo" src="`+logo) {
 		t.Fatal("bracket lacks the logo")
 	}
-	// Once the bracket exists the captain cannot upload; the organizer can still approve or remove.
-	if res := ts.upload(t, csrf, pngFile(t, 64, 64), captain); !strings.Contains(res.Header.Get("Location"), "logo=locked") {
+	// The bracket's pairings are out: the captain still uploads until the organizer locks.
+	if res := ts.upload(t, csrf, pngFile(t, 64, 64), captain); res.Header.Get("Location") != "/register" {
 		t.Fatalf("upload after the bracket: %s", res.Header.Get("Location"))
+	}
+	// Once locked the captain cannot upload; the organizer can still approve or remove.
+	ts.post(t, "/admin/teams/lock", url.Values{"csrf": {orgCSRF}, "lock": {"1"}}, org)
+	if res := ts.upload(t, csrf, pngFile(t, 64, 64), captain); !strings.Contains(res.Header.Get("Location"), "logo=locked") {
+		t.Fatalf("upload once locked: %s", res.Header.Get("Location"))
 	}
 	if page := body(t, ts.get(t, "/register?logo=locked", captain)); !strings.Contains(page, logoErrors["locked"]) {
 		t.Fatal("locked message not shown")

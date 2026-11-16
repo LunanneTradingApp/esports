@@ -1,7 +1,10 @@
 package handlers
 
 import (
+	"fmt"
 	"html/template"
+	"slices"
+	"strconv"
 	"strings"
 
 	"lunanne-esports/models"
@@ -36,6 +39,105 @@ type registerPage struct {
 	LogoPending  template.URL
 	LogoRejected bool
 	LogoError    string
+	// TeamLocked is set once an organizer locks the teams: the captain's name and logo forms give way to a note.
+	TeamLocked bool
+	// AfterDraft is set once the draft is over: the page is about the team and its matches, or, for a
+	// player left without a team, about being a reserve.
+	AfterDraft bool
+	// BracketMade, TeamMatches, TeamPlace and TeamOut follow the player's team through the cup: TeamOut once
+	// it can play no more, TeamPlace the place it has or shares when that is known.
+	BracketMade bool
+	TeamMatches []matchView
+	TeamPlace   string
+	TeamOut     bool
+}
+
+// teamStanding says where the team stands: its final place once placings are out; before that, whether it
+// is out of the cup and the place it shares if known (5–8 for a quarter-final loss, 9–10 for a second-chance
+// loss), or a place it already holds (2 for the final's loser, 3 and 4 from the third-place match). A round-1
+// loss in the second-chance format, a group loss and a semi-final loss with a third-place match to come are
+// not out.
+func teamStanding(b bracketState, team uint) (place string, out bool) {
+	for _, p := range b.Placements {
+		if p.Team != nil && p.Team.ID == team {
+			return p.Place, false
+		}
+	}
+	span := func(from, to int) string {
+		if from == to {
+			return strconv.Itoa(from)
+		}
+		return fmt.Sprintf("%d–%d", from, to)
+	}
+	lost := func(m matchView) bool {
+		return m.Status == models.MatchDone && m.WinnerTeamID != nil && *m.WinnerTeamID != team
+	}
+	for _, m := range teamMatches(b, team) {
+		switch {
+		case m.Stage == models.StageThird && m.Status == models.MatchDone:
+			if lost(m) {
+				return "4", false
+			}
+			return "3", false
+		case !lost(m) || m.Stage == models.StageOpening || m.Stage == models.StageGroup || m.LoserMatchID != nil:
+			continue
+		case m.Stage == models.StageChance:
+			// The quarter-finals hold eight teams; the second-chance losers come after them.
+			return span(9, 8+len(b.Chance)), true
+		case m.Stage == models.StagePlayoff:
+			for r, round := range b.Playoff {
+				if !slices.ContainsFunc(round.Matches, func(x matchView) bool { return x.ID == m.ID }) {
+					continue
+				}
+				if r == len(b.Playoff)-1 {
+					return "2", false
+				}
+				played := 0
+				for _, x := range round.Matches {
+					if x.Status != models.MatchBye {
+						played++
+					}
+				}
+				return span(len(round.Matches)+1, len(round.Matches)+played), true
+			}
+		}
+	}
+	// Groups done and the playoff made without the team: out, its place given with the placings.
+	if len(b.Groups) > 0 && len(b.Playoff) > 0 {
+		in := false
+		for _, r := range b.Playoff {
+			for _, m := range r.Matches {
+				in = in || (m.Team1ID != nil && *m.Team1ID == team) || (m.Team2ID != nil && *m.Team2ID == team)
+			}
+		}
+		if !in {
+			return "", true
+		}
+	}
+	return "", false
+}
+
+// teamMatches lists the team's matches in the order they are played, byes left out.
+func teamMatches(b bracketState, team uint) []matchView {
+	all := slices.Clone(b.Opening)
+	all = append(all, b.Chance...)
+	for _, g := range b.Groups {
+		all = append(all, g.Matches...)
+	}
+	for _, r := range b.Playoff {
+		all = append(all, r.Matches...)
+	}
+	if b.Third != nil {
+		all = append(all, *b.Third)
+	}
+	var out []matchView
+	for _, m := range all {
+		plays := (m.Team1ID != nil && *m.Team1ID == team) || (m.Team2ID != nil && *m.Team2ID == team)
+		if plays && m.Status != models.MatchBye {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 func (s *Server) step(p *models.Player) string {
@@ -110,7 +212,24 @@ func (s *Server) register(c fiber.Ctx) error {
 			if page.LogoPending, page.LogoRejected, err = captainLogo(s.DB, team.ID); err != nil {
 				return err
 			}
+			if page.TeamLocked, err = teamsLocked(s.DB, team.TournamentID); err != nil {
+				return err
+			}
 			page.LogoError = logoErrors[c.Query("logo")]
+		}
+		draft, err := loadDraft(s.DB)
+		if err != nil {
+			return err
+		}
+		page.AfterDraft = draft.Done()
+		if page.AfterDraft && team != nil {
+			b, err := loadBracket(s.DB)
+			if err != nil {
+				return err
+			}
+			page.BracketMade = b.Matches > 0
+			page.TeamMatches = teamMatches(b, team.ID)
+			page.TeamPlace, page.TeamOut = teamStanding(b, team.ID)
 		}
 	}
 	return s.render(c, "register", page)

@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -22,7 +23,7 @@ const (
 var teamNameErrors = map[string]string{
 	"length": "Багийн нэр 2–24 тэмдэгт байна.",
 	"taken":  "Ийм нэртэй баг байна. Өөр нэр сонгоно уу.",
-	"locked": "Bracket гарсан тул нэрийг зөвхөн зохион байгуулагч солино.",
+	"locked": "Зохион байгуулагч багийн нэрийг түгжсэн тул зөвхөн тэр солино.",
 }
 
 var (
@@ -43,15 +44,25 @@ func cleanTeamName(raw string) (string, error) {
 	return name, nil
 }
 
+// teamsLocked reports whether an organizer has locked team names and logos for the cup. Captains change
+// them until then; organizers always can.
+func teamsLocked(db *gorm.DB, cup uint) (bool, error) {
+	var t models.Tournament
+	if err := db.Select("teams_locked_at").First(&t, cup).Error; err != nil {
+		return false, err
+	}
+	return t.TeamsLockedAt != nil, nil
+}
+
 // renameTeam saves a team's name, unique per tournament regardless of case.
-// A captain cannot rename once the bracket exists; an organizer (force) can.
+// A captain cannot rename once an organizer has locked the teams; an organizer (force) can.
 func renameTeam(tx *gorm.DB, team models.Team, name string, force bool) error {
 	if !force {
-		var matches int64
-		if err := tx.Model(&models.Match{}).Where("tournament_id = ?", team.TournamentID).Count(&matches).Error; err != nil {
+		locked, err := teamsLocked(tx, team.TournamentID)
+		if err != nil {
 			return err
 		}
-		if matches > 0 {
+		if locked {
 			return errNameLocked
 		}
 	}
@@ -143,4 +154,38 @@ func (s *Server) adminTeamName(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
 	return err
+}
+
+// adminTeamsLock locks or unlocks team names and logos for captains (lock=1 or 0); organizers keep changing
+// them either way. It goes back to the page the button was on.
+func (s *Server) adminTeamsLock(c fiber.Ctx) error {
+	cup, err := models.CurrentTournament(s.DB)
+	if err != nil {
+		return err
+	}
+	var at *time.Time
+	if c.FormValue("lock") == "1" {
+		now := s.Now()
+		at = &now
+	}
+	if err := s.DB.Model(&models.Tournament{}).Where("id = ?", cup.ID).Update("teams_locked_at", at).Error; err != nil {
+		return err
+	}
+	log.Info().Str("organizer", organizer(c)).Bool("locked", at != nil).Msg("Team names and logos lock")
+	back := "/admin/draft#team-lock"
+	if c.FormValue("back") == "bracket" {
+		back = "/admin/bracket#team-lock"
+	}
+	return c.Redirect().Status(fiber.StatusSeeOther).To(back)
+}
+
+// teamLockView is the organizer's lock button: the CSRF token, whether the teams are locked, and the page.
+type teamLockView struct {
+	CSRF   string
+	Locked bool
+	Back   string
+}
+
+func teamLock(csrf string, lockedAt *time.Time, back string) teamLockView {
+	return teamLockView{CSRF: csrf, Locked: lockedAt != nil, Back: back}
 }
