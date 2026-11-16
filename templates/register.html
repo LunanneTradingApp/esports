@@ -211,7 +211,7 @@
 {{define "myteam"}}{{with .Team}}
   <section id="team">
     <h2>Таны <em>баг</em></h2>
-    <div class="teams one">{{template "teamcard" (teamCardOf .)}}</div>
+    <div class="teams one">{{template "teamcard" (teamCardOf . $.Player.ID)}}</div>
     {{if and $.Captain $.TeamLocked}}
     {{with $.TeamError}}<p class="error">{{.}}</p>{{end}}{{with $.LogoError}}<p class="error">{{.}}</p>{{end}}
     <p class="hint">Зохион байгуулагч багийн нэр, логог түгжсэн. Солих бол зохион байгуулагчид хандана уу.</p>

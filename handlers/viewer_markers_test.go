@@ -35,6 +35,9 @@ func TestViewerMarkers(t *testing.T) {
 	if page := body(t, ts.get(t, "/draft?obs=1", cookie)); strings.Contains(page, `class="tag me"`) {
 		t.Error("the overlay marks the viewer")
 	}
+	if page := body(t, ts.get(t, "/register", cookie)); strings.Count(page, `<span class="tag me">Та</span>`) != 1 {
+		t.Error("the player's own page does not mark their row on the team card")
+	}
 
 	ts.post(t, "/admin/bracket/create", url.Values{"csrf": {orgCSRF}, "format": {"single"}, "order": {"total"}, "bo": {"1"}, "final_bo": {"1"}}, org)
 	mine := fmt.Sprintf(`data-my-team="%d"`, team.ID)

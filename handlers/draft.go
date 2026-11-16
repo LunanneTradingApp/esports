@@ -903,9 +903,9 @@ func teamCard(d draftState, i int) teamCardData {
 	}
 }
 
-// teamCardOf is a team card outside a live draft: no turn marker, no empty slots.
-func teamCardOf(t *draftTeam) teamCardData {
-	return teamCardData{Team: *t}
+// teamCardOf is a team card outside a live draft: no turn marker, no empty slots; me's row reads «Та».
+func teamCardOf(t *draftTeam, me uint) teamCardData {
+	return teamCardData{Team: *t, Me: me}
 }
 
 // byTotal orders teams strongest first, then by wheel order; the bracket seeds from it.
