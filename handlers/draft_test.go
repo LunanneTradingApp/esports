@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -512,6 +513,171 @@ func TestPlannedTeams(t *testing.T) {
 	}
 	if res := ts.post(t, "/admin/draft/captains", too, cookie); res.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("too many rows: %d", res.StatusCode)
+	}
+}
+
+func TestPotFor(t *testing.T) {
+	for _, tc := range []struct{ index, teams, pots, want int }{
+		{0, 9, 4, 1}, {8, 9, 4, 1}, {9, 9, 4, 2}, {35, 9, 4, 4}, {36, 9, 4, 0}, {0, 0, 4, 0},
+	} {
+		if got := potFor(tc.index, tc.teams, tc.pots); got != tc.want {
+			t.Errorf("potFor(%d, %d, %d) = %d, want %d", tc.index, tc.teams, tc.pots, got, tc.want)
+		}
+	}
+}
+
+// Until the wheel first turns the pots follow the pool; the first spin fixes them, so a later level change
+// does not move anyone, and a player who becomes ready afterwards has no pot.
+func TestPotsPreviewAndFreeze(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 15)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
+	unknown := ts.addPlayer(t, models.Player{DiscordID: "u0", DiscordUsername: "aaa_unknown", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(rules.LevelUnknown)})
+
+	pots := func() string {
+		var out []string
+		for _, m := range ts.draftState(t).Pool {
+			out = append(out, fmt.Sprint(m.Pot))
+		}
+		return strings.Join(out, ",")
+	}
+	// Twelve players fill four pots of three; the «?» player sorts last and is reserve.
+	if got := pots(); got != "1,1,1,2,2,2,3,3,3,4,4,4,0" {
+		t.Fatalf("preview pots %s", got)
+	}
+	if d := ts.draftState(t); d.Pool[len(d.Pool)-1].PlayerID != unknown.ID {
+		t.Fatal("the «?» player must sort last")
+	}
+
+	preview := map[uint]int{}
+	for _, m := range ts.draftState(t).Pool {
+		preview[m.PlayerID] = m.Pot
+	}
+	ts.spin(t, cookie, csrf, 0)
+	var stored []models.Player
+	ts.DB.Where("discord_id <> ?", "900").Find(&stored)
+	for _, s := range stored {
+		if want, inPool := preview[s.ID]; inPool && s.DraftPot != want {
+			t.Errorf("%s: stored pot %d, preview %d", s.DiscordUsername, s.DraftPot, want)
+		} else if !inPool && s.DraftPot != 0 {
+			t.Errorf("captain %s got pot %d", s.DiscordUsername, s.DraftPot)
+		}
+	}
+	potOf := func(id uint) int {
+		t.Helper()
+		for _, m := range ts.draftState(t).Pool {
+			if m.PlayerID == id {
+				return m.Pot
+			}
+		}
+		t.Fatalf("player %d not in the pool", id)
+		return -1
+	}
+	// p4 drops to level 1 after the spin: still pot 1.
+	ts.DB.Model(p[3]).Update("level", 1)
+	if got := potOf(p[3].ID); got != 1 {
+		t.Fatalf("p4 pot %d after the level change", got)
+	}
+	late := ts.addPlayer(t, models.Player{DiscordID: "late", DiscordUsername: "late", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(10)})
+	if got := potOf(late.ID); got != 0 {
+		t.Fatalf("a player ready after the spin got pot %d", got)
+	}
+}
+
+// A captain picks from the round's pot; the organizer may pick anyone. If an out-of-pot pick by the organizer
+// leaves a captain's pot empty, that captain may take a player left over from an earlier pot.
+func TestCaptainPicksFromPot(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 15) // captains p1–p3; pots: p4–p6, p7–p9, p10–p12, p13–p15
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
+	ts.Random = func(int) int { return 0 } // the wheel names p1, then p2; p3 is placed last
+	ts.spin(t, cookie, csrf, 0)
+	ts.Now = func() time.Time { return time.Now().Add(time.Minute) }
+	capA, csrfA := ts.login(t, p[0])
+	pick := func(c *http.Cookie, token string, no int, player uint) *http.Response {
+		return ts.post(t, "/draft/pick", url.Values{"csrf": {token}, "pick": {strconv.Itoa(no)}, "player_id": {strconv.Itoa(int(player))}}, c)
+	}
+
+	page := body(t, ts.get(t, "/draft", capA))
+	if strings.Count(page, `action="/draft/pick"`) != 3 {
+		t.Fatalf("captain sees %d players to pick, want the 3 of pot 1", strings.Count(page, `action="/draft/pick"`))
+	}
+	// While picking, the captain still sees who is in the other pots, and is told which pot to pick from.
+	if !strings.Contains(page, "4-р сав") || !strings.Contains(page, "1-р савнаас сонгоно") {
+		t.Fatal("the captain on turn must see the other pots and which pot to pick from")
+	}
+	// A player ready only after the first spin has no pot: captains cannot take them, the organizer can.
+	late := ts.addPlayer(t, models.Player{DiscordID: "late", DiscordUsername: "late", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(10)})
+	if res := pick(capA, csrfA, 1, late.ID); res.StatusCode != http.StatusConflict {
+		t.Fatalf("captain took a player with no pot: %d", res.StatusCode)
+	}
+	if page := body(t, ts.get(t, "/draft")); !strings.Contains(page, "Нөөц") {
+		t.Fatal("the player with no pot must show under «Нөөц»")
+	}
+	res := pick(capA, csrfA, 1, p[6].ID)
+	if msg := body(t, res); res.StatusCode != http.StatusConflict || !strings.Contains(msg, "Энэ тойрогт 1-р савнаас сонгоно.") {
+		t.Fatalf("captain took a pot-2 player in round 1: %d %q", res.StatusCode, msg)
+	}
+	// The organizer may: p7 (pot 2) goes to p1's team in round 1.
+	if res := ts.pick(t, cookie, csrf, 1, p[6].ID); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer out-of-pot pick: %d %s", res.StatusCode, body(t, res))
+	}
+	ts.pick(t, cookie, csrf, 2, p[3].ID)
+	ts.pick(t, cookie, csrf, 3, p[4].ID)
+	// Round 2 runs p3, p2, p1; pot 2 has p8 and p9 left, so p1's pick 6 finds it empty.
+	ts.pick(t, cookie, csrf, 4, p[7].ID)
+	ts.pick(t, cookie, csrf, 5, p[8].ID)
+	if d := ts.draftState(t); d.PotLimit() != 2 || d.TurnTeam().CaptainPlayerID != p[0].ID {
+		t.Fatalf("pick 6: limit %d, turn %+v", d.PotLimit(), d.TurnTeam())
+	}
+	if page := body(t, ts.get(t, "/draft", capA)); strings.Count(page, `action="/draft/pick"`) != 1 || !strings.Contains(page, `name="player_id" value="`+strconv.Itoa(int(p[5].ID))+`"`) {
+		t.Fatal("with pot 2 empty the captain must be offered the pot-1 leftover only")
+	}
+	if res := pick(capA, csrfA, 6, p[9].ID); res.StatusCode != http.StatusConflict || !strings.Contains(body(t, res), "2-р савнаас") {
+		t.Fatalf("captain took a pot-3 player in round 2: %d", res.StatusCode)
+	}
+	if res := pick(capA, csrfA, 6, p[5].ID); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("captain took the pot-1 leftover: %d %s", res.StatusCode, body(t, res))
+	}
+	// Undone, the leftover goes back with its pot and the captain on turn can take it again.
+	ts.post(t, "/admin/draft/undo", url.Values{"csrf": {csrf}, "pick": {"6"}}, cookie)
+	back := slices.IndexFunc(ts.draftState(t).Pool, func(m draftMember) bool { return m.PlayerID == p[5].ID })
+	if back < 0 || ts.draftState(t).Pool[back].Pot != 1 {
+		t.Fatal("the undone player must be back in the pool with pot 1")
+	}
+	if res := pick(capA, csrfA, 6, p[5].ID); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("captain re-picked the undone player: %d %s", res.StatusCode, body(t, res))
+	}
+	// The organizer can still place the player with no pot.
+	if res := ts.pick(t, cookie, csrf, 7, late.ID); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer pick of a player with no pot: %d %s", res.StatusCode, body(t, res))
+	}
+}
+
+// The boards group the unpicked players by pot: a preview before the wheel turns, the round's pot marked
+// after; players past the last pot show as reserve. The organizer's table shows each player's pot.
+func TestPotsOnBoards(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 16) // captains p1–p3, four pots of three, p16 reserve
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
+
+	before := body(t, ts.get(t, "/draft"))
+	for _, want := range []string{"Урьдчилсан сав · хүрд эргэхэд тогтоно", "1-р сав", "4-р сав", "Нөөц"} {
+		if !strings.Contains(before, want) {
+			t.Errorf("board before the spin lacks %q", want)
+		}
+	}
+	ts.spin(t, cookie, csrf, 0)
+	ts.Now = func() time.Time { return time.Now().Add(time.Minute) }
+	after := body(t, ts.get(t, "/draft"))
+	if strings.Contains(after, "Урьдчилсан сав") || !strings.Contains(after, `class="pot current"`) || !strings.Contains(after, "1-р тойрог · 1-р сав · 1-р сонголт") {
+		t.Fatal("board after the spin must mark the round's pot and name it in the clock")
+	}
+	if admin := body(t, ts.get(t, "/admin/draft", cookie)); !strings.Contains(admin, "<th>Сав</th>") || strings.Count(admin, `action="/admin/draft/pick"`) != 13 {
+		t.Fatal("the organizer's table must show pots and keep a pick button for every player")
 	}
 }
 

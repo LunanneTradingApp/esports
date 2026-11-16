@@ -42,7 +42,7 @@
   {{else if .NeedSpin}}
   <p class="clock-now"><span>Хүрд</span> <strong>{{add .Spun 1}}-р ээлжийг тодруулна</strong> <small>Зохион байгуулагч хүрдийг эргүүлнэ</small></p>
   {{else}}{{with .TurnTeam}}
-  <p class="clock-now"><span>Сонгож байна</span> <strong>{{.Label}}</strong> <small>{{$.Round}}-р тойрог · {{$.PickNo}}-р сонголт</small></p>
+  <p class="clock-now"><span>Сонгож байна</span> <strong>{{.Label}}</strong> <small>{{$.Round}}-р тойрог · {{with $.PotLimit}}{{.}}-р сав · {{end}}{{$.PickNo}}-р сонголт</small></p>
   {{end}}
   {{if .Queue}}<ol class="clock-next">{{range $i, $q := .Queue}}<li><span>{{if eq $i 0}}Дараа нь{{else}}Түүний дараа{{end}}</span> {{$q}}</li>{{end}}</ol>{{end}}
   {{end}}
@@ -155,9 +155,10 @@
       <button class="btn small">Шүүх</button>
     </form>
     <div class="scroll"><table class="pool">
-      <tr><th>Түвшин</th><th>Тоглогч</th><th>Байршил</th><th></th></tr>
+      <tr><th>Сав</th><th>Түвшин</th><th>Тоглогч</th><th>Байршил</th><th></th></tr>
       {{range .Pool}}
-      <tr data-name="{{.Name}}">
+      <tr data-name="{{.Name}}"{{if not ($d.CaptainMay .)}} class="other-pot"{{end}}>
+        <td class="n">{{if .Pot}}{{.Pot}}{{else}}Нөөц{{end}}</td>
         <td>{{template "lvl" .Level}}</td>
         <td class="name">{{template "wholine" .}}</td>
         <td>{{.Location}}</td>
@@ -168,7 +169,7 @@
         </form>{{end}}</td>
       </tr>
       {{else}}
-      <tr><td colspan="4" class="dim">Шүүлтүүрт таарах тоглогч алга.</td></tr>
+      <tr><td colspan="5" class="dim">Шүүлтүүрт таарах тоглогч алга.</td></tr>
       {{end}}
     </table></div>
   </section>
@@ -217,18 +218,23 @@
   {{if .MyTurn}}
   <section class="my-turn" aria-labelledby="my-turn">
     <h2 id="my-turn">Таны <em>ээлж</em></h2>
-    <p>{{$d.PickNo}}-р сонголт. Багтаа авах тоглогчоо дарж сонгоно уу. Сонгосны дараа буцаах бол зохион байгуулагчид хэлнэ.</p>
-    <ul class="pick-grid">{{range $d.Pool}}<li><form method="post" action="/draft/pick" data-top onsubmit="return confirm('{{.Name}}-г сонгох уу?')">
+    <p>{{$d.PickNo}}-р сонголт. {{with $d.PotLimit}}{{.}}-р савнаас сонгоно. {{end}}Багтаа авах тоглогчоо дарж сонгоно уу. Сонгосны дараа буцаах бол зохион байгуулагчид хэлнэ.</p>
+    <ul class="pick-grid">{{range $d.Pool}}{{if $d.CaptainMay .}}<li><form method="post" action="/draft/pick" data-top onsubmit="return confirm('{{.Name}}-г сонгох уу?')">
       <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="pick" value="{{$d.PickNo}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
       <button>{{template "lvl" .Level}}{{template "ava" .}}<span class="who"><b>{{.Name}}</b><small>{{with .Steam}}Steam: {{.}} · {{end}}{{.Location}}</small></span></button>
-    </form></li>{{end}}</ul>
+    </form></li>{{end}}{{end}}</ul>
   </section>
   {{end}}
   {{template "board" $d}}
   {{if $d.Recent}}<ol class="ticker" aria-label="Сүүлийн сонголтууд">{{range $d.Recent}}<li{{if eq .PickNo $d.FreshPick}} class="fresh"{{end}}><b>#{{.PickNo}}</b> {{.Team}} → <strong>{{.Player}}</strong> {{template "lvl" .Level}}</li>{{end}}</ol>{{end}}
-  {{if and $d.Pool (not .MyTurn)}}
+  {{/* The captain on turn sees the other pots too, to plan the next rounds. */}}{{if $d.Pool}}
   <h2>{{if $d.Done}}Багт <em>ороогүй</em>{{else}}Сонгогдоогүй <em>тоглогчид</em>{{end}} <span class="dim">{{len $d.Pool}}</span></h2>
-  <ul class="chips">{{range $d.Pool}}<li>{{template "lvl" .Level}} {{template "who" .}}</li>{{end}}</ul>
+  {{if $d.Done}}<ul class="chips">{{range $d.Pool}}<li>{{template "lvl" .Level}} {{template "who" .}}</li>{{end}}</ul>
+  {{else}}{{if not $d.Started}}<p class="dim pots-note">Урьдчилсан сав · хүрд эргэхэд тогтоно</p>{{end}}
+  <div class="pots">{{range $d.PotGroups}}<section class="pot{{if .Current}} current{{end}}">
+    <h3>{{if .No}}{{.No}}-р сав{{else}}Нөөц{{end}} <span class="dim">{{len .Players}}</span></h3>
+    <ul class="chips">{{range .Players}}<li>{{template "lvl" .Level}} {{template "who" .}}</li>{{end}}</ul>
+  </section>{{end}}</div>{{end}}
   {{end}}
   {{if and .OBS $d.FreshPick}}{{with index $d.Recent 0}}<div class="reveal" aria-hidden="true"><span>#{{.PickNo}} · {{.Team}}</span><strong>{{.Player}}</strong>{{template "lvl" .Level}}</div>{{end}}{{end}}
   {{end}}

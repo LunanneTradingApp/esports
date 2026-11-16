@@ -31,6 +31,7 @@ type draftMember struct {
 	Avatar   string // image URL, Discord's first; "" shows the initial
 	SteamURL string // Steam profile link
 	Faceit   string // FACEIT profile link; "" when unknown
+	Pot      int    // the player's pot while unpicked: 1 = strongest; 0 = reserve, outside every pot
 }
 
 // memberOf builds a board entry from a player's stored names and pictures.
@@ -39,8 +40,79 @@ func memberOf(p models.Player, round int) draftMember {
 		PlayerID: p.ID, Name: shownName(p.DiscordName, p.DiscordUsername), Level: p.Level, Round: round,
 		Location: rules.RegionLabel(p.Abroad, p.Region, p.Country),
 		Username: p.DiscordUsername, Steam: p.SteamName, Avatar: shownAvatar(p.DiscordAvatar, p.SteamAvatar),
-		SteamURL: savedSteam(&p), Faceit: faceitURL(p.FaceitNick),
+		SteamURL: savedSteam(&p), Faceit: faceitURL(p.FaceitNick), Pot: p.DraftPot,
 	}
+}
+
+// potFor is the pot of the player at index in the pool, strongest first: the pool is cut into pots of one
+// player per team, one pot per pick round; players past the last pot are reserve (0).
+func potFor(index, teams, pots int) int {
+	if teams <= 0 || index >= teams*pots {
+		return 0
+	}
+	return index/teams + 1
+}
+
+// Pots is how many pots the draft has: one per pick round.
+func (d draftState) Pots() int { return max(d.Tournament.TeamSize-1, 0) }
+
+// PotLimit is the weakest pot a captain may pick from now: the round's pot, which also lets them take a
+// player left over in an earlier pot (only an out-of-pot pick by the organizer leaves one). When those pots
+// are all empty it is the next pot that still has players; 0 when only reserve players are left.
+func (d draftState) PotLimit() int {
+	has := func(lo, hi int) bool {
+		return slices.ContainsFunc(d.Pool, func(m draftMember) bool { return m.Pot >= lo && m.Pot <= hi })
+	}
+	if d.Round > 0 && has(1, d.Round) {
+		return d.Round
+	}
+	for pot := d.Round + 1; pot <= d.Pots(); pot++ {
+		if has(pot, pot) {
+			return pot
+		}
+	}
+	return 0
+}
+
+// CaptainMay reports whether a captain may pick m now; the organizer may pick anyone.
+func (d draftState) CaptainMay(m draftMember) bool {
+	limit := d.PotLimit()
+	return limit == 0 || (m.Pot >= 1 && m.Pot <= limit)
+}
+
+// potGroup is one pot of unpicked players as the boards list them; No 0 is the reserve.
+type potGroup struct {
+	No      int
+	Players []draftMember
+	Current bool // the pot captains pick from now
+}
+
+// PotGroups lists the unpicked players pot by pot, strongest first, then the reserve; empty pots are left out.
+func (d draftState) PotGroups() []potGroup {
+	current := 0
+	if d.Started() {
+		current = d.PotLimit()
+	}
+	var out []potGroup
+	for _, pot := range append(seq(d.Pots()), 0) {
+		g := potGroup{No: pot, Current: pot != 0 && pot == current}
+		for _, m := range d.Pool {
+			if m.Pot == pot {
+				g.Players = append(g.Players, m)
+			}
+		}
+		if len(g.Players) > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// wrongPotError refuses a captain's pick from outside the pots open to them.
+type wrongPotError struct{ pot int }
+
+func (e wrongPotError) Error() string {
+	return fmt.Sprintf("Энэ тойрогт %d-р савнаас сонгоно.", e.pot)
 }
 
 type draftTeam struct {
@@ -249,6 +321,11 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 				planned = (len(state.Pool) + n) / cup.TeamSize
 			}
 			state.Waiting = max(planned-n, 0)
+			// Until the wheel turns the pots are a preview, cut from today's pool for the teams planned; the
+			// first spin stores them (adminDraftSpin), and from then on each player keeps the stored pot.
+			for i := range state.Pool {
+				state.Pool[i].Pot = potFor(i, state.Columns(), state.Pots())
+			}
 		}
 		// Every round gives each team one player, so teams fill together; a short pool ends the draft early.
 		// In round one the wheel names each team just before its pick, so a team the wheel has not placed
@@ -537,15 +614,21 @@ func (s *Server) captainPick(c fiber.Ctx) error {
 	if me == nil || !s.checkCSRF(c, session) {
 		return c.SendStatus(fiber.StatusForbidden)
 	}
-	err := s.makePick(c, me.DiscordID, func(turn draftTeam) error {
+	err := s.makePick(c, me.DiscordID, func(state draftState, turn draftTeam, player draftMember) error {
 		if turn.CaptainPlayerID != me.ID {
 			return errNotYourTurn
 		}
+		if !state.CaptainMay(player) {
+			return wrongPotError{state.PotLimit()}
+		}
 		return nil
 	})
+	var wrongPot wrongPotError
 	switch {
 	case err == nil:
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/draft")
+	case errors.As(err, &wrongPot):
+		return c.Status(fiber.StatusConflict).SendString(wrongPot.Error())
 	case errors.Is(err, errNotYourTurn):
 		return c.Status(fiber.StatusForbidden).SendString("Одоо таны ээлж биш байна.")
 	case errors.Is(err, errConflict):
@@ -555,8 +638,9 @@ func (s *Server) captainPick(c fiber.Ctx) error {
 }
 
 // makePick gives the form's player to the team whose turn it is. The form carries the pick number its page
-// showed, so a double click or a stale page cannot make an extra pick; allow can refuse the turn's team.
-func (s *Server) makePick(c fiber.Ctx, madeBy string, allow func(draftTeam) error) error {
+// showed, so a double click or a stale page cannot make an extra pick; allow can refuse the turn's team or
+// the player.
+func (s *Server) makePick(c fiber.Ctx, madeBy string, allow func(state draftState, turn draftTeam, player draftMember) error) error {
 	playerID := parseID(c.FormValue("player_id"))
 	expect, _ := strconv.Atoi(c.FormValue("pick"))
 
@@ -574,12 +658,18 @@ func (s *Server) makePick(c fiber.Ctx, madeBy string, allow func(draftTeam) erro
 		if turn == nil || expect != state.PickNo {
 			return errConflict
 		}
+		i := slices.IndexFunc(state.Pool, func(p draftMember) bool { return p.PlayerID == playerID })
 		if allow != nil {
-			if err := allow(*turn); err != nil {
+			if i < 0 {
+				if err := allow(state, *turn, draftMember{}); errors.Is(err, errNotYourTurn) {
+					return err
+				}
+				return errConflict
+			}
+			if err := allow(state, *turn, state.Pool[i]); err != nil {
 				return err
 			}
 		}
-		i := slices.IndexFunc(state.Pool, func(p draftMember) bool { return p.PlayerID == playerID })
 		if i < 0 {
 			return errConflict
 		}

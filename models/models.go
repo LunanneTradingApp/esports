@@ -169,6 +169,9 @@ type Player struct {
 	Captain  bool   `gorm:"not null;default:false"`
 	RankedBy string `gorm:"not null;default:''"`
 	RankedAt *time.Time
+	// DraftPot is the pot the player was put in when the draft's wheel first turned (1 = strongest);
+	// 0 when not in one: not ready then, or past the last pot.
+	DraftPot int     `gorm:"not null;default:0"`
 	SteamURL *string `gorm:"uniqueIndex"`
 	Abroad   bool
 	Region   string
