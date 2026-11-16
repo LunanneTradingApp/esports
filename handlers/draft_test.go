@@ -518,7 +518,7 @@ func TestPlannedTeams(t *testing.T) {
 
 func TestPotFor(t *testing.T) {
 	for _, tc := range []struct{ index, teams, pots, want int }{
-		{0, 9, 4, 1}, {8, 9, 4, 1}, {9, 9, 4, 2}, {35, 9, 4, 4}, {36, 9, 4, 0}, {0, 0, 4, 0},
+		{0, 9, 4, 1}, {8, 9, 4, 1}, {9, 9, 4, 2}, {35, 9, 4, 4}, {36, 9, 4, 4}, {40, 9, 4, 4}, {0, 0, 4, 0},
 	} {
 		if got := potFor(tc.index, tc.teams, tc.pots); got != tc.want {
 			t.Errorf("potFor(%d, %d, %d) = %d, want %d", tc.index, tc.teams, tc.pots, got, tc.want)
@@ -542,8 +542,9 @@ func TestPotsPreviewAndFreeze(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	// Twelve players fill four pots of three; the «?» player sorts last and is reserve.
-	if got := pots(); got != "1,1,1,2,2,2,3,3,3,4,4,4,0" {
+	// Twelve players fill four pots of three; the «?» player sorts last and joins the last pot: who is left
+	// over is decided by the draft, not before it.
+	if got := pots(); got != "1,1,1,2,2,2,3,3,3,4,4,4,4" {
 		t.Fatalf("preview pots %s", got)
 	}
 	if d := ts.draftState(t); d.Pool[len(d.Pool)-1].PlayerID != unknown.ID {
@@ -661,14 +662,17 @@ func TestCaptainPicksFromPot(t *testing.T) {
 func TestPotsOnBoards(t *testing.T) {
 	ts := newTestServer(t)
 	cookie, csrf := ts.organizer(t)
-	p := ts.readyPlayers(t, 16) // captains p1–p3, four pots of three, p16 reserve
+	p := ts.readyPlayers(t, 16) // captains p1–p3, three pots of three and a last pot of four
 	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
 
 	before := body(t, ts.get(t, "/draft"))
-	for _, want := range []string{"Урьдчилсан сав · хүрд эргэхэд тогтоно", "1-р сав", "4-р сав", "Нөөц"} {
+	for _, want := range []string{"Урьдчилсан сав · хүрд эргэхэд тогтоно", "1-р сав", "4-р сав"} {
 		if !strings.Contains(before, want) {
 			t.Errorf("board before the spin lacks %q", want)
 		}
+	}
+	if strings.Contains(before, "Нөөц") {
+		t.Error("nobody is set aside before the draft: the extra player belongs to the last pot")
 	}
 	ts.spin(t, cookie, csrf, 0)
 	ts.Now = func() time.Time { return time.Now().Add(time.Minute) }
@@ -835,5 +839,44 @@ func TestDraftBoardDenseFromSixTeams(t *testing.T) {
 	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID, p[3].ID, p[4].ID, p[5].ID)
 	if page := body(t, ts.get(t, "/draft?obs=1")); !strings.Contains(page, `class="cols dense"`) {
 		t.Fatal("six teams should get the dense cards")
+	}
+}
+
+// More players than places: the extras join the last pot, so captains choose who is left over. With three
+// teams of five and 14 players, the last pot holds five; after the fourth round two remain unpicked.
+func TestExtrasJoinLastPot(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 17)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID, p[2].ID)
+	last := ts.draftState(t).Pool
+	if n := len(last); n != 14 || last[n-1].Pot != 4 || last[n-2].Pot != 4 || last[8].Pot != 3 || last[9].Pot != 4 {
+		t.Fatalf("pots of the 14 players: %v", last)
+	}
+	weakest := last[len(last)-1].PlayerID
+	// Rounds 1–3: the organizer takes the first player of the round's pot.
+	for round := 1; round <= 3; round++ {
+		for range 3 {
+			d := ts.draftState(t)
+			i := slices.IndexFunc(d.Pool, func(m draftMember) bool { return m.Pot == round })
+			if res := ts.pick(t, cookie, csrf, d.PickNo, d.Pool[i].PlayerID); res.StatusCode != http.StatusSeeOther {
+				t.Fatalf("round %d pick: %d", round, res.StatusCode)
+			}
+		}
+	}
+	// Round 4: the captain on turn may take any of the five, the weakest included.
+	d := ts.draftState(t)
+	i := slices.IndexFunc(d.Pool, func(m draftMember) bool { return m.PlayerID == weakest })
+	if d.Round != 4 || d.PotLimit() != 4 || i < 0 || !d.CaptainMay(d.Pool[i]) {
+		t.Fatalf("round %d, limit %d: the weakest extra must be pickable in the last round", d.Round, d.PotLimit())
+	}
+	for range 3 {
+		d := ts.draftState(t)
+		if res := ts.pick(t, cookie, csrf, d.PickNo, d.Pool[len(d.Pool)-1].PlayerID); res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("round 4 pick: %d", res.StatusCode)
+		}
+	}
+	if d := ts.draftState(t); !d.Done() || len(d.Pool) != 2 {
+		t.Fatalf("done %v with %d left over, want 2", d.Done(), len(d.Pool))
 	}
 }
