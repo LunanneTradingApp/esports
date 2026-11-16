@@ -170,7 +170,7 @@ func (b bracketState) Flow() *flowView {
 	}
 	f.Notes = append(f.Notes,
 		flowNote{X: x[2], Y: winY + 40, Text: "Зөрүү → авсан round → сугалаа", Sub: "Ирээгүй багийн эсрэг хожвол хамгийн сүүлд"},
-		flowNote{X: x[2], Y: winY + 110, Text: "Ялагч 1 хамгийн сул буцаж ирсэн багтай", Sub: "1-р тойрогт таарсан багтай дахин тоглохгүй"})
+		flowNote{X: x[2], Y: winY + 110, Text: "Ялагч 1 хамгийн сул буцаж ирсэн багтай", Sub: "1-р тойрогт таарсан баг бол дараагийнх нь"})
 
 	// The lane below: the ranking and the second chance.
 	f.Heads = append(f.Heads, flowHead{X: 0, Y: laneY - 52, W: 1100, Text: "2-р боломж", Lane: true})
