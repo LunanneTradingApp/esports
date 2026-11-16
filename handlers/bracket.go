@@ -47,6 +47,7 @@ type bracketTeam struct {
 	Members []draftMember
 	Short   string // the label without «-ийн баг» for an unnamed team
 	Mono    string // two letters standing in for a logo
+	Logo    string // the approved logo's address; "" shows Mono instead
 	Hue     int    // the team's colour on its monogram
 	// ChanceRank is the team's place among the round-1 losers in the second-chance format; 0 otherwise.
 	ChanceRank int
@@ -322,7 +323,7 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		return byTotal(a, b)
 	})
 	for i, t := range ordered {
-		bt := &bracketTeam{ID: t.ID, Label: t.Label(), Seed: i + 1, Total: t.Total, Members: t.Members, Short: strings.TrimSuffix(t.Label(), "-ийн баг"), Mono: monogram(t.Label()), Hue: teamHues[int(t.ID)%len(teamHues)]}
+		bt := &bracketTeam{ID: t.ID, Label: t.Label(), Seed: i + 1, Total: t.Total, Members: t.Members, Short: strings.TrimSuffix(t.Label(), "-ийн баг"), Mono: monogram(t.Label()), Logo: t.LogoURL(), Hue: teamHues[int(t.ID)%len(teamHues)]}
 		if t.ChanceRank != nil {
 			bt.ChanceRank = *t.ChanceRank
 		}

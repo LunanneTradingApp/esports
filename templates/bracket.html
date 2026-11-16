@@ -1,4 +1,4 @@
-{{define "mono"}}<span class="mono" data-mono="{{.Mono}}" style="--h: {{.Hue}}" aria-hidden="true"></span>{{end}}
+{{define "mono"}}{{if .Logo}}<img class="mono logo" src="{{.Logo}}" alt="" width="28" height="28">{{else}}<span class="mono" data-mono="{{.Mono}}" style="--h: {{.Hue}}" aria-hidden="true"></span>{{end}}{{end}}
 
 {{define "side"}}{{if .T}}<div class="m-side{{if .Won}} win{{else if .Lost}} lost{{end}}" data-team="{{.T.ID}}">{{template "mono" .T}}<span class="tn" title="{{.T.Label}}" data-roll>{{if .Short}}{{.T.Short}}{{else}}{{.T.Label}}{{end}}</span>{{with .Tag}}<span class="ftag">{{.}}</span>{{end}}<b class="sc">{{.Score}}</b></div>{{else}}<div class="m-side tbd"><span class="mono empty" aria-hidden="true"></span><span class="tn">{{if .Bye}}Bye{{else if .Hint}}{{.Hint}}{{else}}Тодроогүй{{end}}</span><b class="sc"></b></div>{{end}}{{end}}
 

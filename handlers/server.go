@@ -57,6 +57,8 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Get("/draft", s.draft)
 	app.Get("/draft/board", s.draftBoard)
 	app.Post("/team/name", s.teamName)
+	app.Post("/team/logo", s.teamLogo)
+	app.Get("/teams/:id/logo.png", s.teamLogoImage)
 	app.Post("/draft/pick", s.captainPick)
 	app.Get("/bracket", s.bracket)
 	app.Get("/bracket/board", s.bracketBoard)

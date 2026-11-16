@@ -25,7 +25,7 @@
 {{define "wholine"}}<span class="who-line">{{template "ava" .}}<span><b>{{.Name}}</b><small>@{{.Username}}{{with .Steam}} · Steam: {{.}}{{end}}</small></span>{{template "links" .}}</span>{{end}}
 
 {{define "teamcard"}}<section class="team{{if .Turn}} turn{{end}}">
-  <header><span class="order">{{.Team.Order}}</span><h2>{{.Team.Label}}</h2></header>
+  <header><span class="order">{{.Team.Order}}</span>{{with .Team.LogoURL}}<img class="team-logo" src="{{.}}" alt="" width="32" height="32">{{end}}<h2>{{.Team.Label}}</h2></header>
   <div class="power" title="Гишүүдийн тоо ба дундаж түвшин">{{if .Size}}<small class="count">{{len .Team.Members}}/{{.Size}}</small>{{end}}<small class="avg">AVG</small>{{template "lvl" .Team.AvgLevel}}</div>
   <ol>
     {{range .Team.Members}}<li class="{{if eq .Round 0}}cap{{end}}{{if and $.Fresh (eq .Pick $.Fresh)}} fresh{{end}}">{{template "lvl" .Level}}{{template "who" .}}{{if eq .Round 0}}{{template "crown"}}{{else if .Pick}}<span class="no">#{{.Pick}}</span>{{end}}</li>{{end}}
@@ -131,6 +131,32 @@
     <button class="btn small">{{$d.Picks}}-р сонголтыг буцаах</button>
   </form>
   {{end}}
+  <section id="logos">
+  {{with .Logos.Pending}}
+  <h2>Хүлээгдэж буй лого</h2>
+  <p class="dim">Ахлагчдын оруулсан лого. Зөвшөөрсний дараа draft, bracket, OBS дээр хоёр үсгийн оронд харагдана; татгалзвал ахлагч өөр зураг оруулна.</p>
+  {{range .}}
+  <div class="logo-row">
+    <img src="{{.Data}}" alt="{{.Team.Label}}-ийн лого" width="96" height="96">
+    <p><b>{{.Team.Label}}</b><br><span class="dim">Ахлагч {{.Team.Captain}}</span></p>
+    <form method="post" action="/admin/teams/{{.Team.ID}}/logo/approve"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn small">Зөвшөөрөх</button></form>
+    <form method="post" action="/admin/teams/{{.Team.ID}}/logo/reject"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="link">Татгалзах</button></form>
+  </div>
+  {{end}}
+  {{end}}
+  {{with .Logos.Approved}}
+  <details>
+    <summary>Багийн лого ({{len .}})</summary>
+    {{range .}}
+    <div class="logo-row">
+      <img src="{{.Data}}" alt="{{.Team.Label}}-ийн лого" width="48" height="48">
+      <p><b>{{.Team.Label}}</b></p>
+      <form method="post" action="/admin/teams/{{.Team.ID}}/logo/remove"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="link">Лого устгах</button></form>
+    </div>
+    {{end}}
+  </details>
+  {{end}}
+  </section>
   <details>
     <summary>Багийн нэр солих</summary>
     <p class="dim">Ахлагч нэрээ өөрөө «Миний бүртгэл» хуудаснаас өгнө. Энд зохион байгуулагч хэзээ ч сольж болно.</p>
