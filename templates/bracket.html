@@ -118,7 +118,16 @@
 {{define "bracket"}}{{template "top" "Bracket"}}
 <body{{if .OBS}} class="obs obs-bracket"{{end}}>
 {{if not .OBS}}<header class="bar">{{template "brand"}}<nav>{{template "soundtoggle"}}<a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>{{end}}
-<main class="wide">
+<main class="wide"{{with .MyTeam}} data-my-team="{{.}}"{{end}}>
+  {{if .MyTeam}}<script>
+    // The viewer's team stands out wherever it appears; the board's refreshes are marked again.
+    (() => {
+      const id = document.querySelector('main[data-my-team]').dataset.myTeam;
+      const mark = () => document.querySelectorAll('[data-team="' + id + '"]').forEach(e => e.classList.add('mine'));
+      addEventListener('DOMContentLoaded', mark);
+      document.addEventListener('htmx:afterSettle', mark);
+    })();
+  </script>{{end}}
   {{if not .OBS}}<h1>Тоглолтын <em>оноолт</em></h1>{{end}}
   {{template "bracketboard" .}}
 </main>

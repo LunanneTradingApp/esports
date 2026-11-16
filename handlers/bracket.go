@@ -1591,6 +1591,7 @@ type bracketPage struct {
 	CSRF    string
 	Bracket bracketState
 	OBS     bool
+	MyTeam  uint // the signed-in viewer's team, marked on the public bracket; 0 for none
 }
 
 func (s *Server) adminBracket(c fiber.Ctx) error {
@@ -1609,7 +1610,17 @@ func (s *Server) bracket(c fiber.Ctx) error {
 		return err
 	}
 	c.Set("Cache-Control", "no-cache")
-	return s.render(c, "bracket", bracketPage{Bracket: b, OBS: c.Query("obs") == "1"})
+	page := bracketPage{Bracket: b, OBS: c.Query("obs") == "1"}
+	if me, _ := s.Current(c); me != nil && !page.OBS {
+		team, err := myTeam(s.DB, me.ID)
+		if err != nil {
+			return err
+		}
+		if team != nil {
+			page.MyTeam = team.ID
+		}
+	}
+	return s.render(c, "bracket", page)
 }
 
 // rollWindow is how long after a shuffle draw pages still play it; the names of sixteen teams stop inside it.

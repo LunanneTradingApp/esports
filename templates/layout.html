@@ -190,6 +190,14 @@
   @media (max-width: 480px) { .pool th, .pool td { padding: 12px 6px; } .pool .lvl.none { font-size: .8rem; } }
   .tag { display: inline-block; margin-left: 8px; font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #fff; background: var(--red); padding: 2px 8px; vertical-align: 2px; }
   .tag.me { background: none; box-shadow: inset 0 0 0 1.5px #fff; }
+  /* The signed-in viewer on the draft board and their team on the bracket. */
+  .team.mine { box-shadow: inset 0 0 0 2px rgba(255,255,255,.7); }
+  .team li.me { background: rgba(255,255,255,.08); }
+  .team li.me .tag.me { flex: none; margin-left: auto; font-size: .62rem; padding: 2px 6px; }
+  .m-side.mine { box-shadow: inset 3px 0 0 #fff; }
+  .m-side.mine .tn { color: #fff; font-weight: 800; }
+  tr.mine td { background: rgba(255,255,255,.07); }
+  li.mine { box-shadow: inset 3px 0 0 #fff; }
   .bar nav { display: flex; align-items: center; gap: 20px; }
   .bar nav a { color: #fff; font-weight: 800; text-decoration: none; text-underline-offset: 4px; }
   .bar nav a:hover { text-decoration: underline; }

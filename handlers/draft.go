@@ -202,6 +202,7 @@ type draftState struct {
 	Rail       []railStep
 	FreshPick  int    // number of a pick made seconds ago, which the boards animate; set by the handler
 	Version    string // changes whenever anything on the board does, so a poll can skip unchanged boards
+	Viewer     uint   // the signed-in player looking at the public board, marked on it; 0 otherwise
 	Spun       int    // teams the wheel has placed
 	NeedSpin   bool   // the next pick waits for the wheel to name the team that makes it
 	Spinning   bool   // the wheel was just spun and is still turning on viewers' screens; set by the handler
@@ -831,6 +832,9 @@ func (s *Server) publicBoard(c fiber.Ctx) (publicDraft, error) {
 	now := s.Now()
 	state.applySpin(now)
 	state.markFresh(now)
+	if me, _ := s.Current(c); me != nil && c.Query("obs") != "1" {
+		state.Viewer = me.ID // marks their row and team; the overlay marks nobody
+	}
 	page := publicDraft{Draft: state, OBS: c.Query("obs") == "1"}
 	me, session := s.Current(c)
 	page.SignedOut = me == nil && !page.OBS
@@ -883,6 +887,8 @@ type teamCardData struct {
 	Fresh  int
 	Empty  []struct{} // slots no pick will fill
 	Size   int        // places on the team, for the «3/5» count on a live card; 0 outside a live draft
+	Me     uint       // the signed-in viewer, whose row reads «Та»; 0 for none
+	Mine   bool       // the viewer is on this team
 }
 
 func teamCard(d draftState, i int) teamCardData {
@@ -892,6 +898,8 @@ func teamCard(d draftState, i int) teamCardData {
 		Team: t, Turn: i == d.Turn, PickNo: d.PickNo, Fresh: d.FreshPick,
 		Empty: make([]struct{}, max(size-len(t.Members)-len(t.Upcoming), 0)),
 		Size:  size,
+		Me:    d.Viewer,
+		Mine:  d.Viewer != 0 && slices.ContainsFunc(t.Members, func(m draftMember) bool { return m.PlayerID == d.Viewer }),
 	}
 }
 

@@ -22,9 +22,10 @@ type poolRow struct {
 }
 
 type poolPage struct {
-	Players  []poolRow
-	LoggedIn bool
-	Closed   bool
+	Players   []poolRow
+	LoggedIn  bool
+	Closed    bool
+	DraftDone bool // the teams are made, so the page no longer tells when the draft is
 }
 
 // players lists everyone who finished registering, so players can see who they will draft with.
@@ -40,6 +41,11 @@ func (s *Server) players(c fiber.Ctx) error {
 
 	me, _ := s.Current(c)
 	page := poolPage{LoggedIn: me != nil, Closed: s.closed()}
+	draft, err := loadDraft(s.DB)
+	if err != nil {
+		return err
+	}
+	page.DraftDone = draft.Done()
 	for _, p := range players {
 		row := poolRow{
 			Name:     shownName(p.DiscordName, p.DiscordUsername),
