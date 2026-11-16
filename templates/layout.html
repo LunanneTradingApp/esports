@@ -316,6 +316,8 @@
   body.obs .wheel { flex-basis: 560px; }
 
   /* the captain whose turn it is picks here */
+  .signin-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 16px; padding: 14px 18px; background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .signin-note .btn { margin-left: auto; }
   .my-turn { padding: 20px 24px; background: var(--panel); box-shadow: inset 0 0 0 2px var(--red); }
   .my-turn h2 { margin: 0 0 6px; font-size: 1.4rem; }
   .my-turn p { color: var(--text); }
@@ -325,6 +327,9 @@
   .pick-grid button:hover, .pick-grid button:focus-visible { box-shadow: inset 0 0 0 2px var(--red); background: #1f1f24; }
   .pick-grid .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pick-grid small { color: var(--muted); font-weight: 600; font-size: .75rem; }
+  .pick-grid .sure { display: none; flex: 1 0 100%; padding: 6px 8px; background: var(--red); color: #fff; font-size: .78rem; font-weight: 800; text-align: center; }
+  .pick-grid form.armed button { flex-wrap: wrap; box-shadow: inset 0 0 0 2px var(--red); background: rgba(233,2,50,.16); }
+  .pick-grid form.armed .sure { display: block; }
   .captains .row { max-width: 420px; }
   .captains select { flex: 1; }
   form.inline { display: inline-block; margin: 12px 0 8px; }

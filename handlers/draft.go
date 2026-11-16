@@ -818,6 +818,8 @@ type publicDraft struct {
 	OBS    bool
 	MyTurn bool
 	CSRF   string
+	// SignedOut viewers get a sign-in, since a captain sees the pick buttons only when signed in.
+	SignedOut bool
 }
 
 // publicBoard loads the board as a viewer sees it now.
@@ -830,7 +832,9 @@ func (s *Server) publicBoard(c fiber.Ctx) (publicDraft, error) {
 	state.applySpin(now)
 	state.markFresh(now)
 	page := publicDraft{Draft: state, OBS: c.Query("obs") == "1"}
-	if me, session := s.Current(c); me != nil && !page.OBS {
+	me, session := s.Current(c)
+	page.SignedOut = me == nil && !page.OBS
+	if me != nil && !page.OBS {
 		if turn := state.TurnTeam(); turn != nil && turn.CaptainPlayerID == me.ID {
 			page.MyTurn, page.CSRF = true, session.CSRFToken
 		}
