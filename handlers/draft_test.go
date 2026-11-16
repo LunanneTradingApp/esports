@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -881,26 +882,28 @@ func TestExtrasJoinLastPot(t *testing.T) {
 	}
 }
 
-// Each team card shows the members' average level next to the total; a «?» player is left out of the
-// average, as their level is not known.
+// Each team card shows the members' average level, rounded to a whole level and drawn with the same badge
+// as a player's level, under «AVG», instead of the total. A «?» player is left out of the average, as their
+// level is not known; a team with no known level gets «?».
 func TestTeamAverage(t *testing.T) {
 	lv := func(n int) *int { return &n }
 	for _, tc := range []struct {
 		levels []*int
-		want   string
+		want   int
 	}{
-		{[]*int{lv(10)}, "10.0"},
-		{[]*int{lv(10), lv(8), lv(5)}, "7.7"},
-		{[]*int{lv(9), lv(rules.LevelUnknown), lv(4)}, "6.5"},
-		{[]*int{lv(rules.LevelUnknown)}, "?"},
-		{nil, "?"},
+		{[]*int{lv(10)}, 10},
+		{[]*int{lv(10), lv(8), lv(5)}, 8},
+		{[]*int{lv(9), lv(rules.LevelUnknown), lv(4)}, 7},
+		{[]*int{lv(5), lv(4), lv(4)}, 4},
+		{[]*int{lv(rules.LevelUnknown)}, rules.LevelUnknown},
+		{nil, rules.LevelUnknown},
 	} {
 		var team draftTeam
 		for _, l := range tc.levels {
 			team.Members = append(team.Members, draftMember{Level: l})
 		}
-		if got := team.Average(); got != tc.want {
-			t.Errorf("levels %v: average %q, want %q", tc.levels, got, tc.want)
+		if got := team.AvgLevel(); got == nil || *got != tc.want {
+			t.Errorf("levels %v: average %v, want %d", tc.levels, got, tc.want)
 		}
 	}
 
@@ -909,7 +912,14 @@ func TestTeamAverage(t *testing.T) {
 	p := ts.readyPlayers(t, 10)
 	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID) // levels 10 and 9
 	page := body(t, ts.get(t, "/draft"))
-	if !strings.Contains(page, "дундаж <b>10.0</b>") || !strings.Contains(page, "дундаж <b>9.0</b>") {
-		t.Fatal("team cards must show the average level")
+	badge := func(level int) *regexp.Regexp {
+		return regexp.MustCompile(`>AVG</small><svg class="lvl-ring b\d" viewBox="0 0 36 36" role="img" aria-label="Түвшин ` + strconv.Itoa(level) + `"`)
+	}
+	if !badge(10).MatchString(page) || !badge(9).MatchString(page) || strings.Contains(page, ">дундаж") {
+		t.Fatal("team cards must show the average as a level badge under «AVG»")
+	}
+	// The average replaces the level total on the card.
+	if strings.Contains(page, "Багийн нийт түвшин") || strings.Contains(page, "</span><b>10</b>") {
+		t.Fatal("team cards must not show the level total")
 	}
 }

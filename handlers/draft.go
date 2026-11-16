@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -124,9 +125,9 @@ type draftTeam struct {
 	Hidden   bool          // the wheel is still turning towards this team, so its order is not shown yet
 }
 
-// Average is the members' mean level to one decimal, for the team card. Players whose level is «?» are left
-// out; a team with no known level shows «?».
-func (t draftTeam) Average() string {
+// AvgLevel is the members' mean level rounded to a whole level, for the team card's level badge. Players whose
+// level is «?» are left out; a team with no known level gets «?» (LevelUnknown).
+func (t draftTeam) AvgLevel() *int {
 	sum, n := 0, 0
 	for _, m := range t.Members {
 		if m.Level != nil && *m.Level != rules.LevelUnknown {
@@ -134,10 +135,11 @@ func (t draftTeam) Average() string {
 			n++
 		}
 	}
-	if n == 0 {
-		return "?"
+	avg := rules.LevelUnknown
+	if n > 0 {
+		avg = int(math.Round(float64(sum) / float64(n)))
 	}
-	return strconv.FormatFloat(float64(sum)/float64(n), 'f', 1, 64)
+	return &avg
 }
 
 // recentPick is one line of the pick ticker.
