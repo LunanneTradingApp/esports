@@ -193,6 +193,8 @@
   .bar nav { display: flex; align-items: center; gap: 20px; }
   .bar nav a { color: #fff; font-weight: 800; text-decoration: none; text-underline-offset: 4px; }
   .bar nav a:hover { text-decoration: underline; }
+  /* Phones: the links go under the logo instead of pushing the page wider than the screen. */
+  @media (max-width: 560px) { .bar { flex-wrap: wrap; row-gap: 12px; } .bar nav { gap: 16px; } }
 
   /* draft board. Red means "now" and nothing else: the team on the clock, the slot it fills, the newest pick. */
   .board { display: grid; gap: 14px; margin-top: 8px; }
