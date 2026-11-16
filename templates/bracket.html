@@ -161,6 +161,21 @@
   {{end}}
 </div>{{end}}
 
+{{/* The organizer's lock on team names and logos; .Back is the page to come back to. */}}
+{{define "teamlock"}}<section id="team-lock" class="team-lock">
+  <h2>Багийн нэр, <em>лого</em></h2>
+  <form method="post" action="/admin/teams/lock" class="inline">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="{{.Back}}">
+    {{if .Locked}}<input type="hidden" name="lock" value="0">
+    <p>Түгжээтэй: ахлагчид нэр, логогоо солих боломжгүй. Та өөрөө солих, логог зөвшөөрөх боломжтой.</p>
+    <button class="btn small">Түгжээг нээх</button>
+    {{else}}<input type="hidden" name="lock" value="1">
+    <p class="dim">Нээлттэй: ахлагчид нэрээ сольж, лого оруулж болно. Тэмцээн эхлэхээс өмнө түгжинэ үү.</p>
+    <button class="btn small">Багийн нэр, лого түгжих</button>
+    {{end}}
+  </form>
+</section>{{end}}
+
 {{define "adminbracket"}}{{template "top" "Bracket"}}
 <body>
 <header class="bar">{{template "brand"}}<div class="bar-actions">{{template "soundtoggle"}}{{template "logout" .CSRF}}</div></header>
@@ -168,6 +183,7 @@
   <h1>Тоглолтын <em>оноолт</em></h1>
   {{template "adminnav" "bracket"}}
   {{$csrf := .CSRF}}{{$b := .Bracket}}
+  {{if $b.Draft.Teams}}{{template "teamlock" (teamlock $csrf $b.Tournament.TeamsLockedAt "bracket")}}{{end}}
   <datalist id="maps"><option>Ancient</option><option>Anubis</option><option>Dust2</option><option>Inferno</option><option>Mirage</option><option>Nuke</option><option>Overpass</option><option>Train</option></datalist>
 
   {{if not $b.Matches}}

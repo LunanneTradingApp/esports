@@ -23,7 +23,7 @@ const (
 var teamNameErrors = map[string]string{
 	"length": "Багийн нэр 2–24 тэмдэгт байна.",
 	"taken":  "Ийм нэртэй баг байна. Өөр нэр сонгоно уу.",
-	"locked": "Тоглолт эхэлсэн тул нэрийг зөвхөн зохион байгуулагч солино.",
+	"locked": "Зохион байгуулагч багийн нэрийг түгжсэн тул зөвхөн тэр солино.",
 }
 
 var (
@@ -44,32 +44,25 @@ func cleanTeamName(raw string) (string, error) {
 	return name, nil
 }
 
-// playStarted reports whether the cup's play has begun: a match has a result, or a match's start time has
-// come. From then on captains can no longer rename their team or upload a logo; organizers still can.
-func playStarted(db *gorm.DB, cup uint, now time.Time) (bool, error) {
-	// Start times are compared here rather than in SQL, where times saved with different offsets would
-	// compare as text.
-	var matches []models.Match
-	if err := db.Select("status", "scheduled_at").Where("tournament_id = ?", cup).Find(&matches).Error; err != nil {
+// teamsLocked reports whether an organizer has locked team names and logos for the cup. Captains change
+// them until then; organizers always can.
+func teamsLocked(db *gorm.DB, cup uint) (bool, error) {
+	var t models.Tournament
+	if err := db.Select("teams_locked_at").First(&t, cup).Error; err != nil {
 		return false, err
 	}
-	for _, m := range matches {
-		if m.Status == models.MatchDone || (m.ScheduledAt != nil && !m.ScheduledAt.After(now)) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return t.TeamsLockedAt != nil, nil
 }
 
 // renameTeam saves a team's name, unique per tournament regardless of case.
-// A captain cannot rename once play has started (see playStarted); an organizer (force) can.
-func renameTeam(tx *gorm.DB, team models.Team, name string, force bool, now time.Time) error {
+// A captain cannot rename once an organizer has locked the teams; an organizer (force) can.
+func renameTeam(tx *gorm.DB, team models.Team, name string, force bool) error {
 	if !force {
-		started, err := playStarted(tx, team.TournamentID, now)
+		locked, err := teamsLocked(tx, team.TournamentID)
 		if err != nil {
 			return err
 		}
-		if started {
+		if locked {
 			return errNameLocked
 		}
 	}
@@ -118,7 +111,7 @@ func (s *Server) teamName(c fiber.Ctx) error {
 			if err := tx.Where("tournament_id = ? AND captain_player_id = ?", cup.ID, player.ID).First(&team).Error; err != nil {
 				return err
 			}
-			return renameTeam(tx, team, name, false, s.Now())
+			return renameTeam(tx, team, name, false)
 		})
 	}
 
@@ -144,7 +137,7 @@ func (s *Server) adminTeamName(c fiber.Ctx) error {
 			if err := tx.First(&team, id).Error; err != nil {
 				return err
 			}
-			return renameTeam(tx, team, name, true, s.Now())
+			return renameTeam(tx, team, name, true)
 		})
 	}
 	switch {
@@ -161,4 +154,38 @@ func (s *Server) adminTeamName(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
 	return err
+}
+
+// adminTeamsLock locks or unlocks team names and logos for captains (lock=1 or 0); organizers keep changing
+// them either way. It goes back to the page the button was on.
+func (s *Server) adminTeamsLock(c fiber.Ctx) error {
+	cup, err := models.CurrentTournament(s.DB)
+	if err != nil {
+		return err
+	}
+	var at *time.Time
+	if c.FormValue("lock") == "1" {
+		now := s.Now()
+		at = &now
+	}
+	if err := s.DB.Model(&models.Tournament{}).Where("id = ?", cup.ID).Update("teams_locked_at", at).Error; err != nil {
+		return err
+	}
+	log.Info().Str("organizer", organizer(c)).Bool("locked", at != nil).Msg("Team names and logos lock")
+	back := "/admin/draft#team-lock"
+	if c.FormValue("back") == "bracket" {
+		back = "/admin/bracket#team-lock"
+	}
+	return c.Redirect().Status(fiber.StatusSeeOther).To(back)
+}
+
+// teamLockView is the organizer's lock button: the CSRF token, whether the teams are locked, and the page.
+type teamLockView struct {
+	CSRF   string
+	Locked bool
+	Back   string
+}
+
+func teamLock(csrf string, lockedAt *time.Time, back string) teamLockView {
+	return teamLockView{CSRF: csrf, Locked: lockedAt != nil, Back: back}
 }

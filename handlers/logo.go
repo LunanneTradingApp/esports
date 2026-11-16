@@ -30,7 +30,7 @@ const (
 var logoErrors = map[string]string{
 	"format": "Зураг уншигдсангүй. PNG, JPG эсвэл WebP зураг оруулна уу; тал бүр нь 4096 пикселээс ихгүй байна.",
 	"size":   "Зураг 2 MB-аас том байна. Жижиг зураг оруулна уу.",
-	"locked": "Тоглолт эхэлсэн тул логог солих боломжгүй. Зохион байгуулагчтай холбогдоно уу.",
+	"locked": "Зохион байгуулагч багийн логог түгжсэн тул солих боломжгүй. Зохион байгуулагчтай холбогдоно уу.",
 }
 
 var (
@@ -117,11 +117,11 @@ func (s *Server) teamLogo(c fiber.Ctx) error {
 	}
 	if err == nil {
 		err = s.DB.Transaction(func(tx *gorm.DB) error {
-			started, err := playStarted(tx, team.TournamentID, s.Now())
+			locked, err := teamsLocked(tx, team.TournamentID)
 			if err != nil {
 				return err
 			}
-			if started {
+			if locked {
 				return errLogoLocked
 			}
 			// The new upload replaces one still waiting and clears an earlier rejection.

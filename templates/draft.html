@@ -131,6 +131,7 @@
     <button class="btn small">{{$d.Picks}}-р сонголтыг буцаах</button>
   </form>
   {{end}}
+  {{if .Draft.Teams}}{{template "teamlock" (teamlock .CSRF .Draft.Tournament.TeamsLockedAt "draft")}}{{end}}
   <section id="logos">
   {{with .Logos.Pending}}
   <h2>Хүлээгдэж буй лого</h2>

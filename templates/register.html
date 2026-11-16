@@ -124,14 +124,14 @@
     <div class="teams one">{{template "teamcard" (teamCardOf .)}}</div>
     {{if and $.Captain $.TeamLocked}}
     {{with $.TeamError}}<p class="error">{{.}}</p>{{end}}{{with $.LogoError}}<p class="error">{{.}}</p>{{end}}
-    <p class="hint">Тоглолт эхэлсэн тул багийн нэр, логог зөвхөн зохион байгуулагч солино.</p>
+    <p class="hint">Зохион байгуулагч багийн нэр, логог түгжсэн. Солих бол зохион байгуулагчид хандана уу.</p>
     {{else if $.Captain}}
     <form method="post" action="/team/name">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
       <label for="team-name">Багийн нэр</label>
       <input type="text" id="team-name" name="name" value="{{.Name}}" minlength="2" maxlength="24" required placeholder="{{.Label}}"{{if $.TeamError}} aria-invalid="true" aria-describedby="team-error"{{end}}>
       {{with $.TeamError}}<p class="error" id="team-error">{{.}}</p>{{end}}
-      <p class="hint">Та ахлагч тул багийн нэрийг өгнө. Тэмцээний эхний тоглолт эхэлмэгц нэрийг зөвхөн зохион байгуулагч солино.</p>
+      <p class="hint">Та ахлагч тул багийн нэрийг өгнө. Зохион байгуулагч түгжих хүртэл нэрээ сольж болно.</p>
       <button class="btn">Нэр хадгалах</button>
     </form>
     <form method="post" action="/team/logo" enctype="multipart/form-data" class="logo-form">
@@ -141,7 +141,7 @@
       {{else if $.LogoRejected}}<p class="error">Лого зөвшөөрөгдсөнгүй, өөр зураг оруулна уу.</p>{{end}}
       <input type="file" id="team-logo" name="logo" accept="image/png,image/jpeg,image/webp" required{{if $.LogoError}} aria-invalid="true" aria-describedby="logo-error"{{end}}>
       {{with $.LogoError}}<p class="error" id="logo-error">{{.}}</p>{{end}}
-      <p class="hint">PNG, JPG эсвэл WebP, 2 MB хүртэл. Дөрвөлжин зураг тохиромжтой; бусдыг голоос нь дөрвөлжин болгож тайрна. Зохион байгуулагч зөвшөөрсний дараа бусдад харагдана. Тэмцээний эхний тоглолт эхэлмэгц солих боломжгүй болно.</p>
+      <p class="hint">PNG, JPG эсвэл WebP, 2 MB хүртэл. Дөрвөлжин зураг тохиромжтой; бусдыг голоос нь дөрвөлжин болгож тайрна. Зохион байгуулагч зөвшөөрсний дараа бусдад харагдана. Зохион байгуулагч түгжих хүртэл сольж болно.</p>
       <button class="btn">Лого оруулах</button>
     </form>
     {{end}}

@@ -36,7 +36,7 @@ type registerPage struct {
 	LogoPending  template.URL
 	LogoRejected bool
 	LogoError    string
-	// TeamLocked is set once play has started: the captain's name and logo forms give way to a note.
+	// TeamLocked is set once an organizer locks the teams: the captain's name and logo forms give way to a note.
 	TeamLocked bool
 }
 
@@ -112,7 +112,7 @@ func (s *Server) register(c fiber.Ctx) error {
 			if page.LogoPending, page.LogoRejected, err = captainLogo(s.DB, team.ID); err != nil {
 				return err
 			}
-			if page.TeamLocked, err = playStarted(s.DB, team.TournamentID, s.Now()); err != nil {
+			if page.TeamLocked, err = teamsLocked(s.DB, team.TournamentID); err != nil {
 				return err
 			}
 			page.LogoError = logoErrors[c.Query("logo")]
