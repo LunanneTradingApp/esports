@@ -77,4 +77,13 @@ func TestClosedRegistrationLinksToCup(t *testing.T) {
 			t.Errorf("%s: want it in the header and on the closed message", link)
 		}
 	}
+	// The cup's information stays: the rules, the prizes and the draft's Discord event; the payment does not.
+	for _, want := range []string{"<h2>Дүрэм</h2>", "Хураамж ба шагнал", rules.DraftEventURL, "Discord Event харах"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("closed page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, `id="pay"`) || strings.Contains(page, "Хураамж төлөх") {
+		t.Error("closed page still offers the payment")
+	}
 }
