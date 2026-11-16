@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -122,6 +123,23 @@ type draftTeam struct {
 	Total    int           // sum of the members' levels
 	Upcoming []int         // numbers of the picks still to come for this team
 	Hidden   bool          // the wheel is still turning towards this team, so its order is not shown yet
+}
+
+// AvgLevel is the members' mean level rounded to a whole level, for the team card's level badge. Players whose
+// level is «?» are left out; a team with no known level gets «?» (LevelUnknown).
+func (t draftTeam) AvgLevel() *int {
+	sum, n := 0, 0
+	for _, m := range t.Members {
+		if m.Level != nil && *m.Level != rules.LevelUnknown {
+			sum += *m.Level
+			n++
+		}
+	}
+	avg := rules.LevelUnknown
+	if n > 0 {
+		avg = int(math.Round(float64(sum) / float64(n)))
+	}
+	return &avg
 }
 
 // recentPick is one line of the pick ticker.
@@ -856,7 +874,7 @@ type teamCardData struct {
 	PickNo int // the pick being made now, to mark this team's next slot
 	Fresh  int
 	Empty  []struct{} // slots no pick will fill
-	Power  int        // level total as a percentage of the strongest possible team
+	Size   int        // places on the team, for the «3/5» count on a live card; 0 outside a live draft
 }
 
 func teamCard(d draftState, i int) teamCardData {
@@ -865,13 +883,13 @@ func teamCard(d draftState, i int) teamCardData {
 	return teamCardData{
 		Team: t, Turn: i == d.Turn, PickNo: d.PickNo, Fresh: d.FreshPick,
 		Empty: make([]struct{}, max(size-len(t.Members)-len(t.Upcoming), 0)),
-		Power: min(100, t.Total*100/max(size*10, 1)),
+		Size:  size,
 	}
 }
 
 // teamCardOf is a team card outside a live draft: no turn marker, no empty slots.
 func teamCardOf(t *draftTeam) teamCardData {
-	return teamCardData{Team: *t, Power: min(100, t.Total*100/max(len(t.Members)*10, 1))}
+	return teamCardData{Team: *t}
 }
 
 // byTotal orders teams strongest first, then by wheel order; the bracket seeds from it.

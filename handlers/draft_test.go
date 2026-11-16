@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -878,5 +879,59 @@ func TestExtrasJoinLastPot(t *testing.T) {
 	}
 	if d := ts.draftState(t); !d.Done() || len(d.Pool) != 2 {
 		t.Fatalf("done %v with %d left over, want 2", d.Done(), len(d.Pool))
+	}
+}
+
+// Each team card shows the members' average level, rounded to a whole level and drawn with the same badge
+// as a player's level, under «AVG», instead of the total. A «?» player is left out of the average, as their
+// level is not known; a team with no known level gets «?».
+func TestTeamAverage(t *testing.T) {
+	lv := func(n int) *int { return &n }
+	for _, tc := range []struct {
+		levels []*int
+		want   int
+	}{
+		{[]*int{lv(10)}, 10},
+		{[]*int{lv(10), lv(8), lv(5)}, 8},
+		{[]*int{lv(9), lv(rules.LevelUnknown), lv(4)}, 7},
+		{[]*int{lv(5), lv(4), lv(4)}, 4},
+		{[]*int{lv(rules.LevelUnknown)}, rules.LevelUnknown},
+		{nil, rules.LevelUnknown},
+	} {
+		var team draftTeam
+		for _, l := range tc.levels {
+			team.Members = append(team.Members, draftMember{Level: l})
+		}
+		if got := team.AvgLevel(); got == nil || *got != tc.want {
+			t.Errorf("levels %v: average %v, want %d", tc.levels, got, tc.want)
+		}
+	}
+
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 10)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID) // levels 10 and 9
+	page := body(t, ts.get(t, "/draft"))
+	badge := func(level int) *regexp.Regexp {
+		return regexp.MustCompile(`>AVG</small><svg class="lvl-ring b\d" viewBox="0 0 36 36" role="img" aria-label="Түвшин ` + strconv.Itoa(level) + `"`)
+	}
+	if !badge(10).MatchString(page) || !badge(9).MatchString(page) || strings.Contains(page, ">дундаж") {
+		t.Fatal("team cards must show the average as a level badge under «AVG»")
+	}
+	// The average replaces the level total on the card.
+	if strings.Contains(page, "Багийн нийт түвшин") || strings.Contains(page, "</span><b>10</b>") {
+		t.Fatal("team cards must not show the level total")
+	}
+	// Nor the bar that filled by the total: the badge says how strong the team is.
+	if strings.Contains(page, `style="--p:`) {
+		t.Fatal("team cards must not show the strength bar")
+	}
+	// Instead the card counts its members against the team size: two captains alone are 1/5 each.
+	if strings.Count(page, `<small class="count">1/5</small>`) != 2 {
+		t.Fatal("each live team card must count its members, 1/5 for a captain alone")
+	}
+	ts.pick(t, cookie, csrf, 1, p[2].ID)
+	if page := body(t, ts.get(t, "/draft")); strings.Count(page, `<small class="count">2/5</small>`) != 1 {
+		t.Fatal("the team that picked must count 2/5")
 	}
 }
