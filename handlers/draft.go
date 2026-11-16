@@ -124,6 +124,22 @@ type draftTeam struct {
 	Hidden   bool          // the wheel is still turning towards this team, so its order is not shown yet
 }
 
+// Average is the members' mean level to one decimal, for the team card. Players whose level is «?» are left
+// out; a team with no known level shows «?».
+func (t draftTeam) Average() string {
+	sum, n := 0, 0
+	for _, m := range t.Members {
+		if m.Level != nil && *m.Level != rules.LevelUnknown {
+			sum += *m.Level
+			n++
+		}
+	}
+	if n == 0 {
+		return "?"
+	}
+	return strconv.FormatFloat(float64(sum)/float64(n), 'f', 1, 64)
+}
+
 // recentPick is one line of the pick ticker.
 type recentPick struct {
 	PickNo int

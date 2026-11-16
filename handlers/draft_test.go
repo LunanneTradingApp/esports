@@ -880,3 +880,36 @@ func TestExtrasJoinLastPot(t *testing.T) {
 		t.Fatalf("done %v with %d left over, want 2", d.Done(), len(d.Pool))
 	}
 }
+
+// Each team card shows the members' average level next to the total; a «?» player is left out of the
+// average, as their level is not known.
+func TestTeamAverage(t *testing.T) {
+	lv := func(n int) *int { return &n }
+	for _, tc := range []struct {
+		levels []*int
+		want   string
+	}{
+		{[]*int{lv(10)}, "10.0"},
+		{[]*int{lv(10), lv(8), lv(5)}, "7.7"},
+		{[]*int{lv(9), lv(rules.LevelUnknown), lv(4)}, "6.5"},
+		{[]*int{lv(rules.LevelUnknown)}, "?"},
+		{nil, "?"},
+	} {
+		var team draftTeam
+		for _, l := range tc.levels {
+			team.Members = append(team.Members, draftMember{Level: l})
+		}
+		if got := team.Average(); got != tc.want {
+			t.Errorf("levels %v: average %q, want %q", tc.levels, got, tc.want)
+		}
+	}
+
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	p := ts.readyPlayers(t, 10)
+	ts.setCaptains(t, cookie, csrf, p[0].ID, p[1].ID) // levels 10 and 9
+	page := body(t, ts.get(t, "/draft"))
+	if !strings.Contains(page, "дундаж <b>10.0</b>") || !strings.Contains(page, "дундаж <b>9.0</b>") {
+		t.Fatal("team cards must show the average level")
+	}
+}
