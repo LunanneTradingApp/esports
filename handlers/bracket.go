@@ -34,6 +34,7 @@ var (
 	errQuartersMade = errors.New("quarter-finals made")
 	errNeedTen      = errors.New("needs ten teams")
 	errBadSettings  = errors.New("bad settings")
+	errLoserPlayed  = errors.New("loser played on")
 )
 
 // bracketTeam is a team as the bracket shows it.
@@ -471,7 +472,10 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		final := state.Playoff[n-1].Matches[0]
 		if final.Status == models.MatchDone && final.WinnerTeamID != nil {
 			state.Champion = teams[*final.WinnerTeamID]
-			state.Placements = placements(state)
+			// The placings wait for the third-place match when there is one.
+			if state.Third == nil || state.Third.Status == models.MatchDone {
+				state.Placements = placements(state)
+			}
 		}
 	}
 	return state, nil
@@ -1176,6 +1180,10 @@ func (s *Server) adminBracketChanceReset(c fiber.Ctx) error {
 		if len(b.Chance) == 0 || b.ChanceStarted() || len(b.Playoff) > 0 {
 			return errConflict
 		}
+		chance := tx.Model(&models.Match{}).Select("id").Where("tournament_id = ? AND stage = ?", b.Tournament.ID, models.StageChance)
+		if err := tx.Where("match_id IN (?)", chance).Delete(&models.MatchGame{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Where("tournament_id = ? AND stage = ?", b.Tournament.ID, models.StageChance).Delete(&models.Match{}).Error; err != nil {
 			return err
 		}
@@ -1309,7 +1317,7 @@ func (s *Server) lockedByLater(tx *gorm.DB, m models.Match) error {
 			return err
 		}
 		if lm.Status == models.MatchDone {
-			return errLaterPlayed
+			return errLoserPlayed
 		}
 	}
 	if m.Stage == models.StageGroup {
@@ -1404,6 +1412,8 @@ func (s *Server) bracketResult(c fiber.Ctx, err error) error {
 		return c.Status(fiber.StatusConflict).SendString("Шөвгийн 8 үүссэн тул 2-р боломжийн үр дүн түгжигдсэн. Засахын тулд эхлээд шөвгийн 8-ыг устгана уу (тэнд үр дүн ороогүй үед боломжтой).")
 	case errors.Is(err, errNeedTen):
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Энэ формат яг 10 багт зориулсан.")
+	case errors.Is(err, errLoserPlayed):
+		return c.Status(fiber.StatusConflict).SendString("Хожигдсон баг 3-р байрын тоглолтод тоглосон байна. Эхлээд тэр тоглолтын үр дүнг цуцална уу.")
 	case errors.Is(err, errBadSettings):
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Тохиргоо буруу байна.")
 	case errors.Is(err, errLaterPlayed):

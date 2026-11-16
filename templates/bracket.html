@@ -36,9 +36,11 @@
   <p class="clock-now"><span>Дараагийн тоглолт</span> <strong><span data-roll>{{.Team1.Label}}</span> <i>vs</i> <span data-roll>{{.Team2.Label}}</span></strong> <small>{{$.NextStage}} · BO{{.BestOf}}{{with .ScheduledAt}} · {{(ub .).Format "01.02 15:04"}}{{end}}</small></p>
 </section>{{end}}{{end}}
 
-{{define "tree"}}{{$last := len .}}<div class="tree" style="--rounds: {{len .}}">{{range $r := .}}<section class="t-round{{if eq .Round $last}} t-final{{end}}">
+{{/* The playoff tree; the third-place match, when there is one, sits under the final in its column. */}}
+{{define "tree"}}{{$last := len .Playoff}}<div class="tree" style="--rounds: {{len .Playoff}}">{{range $r := .Playoff}}<section class="t-round{{if eq .Round $last}} t-final{{end}}">
   <h2>{{.Name}}</h2>
   <div class="t-body">{{range pairs .Matches}}<div class="t-pair">{{range .}}<div class="t-slot">{{template "matchcard" .}}</div>{{end}}</div>{{end}}</div>
+  {{if eq .Round $last}}{{range $.ThirdPlace}}<div class="t-third"><h3>3-р <em>байр</em></h3>{{template "matchcard" .}}</div>{{end}}{{end}}
 </section>{{end}}</div>{{end}}
 
 {{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board"{{with $b.Roll}} data-roll-id="{{.}}" data-roll-ms="{{$b.RollMS}}"{{end}} hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $b.Matches}}10s{{else if $b.Draft.Done}}1s{{else}}3s{{end}}" hx-swap="outerHTML">
@@ -64,8 +66,8 @@
   {{end}}
   {{if and $b.Opening (not (and .OBS $b.Playoff))}}
   <section class="chance-stage">
-    <h2>1-р <em>тойрог</em></h2>
-    <div class="g-matches">{{range $b.Opening}}{{template "matchcard" .}}{{end}}</div>
+    {{if not (and .OBS $b.Chance)}}<h2>1-р <em>тойрог</em></h2>
+    <div class="g-matches">{{range $b.Opening}}{{template "matchcard" .}}{{end}}</div>{{end}}
     {{if $b.Losers}}<h2>Хожигдогчдын <em>эрэмбэ</em></h2>
     {{template "losers" $b.Losers}}
     <p class="dim">Хожигдсон тоглолтдоо авсан round-аар эрэмбэлсэн, тэнцсэн бол сугалаагаар. 1-р байр шөвгийн 8-д шууд гарна, 2–5-р байр 2-р боломжид тоглоно.</p>{{end}}
@@ -74,8 +76,7 @@
     <p class="dim">Ялагч нь шөвгийн 8-д гарна, хожигдогч нь 9–10-р байр эзэлнэ.</p>{{end}}
   </section>
   {{end}}
-  {{if $b.Playoff}}{{if and (or $b.Groups $b.Opening) (not .OBS)}}<h2>Playoff</h2>{{end}}{{template "tree" $b.Playoff}}{{end}}
-  {{range $b.ThirdPlace}}<section class="third-place"><h2>3-р <em>байр</em></h2><div class="g-matches">{{template "matchcard" .}}</div></section>{{end}}
+  {{if $b.Playoff}}{{if and (or $b.Groups $b.Opening) (not .OBS)}}<h2>Playoff</h2>{{end}}{{template "tree" $b}}{{end}}
   {{end}}
 </div>{{end}}
 
@@ -178,7 +179,7 @@
         <label>Хагас шигшээ <select name="semi_bo"><option value="3">BO3</option><option value="1">BO1</option><option value="5">BO5</option></select></label>
         <label>Финал <select name="final_bo"><option value="3">BO3</option><option value="1">BO1</option><option value="5">BO5</option></select></label>
       </div>
-      <p class="dim">Групптэй форматад финалын тохиргоог playoff үүсгэхдээ дахин сонгоно.</p>
+      <p class="dim">Групптэй болон 10 багийн 2-р боломжтой форматад хагас шигшээ, финалын тохиргоог playoff (шөвгийн 8) үүсгэхдээ дахин сонгоно.</p>
       <button class="btn">Bracket үүсгэх</button>
     </form>
     {{end}}

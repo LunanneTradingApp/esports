@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -177,5 +178,78 @@ func TestSecondChanceBracket(t *testing.T) {
 	}
 	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "3-р <em>байр</em>") {
 		t.Fatal("the public page must show the third-place match")
+	}
+}
+
+// The overlay is one screen high: while the second chance is played it shows the ranking and the second
+// chance without round 1, and once the playoff exists the third-place match sits in the tree. Placings wait
+// for the third-place match; a semi-final change moves its loser; a semi-final locked by the third-place
+// match says so; and the playoff can be taken back and made again with one third-place match.
+func TestSecondChanceOverlayAndThirdPlace(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 10)
+	ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"chance"}, "order": {"total"}, "bo": {"1"}, "final_bo": {"3"}}, cookie)
+	for i, m := range ts.bracketState(t).Opening {
+		ts.result(t, cookie, csrf, m.ID, url.Values{"a1": {"13"}, "b1": {fmt.Sprint(i + 1)}})
+	}
+	ts.post(t, "/admin/bracket/chance", url.Values{"csrf": {csrf}}, cookie)
+	obs := body(t, ts.get(t, "/bracket?obs=1"))
+	if !strings.Contains(obs, "2-р <em>боломж</em>") || strings.Contains(obs, `<span class="mcode">1·1</span>`) {
+		t.Fatal("while the second chance is played the overlay must show it without round 1")
+	}
+	for _, m := range ts.bracketState(t).Chance {
+		ts.result(t, cookie, csrf, m.ID, url.Values{"a1": {"13"}, "b1": {"4"}})
+	}
+	playoff := url.Values{"csrf": {csrf}, "bo": {"1"}, "semi_bo": {"1"}, "final_bo": {"1"}, "third_bo": {"1"}}
+	ts.post(t, "/admin/bracket/playoff", playoff, cookie)
+	// Taken back and made again: still one third-place match.
+	if res := ts.post(t, "/admin/bracket/playoff/reset", url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("playoff reset: %d", res.StatusCode)
+	}
+	if b := ts.bracketState(t); len(b.Playoff) != 0 || b.Third != nil {
+		t.Fatal("the playoff reset must remove the third-place match too")
+	}
+	ts.post(t, "/admin/bracket/playoff", playoff, cookie)
+	var thirds int64
+	ts.DB.Model(&models.Match{}).Where("stage = ?", models.StageThird).Count(&thirds)
+	if thirds != 1 {
+		t.Fatalf("%d third-place matches", thirds)
+	}
+	if obs := body(t, ts.get(t, "/bracket?obs=1")); !strings.Contains(obs, `class="t-third"`) {
+		t.Fatal("the overlay must show the third-place match in the tree")
+	}
+
+	b := ts.bracketState(t)
+	for _, m := range b.Playoff[0].Matches {
+		ts.result(t, cookie, csrf, m.ID, url.Values{"a1": {"13"}, "b1": {"5"}})
+	}
+	semis := ts.bracketState(t).Playoff[1].Matches
+	for _, m := range semis {
+		ts.result(t, cookie, csrf, m.ID, url.Values{"a1": {"13"}, "b1": {"5"}})
+	}
+	// Changing a semi-final moves the new loser into the third-place match; clearing it empties the place.
+	ts.result(t, cookie, csrf, semis[0].ID, url.Values{"a1": {"5"}, "b1": {"13"}, "note": {"оноо солигдсон"}})
+	if third := ts.bracketState(t).Third; third.Team1 == nil || third.Team1.ID != *semis[0].Team1ID {
+		t.Fatal("the changed semi-final's new loser must take its third-place slot")
+	}
+	ts.post(t, fmt.Sprintf("/admin/matches/%d/clear", semis[0].ID), url.Values{"csrf": {csrf}, "note": {"дахин"}}, cookie)
+	if third := ts.bracketState(t).Third; third.Team1 != nil || third.Status != models.MatchPending {
+		t.Fatal("clearing a semi-final must empty its third-place slot")
+	}
+	ts.result(t, cookie, csrf, semis[0].ID, url.Values{"a1": {"13"}, "b1": {"5"}})
+
+	// The final first: the champion shows, the placings wait for third place.
+	b = ts.bracketState(t)
+	ts.result(t, cookie, csrf, b.Playoff[2].Matches[0].ID, url.Values{"a1": {"13"}, "b1": {"5"}})
+	if b = ts.bracketState(t); b.Champion == nil || len(b.Placements) != 0 {
+		t.Fatalf("champion %v, %d placings before third place", b.Champion, len(b.Placements))
+	}
+	ts.result(t, cookie, csrf, b.Third.ID, url.Values{"a1": {"13"}, "b1": {"5"}})
+	if b = ts.bracketState(t); len(b.Placements) != 10 {
+		t.Fatalf("%d placings after third place", len(b.Placements))
+	}
+	if msg := body(t, ts.result(t, cookie, csrf, semis[1].ID, url.Values{"a1": {"5"}, "b1": {"13"}, "note": {"x"}})); !strings.Contains(msg, "3-р байр") {
+		t.Fatalf("the lock must name the third-place match: %q", msg)
 	}
 }
