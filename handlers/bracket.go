@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"lunanne-esports/models"
+	"lunanne-esports/rules"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/rs/zerolog/log"
@@ -21,6 +22,7 @@ import (
 const (
 	formatSingle = "single"
 	formatGroups = "groups"
+	formatChance = "chance" // 10 teams: round 1, the losers' second chance, quarter-finals and a third-place match
 )
 
 var (
@@ -29,6 +31,11 @@ var (
 	errLaterPlayed  = errors.New("later match played")
 	errPlayoffMade  = errors.New("playoff made")
 	errBadResult    = errors.New("bad result")
+	errChanceMade   = errors.New("second chance made")
+	errQuartersMade = errors.New("quarter-finals made")
+	errNeedTen      = errors.New("needs ten teams")
+	errBadSettings  = errors.New("bad settings")
+	errLoserPlayed  = errors.New("loser played on")
 )
 
 // bracketTeam is a team as the bracket shows it.
@@ -38,8 +45,11 @@ type bracketTeam struct {
 	Seed    int
 	Total   int
 	Members []draftMember
+	Short   string // the label without «-ийн баг» for an unnamed team
 	Mono    string // two letters standing in for a logo
 	Hue     int    // the team's colour on its monogram
+	// ChanceRank is the team's place among the round-1 losers in the second-chance format; 0 otherwise.
+	ChanceRank int
 }
 
 // teamHues are well-separated colours for monograms; a team keeps its colour on every page.
@@ -70,9 +80,18 @@ type matchView struct {
 	Wins1, Wins2 int
 	Next         bool   // the next match to be played
 	Code         string // a short name for the match, like A or B in the playoff and A·2 in a group
+	Tag1, Tag2   string // where each side's team came from, shown in the second-chance flow
+	Hint1, Hint2 string // where a side's team will come from while it is empty
+	Short        bool   // show team names without «-ийн баг», in the narrow flow columns
 }
 
-// earlier orders ready matches for "next match": a set start time first, then groups before the playoff, then bracket order.
+// stageOrder is the order stages are played in: the second-chance format's round 1 and second chance, the
+// groups, then the playoff and its third-place match.
+func stageOrder(stage string) int {
+	return map[string]int{models.StageOpening: 0, models.StageChance: 1, models.StageGroup: 2, models.StagePlayoff: 3, models.StageThird: 3}[stage]
+}
+
+// earlier orders ready matches for "next match": a set start time first, then by stage, then bracket order.
 func earlier(a, b models.Match) bool {
 	switch {
 	case a.ScheduledAt != nil && b.ScheduledAt == nil:
@@ -81,8 +100,8 @@ func earlier(a, b models.Match) bool {
 		return false
 	case a.ScheduledAt != nil && !a.ScheduledAt.Equal(*b.ScheduledAt):
 		return a.ScheduledAt.Before(*b.ScheduledAt)
-	case a.Stage != b.Stage:
-		return a.Stage == models.StageGroup
+	case stageOrder(a.Stage) != stageOrder(b.Stage):
+		return stageOrder(a.Stage) < stageOrder(b.Stage)
 	case a.Round != b.Round:
 		return a.Round < b.Round
 	case a.GroupNo != b.GroupNo:
@@ -96,6 +115,8 @@ type sideView struct {
 	T              *bracketTeam
 	Won, Lost, Bye bool
 	Score          string
+	Tag, Hint      string
+	Short          bool
 }
 
 func side(m matchView, n int) sideView {
@@ -104,7 +125,11 @@ func side(m matchView, n int) sideView {
 		t = m.Team2
 	}
 	won := m.won(n)
-	return sideView{T: t, Won: won, Lost: m.Status == models.MatchDone && !won, Bye: m.Status == models.MatchBye, Score: m.Score(n)}
+	tag, hint := m.Tag1, m.Hint1
+	if n == 2 {
+		tag, hint = m.Tag2, m.Hint2
+	}
+	return sideView{T: t, Won: won, Lost: m.Status == models.MatchDone && !won, Bye: m.Status == models.MatchBye, Score: m.Score(n), Tag: tag, Hint: hint, Short: m.Short}
 }
 
 // pairs groups a round's matches two by two, the pairs whose winners meet next, so the tree can draw their connector.
@@ -141,6 +166,30 @@ func (m matchView) won(side int) bool {
 	return id != nil && *id == *m.WinnerTeamID
 }
 
+// loser is the team that lost a decided match; nil before it is decided.
+func (m matchView) loser() *bracketTeam {
+	switch {
+	case m.Status != models.MatchDone:
+		return nil
+	case m.won(1):
+		return m.Team2
+	}
+	return m.Team1
+}
+
+// roundsWon is how many rounds team took in the match over all its maps; a forfeit counts none.
+func (m matchView) roundsWon(team uint) int {
+	n := 0
+	for _, g := range m.Games {
+		if m.Team1ID != nil && *m.Team1ID == team {
+			n += g.Score1
+		} else {
+			n += g.Score2
+		}
+	}
+	return n
+}
+
 // Won reports whether side 1 or 2 won the match.
 func (m matchView) Won(side int) bool { return m.won(side) }
 
@@ -174,6 +223,14 @@ type roundView struct {
 	Matches []matchView
 }
 
+// loserRow is one round-1 loser in the second-chance format's ranking.
+type loserRow struct {
+	Rank   int
+	Team   *bracketTeam
+	Rounds int  // rounds won in the round-1 loss
+	Drawn  bool // level on rounds with another loser, so the draw set their order
+}
+
 type placement struct {
 	Place string
 	Team  *bracketTeam
@@ -185,7 +242,11 @@ type bracketState struct {
 	Draft      draftState
 	Seeded     []*bracketTeam // by seed once the bracket exists, else by level total
 	Groups     []groupView
+	Opening    []matchView // second-chance format: round 1
+	Losers     []loserRow  // its round-1 losers ranked, once the second chance is made
+	Chance     []matchView // its second chance: 2nd v 5th and 3rd v 4th
 	Playoff    []roundView
+	Third      *matchView // the third-place match, when the playoff has one
 	Champion   *bracketTeam
 	Placements []placement
 	Matches    int
@@ -207,6 +268,30 @@ func (b bracketState) PlayoffStarted() bool {
 		}
 	}
 	return false
+}
+
+// ThirdPlace is the third-place match as a list of none or one, for templates.
+func (b bracketState) ThirdPlace() []matchView {
+	if b.Third == nil {
+		return nil
+	}
+	return []matchView{*b.Third}
+}
+
+// IsChance reports whether the bracket is the 10-team second-chance format.
+func (b bracketState) IsChance() bool { return len(b.Opening) > 0 }
+
+func allDone(ms []matchView) bool {
+	return len(ms) > 0 && !slices.ContainsFunc(ms, func(m matchView) bool { return m.Status != models.MatchDone })
+}
+
+// OpeningDone and ChanceDone report whether every match of that stage has a result.
+func (b bracketState) OpeningDone() bool { return allDone(b.Opening) }
+func (b bracketState) ChanceDone() bool  { return allDone(b.Chance) }
+
+// ChanceStarted reports whether a second-chance result has been entered.
+func (b bracketState) ChanceStarted() bool {
+	return slices.ContainsFunc(b.Chance, func(m matchView) bool { return m.Status == models.MatchDone })
 }
 
 func (b bracketState) GroupsDone() bool {
@@ -237,7 +322,10 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		return byTotal(a, b)
 	})
 	for i, t := range ordered {
-		bt := &bracketTeam{ID: t.ID, Label: t.Label(), Seed: i + 1, Total: t.Total, Members: t.Members, Mono: monogram(t.Label()), Hue: teamHues[int(t.ID)%len(teamHues)]}
+		bt := &bracketTeam{ID: t.ID, Label: t.Label(), Seed: i + 1, Total: t.Total, Members: t.Members, Short: strings.TrimSuffix(t.Label(), "-ийн баг"), Mono: monogram(t.Label()), Hue: teamHues[int(t.ID)%len(teamHues)]}
+		if t.ChanceRank != nil {
+			bt.ChanceRank = *t.ChanceRank
+		}
 		teams[t.ID] = bt
 		state.Seeded = append(state.Seeded, bt)
 	}
@@ -303,6 +391,18 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		if m.Status == models.MatchDone {
 			state.Results = true
 		}
+		switch m.Stage {
+		case models.StageOpening:
+			state.Opening = append(state.Opening, v)
+			continue
+		case models.StageChance:
+			state.Chance = append(state.Chance, v)
+			continue
+		case models.StageThird:
+			third := v
+			state.Third = &third
+			continue
+		}
 		if m.Stage == models.StageGroup {
 			g := groups[m.GroupNo]
 			if g == nil {
@@ -335,11 +435,21 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 			code++
 		}
 	}
+	if state.Third != nil {
+		state.Third.Code = matchCode(code)
+	}
 	for g := range state.Groups {
 		for m := range state.Groups[g].Matches {
 			state.Groups[g].Matches[m].Code = fmt.Sprintf("%s·%d", state.Groups[g].Name, m+1)
 		}
 	}
+	for i := range state.Opening {
+		state.Opening[i].Code = fmt.Sprintf("1·%d", i+1)
+	}
+	for i := range state.Chance {
+		state.Chance[i].Code = fmt.Sprintf("2·%d", i+1)
+	}
+	state.Losers = rankedLosers(state)
 	for i := range state.Playoff {
 		state.Playoff[i].Name = roundName(i+1, playoffRounds)
 		state.Playoff[i].BestOf = state.Playoff[i].Matches[0].BestOf
@@ -358,12 +468,25 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 			}
 		}
 	}
+	for stage, ms := range map[string][]matchView{"1-р тойрог": state.Opening, "2-р боломж": state.Chance} {
+		for _, m := range ms {
+			if m.Next {
+				state.Next, state.NextStage = &m, stage
+			}
+		}
+	}
+	if state.Third != nil && state.Third.Next {
+		state.Next, state.NextStage = state.Third, "3-р байр"
+	}
 
 	if n := len(state.Playoff); n > 0 && len(state.Playoff[n-1].Matches) == 1 {
 		final := state.Playoff[n-1].Matches[0]
 		if final.Status == models.MatchDone && final.WinnerTeamID != nil {
 			state.Champion = teams[*final.WinnerTeamID]
-			state.Placements = placements(state)
+			// The placings wait for the third-place match when there is one.
+			if state.Third == nil || state.Third.Status == models.MatchDone {
+				state.Placements = placements(state)
+			}
 		}
 	}
 	return state, nil
@@ -464,6 +587,18 @@ func placements(b bracketState) []placement {
 	out = append(out, placement{"1", b.Champion})
 	seen[b.Champion.ID] = true
 	for r := rounds; r >= 1; r-- {
+		// The semi-final losers are 3rd and 4th by the third-place match, once it is played.
+		if t := b.Third; r == rounds-1 && t != nil && t.Status == models.MatchDone {
+			winner := t.Team1
+			if t.won(2) {
+				winner = t.Team2
+			}
+			for _, team := range []*bracketTeam{winner, t.loser()} {
+				seen[team.ID] = true
+				out = append(out, placement{strconv.Itoa(len(out) + 1), team})
+			}
+			continue
+		}
 		var losers []*bracketTeam
 		for _, m := range b.Playoff[r-1].Matches {
 			if m.Status != models.MatchDone || m.Team1 == nil || m.Team2 == nil {
@@ -482,6 +617,18 @@ func placements(b bracketState) []placement {
 			seen[t.ID] = true
 			out = append(out, placement{label(from, from+len(losers)-1), t})
 		}
+	}
+	// Second-chance losers come after every playoff team.
+	var out2 []*bracketTeam
+	for _, m := range b.Chance {
+		if l := m.loser(); l != nil && !seen[l.ID] {
+			out2 = append(out2, l)
+		}
+	}
+	from := len(out) + 1
+	for _, t := range out2 {
+		seen[t.ID] = true
+		out = append(out, placement{label(from, from+len(out2)-1), t})
 	}
 	next := len(out) + 1
 	maxPlace := 0
@@ -502,6 +649,171 @@ func placements(b bracketState) []placement {
 		next += len(tier)
 	}
 	return out
+}
+
+// rankedLosers lists the second-chance format's round-1 losers by the rank stored when the second chance was
+// made, with the rounds each won in its loss.
+func rankedLosers(b bracketState) []loserRow {
+	var rows []loserRow
+	for _, t := range b.Seeded {
+		if t.ChanceRank == 0 {
+			continue
+		}
+		row := loserRow{Rank: t.ChanceRank, Team: t}
+		for _, m := range b.Opening {
+			if l := m.loser(); l != nil && l.ID == t.ID {
+				row.Rounds = m.roundsWon(t.ID)
+			}
+		}
+		rows = append(rows, row)
+	}
+	slices.SortFunc(rows, func(a, b loserRow) int { return cmp.Compare(a.Rank, b.Rank) })
+	for i := range rows {
+		for j := range rows {
+			if i != j && rows[i].Rounds == rows[j].Rounds {
+				rows[i].Drawn = true
+			}
+		}
+	}
+	return rows
+}
+
+// averageLevel is the members' mean level, leaving out «?» players; 0 when no level is known.
+func averageLevel(members []draftMember) float64 {
+	sum, n := 0, 0
+	for _, m := range members {
+		if m.Level != nil && *m.Level != rules.LevelUnknown {
+			sum += *m.Level
+			n++
+		}
+	}
+	if n == 0 {
+		return 0
+	}
+	return float64(sum) / float64(n)
+}
+
+// buildOpening makes round 1 of the second-chance format from ten teams in seed order: 1 v 10, 2 v 9 … 5 v 6,
+// or, for neighbours, 1 v 2, 3 v 4 … 9 v 10.
+func buildOpening(tx *gorm.DB, cup uint, teams []uint, bo int, neighbours bool) error {
+	if len(teams) != 10 {
+		return errNeedTen
+	}
+	for p := range 5 {
+		a, b := teams[p], teams[9-p]
+		if neighbours {
+			a, b = teams[2*p], teams[2*p+1]
+		}
+		m := models.Match{TournamentID: cup, Stage: models.StageOpening, Round: 1, Position: p + 1, Team1ID: &a, Team2ID: &b, BestOf: bo, Status: models.MatchReady}
+		if err := tx.Create(&m).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// drawQuarters seats the second-chance format's quarter-finals. The three teams that came back (the best
+// round-1 loser, then the winners of the two second-chance matches) each get a round-1 winner by draw, never
+// the one that beat them in round 1 while the draw can avoid it, and the two winners left meet each other.
+// Every allowed draw is equally likely. It returns the eight teams in seed order for buildPlayoff, whose
+// quarter-finals pair seeds 1 v 8, 4 v 5, 2 v 7 and 3 v 6 top to bottom: winner v winner, then each winner v
+// the team that came back.
+func (s *Server) drawQuarters(b bracketState) []uint {
+	var winners []uint
+	beat := map[uint]uint{} // round-1 loser → the winner who beat them
+	for _, m := range b.Opening {
+		w, l := m.Team1.ID, m.Team2.ID
+		if m.won(2) {
+			w, l = l, w
+		}
+		winners = append(winners, w)
+		beat[l] = w
+	}
+	back := []uint{b.Losers[0].Team.ID}
+	for _, m := range b.Chance {
+		w := m.Team1.ID
+		if m.won(2) {
+			w = m.Team2.ID
+		}
+		back = append(back, w)
+	}
+	var all, allowed [][3]int
+	for i := range winners {
+		for j := range winners {
+			for k := range winners {
+				if i == j || j == k || i == k {
+					continue
+				}
+				draw := [3]int{i, j, k}
+				all = append(all, draw)
+				if winners[i] != beat[back[0]] && winners[j] != beat[back[1]] && winners[k] != beat[back[2]] {
+					allowed = append(allowed, draw)
+				}
+			}
+		}
+	}
+	if len(allowed) == 0 {
+		allowed = all
+	}
+	draw := allowed[s.random(len(allowed))]
+	var rest []uint
+	for i, w := range winners {
+		if !slices.Contains(draw[:], i) {
+			rest = append(rest, w)
+		}
+	}
+	seeds := make([]uint, 8)
+	seeds[0], seeds[7] = rest[0], rest[1]
+	seeds[3], seeds[4] = winners[draw[0]], back[0]
+	seeds[1], seeds[6] = winners[draw[1]], back[1]
+	seeds[2], seeds[5] = winners[draw[2]], back[2]
+	return seeds
+}
+
+// addThirdPlace adds the match the semi-final losers play for third place.
+func addThirdPlace(tx *gorm.DB, cup uint, bestOf int) error {
+	var top int
+	if err := tx.Model(&models.Match{}).Where("tournament_id = ? AND stage = ?", cup, models.StagePlayoff).Select("COALESCE(MAX(round), 0)").Scan(&top).Error; err != nil {
+		return err
+	}
+	if top < 2 {
+		return nil
+	}
+	var semis []models.Match
+	if err := tx.Where("tournament_id = ? AND stage = ? AND round = ?", cup, models.StagePlayoff, top-1).Order("position").Find(&semis).Error; err != nil {
+		return err
+	}
+	third := models.Match{TournamentID: cup, Stage: models.StageThird, Round: 1, Position: 1, BestOf: bestOf, Status: models.MatchPending}
+	if err := tx.Create(&third).Error; err != nil {
+		return err
+	}
+	for i, m := range semis {
+		if err := tx.Model(&m).Updates(map[string]any{"loser_match_id": third.ID, "loser_slot": i + 1}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// setLoserSlot puts the loser (or nobody) into the side of the match m sends its loser to, if any.
+func setLoserSlot(tx *gorm.DB, m models.Match, team *uint) error {
+	if m.LoserMatchID == nil {
+		return nil
+	}
+	var next models.Match
+	if err := tx.First(&next, *m.LoserMatchID).Error; err != nil {
+		return err
+	}
+	if m.LoserSlot == 1 {
+		next.Team1ID = team
+	} else {
+		next.Team2ID = team
+	}
+	next.Status = models.MatchPending
+	if next.Team1ID != nil && next.Team2ID != nil {
+		next.Status = models.MatchReady
+	}
+	return tx.Save(&next).Error
 }
 
 // seedOrder lists seeds in bracket order, so pairs meet 1–8, 4–5, 2–7, 3–6 and the top seeds meet last.
@@ -679,10 +991,15 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 	finalBo, okFinal := formInt(c, "final_bo", 1, 3, 5)
 	semiBo, okSemi := semiBestOf(c, bo)
 	groups, okGroups := formInt(c, "groups", 2, 3, 4)
-	if !okBo || !okFinal || !okSemi || (format != formatSingle && format != formatGroups) || (format == formatGroups && !okGroups) {
+	if !okBo || !okFinal || !okSemi || (format != formatSingle && format != formatGroups && format != formatChance) || (format == formatGroups && !okGroups) {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Формат буруу байна.")
 	}
 	shuffle := c.FormValue("order") == "shuffle"
+	// Close levels: teams ordered by average level with ties drawn, then neighbours meet in round 1.
+	closeLevels := c.FormValue("order") == "close"
+	if closeLevels && format != formatChance {
+		return c.Status(fiber.StatusUnprocessableEntity).SendString("«Ойролцоо түвшинтэй нь» хослол зөвхөн 10 багийн 2-р боломжтой форматад.")
+	}
 
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		b, err := loadBracket(tx)
@@ -694,7 +1011,7 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 		}
 		order := slices.Clone(b.Seeded)
 		var drawnAt *time.Time
-		if shuffle {
+		if shuffle || closeLevels {
 			// A fair shuffle: every order of the teams is equally likely.
 			for i := len(order) - 1; i > 0; i-- {
 				j := s.random(i + 1)
@@ -702,6 +1019,12 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 			}
 			now := s.Now()
 			drawnAt = &now
+		}
+		if closeLevels {
+			// Strongest average first; the shuffle above leaves teams level on average in a random order.
+			slices.SortStableFunc(order, func(a, b *bracketTeam) int {
+				return cmp.Compare(averageLevel(b.Members), averageLevel(a.Members))
+			})
 		}
 		if err := tx.Model(&b.Tournament).Update("bracket_drawn_at", drawnAt).Error; err != nil {
 			return err
@@ -712,6 +1035,9 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 				return err
 			}
 			ids = append(ids, t.ID)
+		}
+		if format == formatChance {
+			return buildOpening(tx, b.Tournament.ID, ids, bo, closeLevels)
 		}
 		if format == formatGroups {
 			if len(ids) < groups*2 {
@@ -729,18 +1055,36 @@ func (s *Server) adminBracketCreate(c fiber.Ctx) error {
 
 // adminBracketPlayoff makes the playoff from the group tables: the top teams of each group,
 // 1st places first, so group winners meet runners-up of another group.
+// In the second-chance format it makes the quarter-finals instead: round-1 winners drawn against the teams
+// that came back, then the semi-finals, the final and the third-place match.
 func (s *Server) adminBracketPlayoff(c fiber.Ctx) error {
 	advance, okAdvance := formInt(c, "advance", 1, 2, 3, 4)
 	bo, okBo := formInt(c, "bo", 1, 3)
 	finalBo, okFinal := formInt(c, "final_bo", 1, 3, 5)
 	semiBo, okSemi := semiBestOf(c, bo)
-	if !okAdvance || !okBo || !okFinal || !okSemi {
+	thirdBo, okThird := 3, true
+	if c.FormValue("third_bo") != "" {
+		thirdBo, okThird = formInt(c, "third_bo", 1, 3, 5)
+	}
+	if !okBo || !okFinal || !okSemi || !okThird || (c.FormValue("advance") != "" && !okAdvance) {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Тохиргоо буруу байна.")
 	}
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		b, err := loadBracket(tx)
 		if err != nil {
 			return err
+		}
+		if b.IsChance() {
+			if !b.ChanceDone() || len(b.Playoff) > 0 {
+				return errConflict
+			}
+			if err := buildPlayoff(tx, b.Tournament.ID, s.drawQuarters(b), bo, semiBo, finalBo); err != nil {
+				return err
+			}
+			return addThirdPlace(tx, b.Tournament.ID, thirdBo)
+		}
+		if !okAdvance {
+			return errBadSettings
 		}
 		if !b.GroupsDone() || len(b.Playoff) > 0 {
 			return errConflict
@@ -769,14 +1113,15 @@ func (s *Server) adminBracketPlayoffReset(c fiber.Ctx) error {
 		if err != nil {
 			return err
 		}
-		if len(b.Groups) == 0 || len(b.Playoff) == 0 || b.PlayoffStarted() {
+		if (len(b.Groups) == 0 && !b.IsChance()) || len(b.Playoff) == 0 || b.PlayoffStarted() {
 			return errConflict
 		}
-		playoff := tx.Model(&models.Match{}).Select("id").Where("tournament_id = ? AND stage = ?", b.Tournament.ID, models.StagePlayoff)
+		stages := []string{models.StagePlayoff, models.StageThird}
+		playoff := tx.Model(&models.Match{}).Select("id").Where("tournament_id = ? AND stage IN ?", b.Tournament.ID, stages)
 		if err := tx.Where("match_id IN (?)", playoff).Delete(&models.MatchGame{}).Error; err != nil {
 			return err
 		}
-		return tx.Where("tournament_id = ? AND stage = ?", b.Tournament.ID, models.StagePlayoff).Delete(&models.Match{}).Error
+		return tx.Where("tournament_id = ? AND stage IN ?", b.Tournament.ID, stages).Delete(&models.Match{}).Error
 	})
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Msg("Playoff reset")
@@ -804,10 +1149,89 @@ func (s *Server) adminBracketReset(c fiber.Ctx) error {
 		if err := tx.Model(&b.Tournament).Update("bracket_drawn_at", nil).Error; err != nil {
 			return err
 		}
-		return tx.Model(&models.Team{}).Where("tournament_id = ?", b.Tournament.ID).Update("seed", nil).Error
+		return tx.Model(&models.Team{}).Where("tournament_id = ?", b.Tournament.ID).Updates(map[string]any{"seed": nil, "chance_rank": nil}).Error
 	})
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Msg("Bracket reset")
+	}
+	return s.bracketResult(c, err)
+}
+
+// adminBracketChance makes the second chance once round 1 is played: the five losers ranked by rounds won
+// in their loss (teams level on rounds in a random order, every order equally likely), the best going to the
+// quarter-finals later, 2nd v 5th and 3rd v 4th now.
+func (s *Server) adminBracketChance(c fiber.Ctx) error {
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		b, err := loadBracket(tx)
+		if err != nil {
+			return err
+		}
+		if !b.IsChance() || !b.OpeningDone() || len(b.Chance) > 0 {
+			return errConflict
+		}
+		type loser struct {
+			id     uint
+			rounds int
+		}
+		var ls []loser
+		for _, m := range b.Opening {
+			l := m.loser()
+			ls = append(ls, loser{l.ID, m.roundsWon(l.ID)})
+		}
+		slices.SortStableFunc(ls, func(a, b loser) int { return cmp.Compare(b.rounds, a.rounds) })
+		for i := 0; i < len(ls); {
+			j := i
+			for j < len(ls) && ls[j].rounds == ls[i].rounds {
+				j++
+			}
+			for k := j - 1; k > i; k-- {
+				r := i + s.random(k-i+1)
+				ls[k], ls[r] = ls[r], ls[k]
+			}
+			i = j
+		}
+		for i, l := range ls {
+			if err := tx.Model(&models.Team{}).Where("id = ?", l.id).Update("chance_rank", i+1).Error; err != nil {
+				return err
+			}
+		}
+		for p, pair := range [][2]int{{1, 4}, {2, 3}} {
+			a, bb := ls[pair[0]].id, ls[pair[1]].id
+			m := models.Match{TournamentID: b.Tournament.ID, Stage: models.StageChance, Round: 1, Position: p + 1, Team1ID: &a, Team2ID: &bb, BestOf: b.Opening[0].BestOf, Status: models.MatchReady}
+			if err := tx.Create(&m).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		log.Info().Str("organizer", organizer(c)).Msg("Second chance created")
+	}
+	return s.bracketResult(c, err)
+}
+
+// adminBracketChanceReset takes the second chance back while none of it is played, so a wrong round-1 result
+// can still be corrected; the ranking goes with it.
+func (s *Server) adminBracketChanceReset(c fiber.Ctx) error {
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		b, err := loadBracket(tx)
+		if err != nil {
+			return err
+		}
+		if len(b.Chance) == 0 || b.ChanceStarted() || len(b.Playoff) > 0 {
+			return errConflict
+		}
+		chance := tx.Model(&models.Match{}).Select("id").Where("tournament_id = ? AND stage = ?", b.Tournament.ID, models.StageChance)
+		if err := tx.Where("match_id IN (?)", chance).Delete(&models.MatchGame{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("tournament_id = ? AND stage = ?", b.Tournament.ID, models.StageChance).Delete(&models.Match{}).Error; err != nil {
+			return err
+		}
+		return tx.Model(&models.Team{}).Where("tournament_id = ?", b.Tournament.ID).Update("chance_rank", nil).Error
+	})
+	if err == nil {
+		log.Info().Str("organizer", organizer(c)).Msg("Second chance reset")
 	}
 	return s.bracketResult(c, err)
 }
@@ -895,7 +1319,14 @@ func (s *Server) adminMatchResult(c fiber.Ctx) error {
 		if err := tx.Save(&match).Error; err != nil {
 			return err
 		}
-		return setSlot(tx, match, winner)
+		if err := setSlot(tx, match, winner); err != nil {
+			return err
+		}
+		loser := match.Team1ID
+		if *winner == *match.Team1ID {
+			loser = match.Team2ID
+		}
+		return setLoserSlot(tx, match, loser)
 	})
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("match", id).Uint("winner", *match.WinnerTeamID).Str("note", note).Msg("Match result saved")
@@ -903,8 +1334,33 @@ func (s *Server) adminMatchResult(c fiber.Ctx) error {
 	return s.bracketResult(c, err)
 }
 
-// lockedByLater refuses to change a match whose winner already played on.
+// lockedByLater refuses to change a match whose winner (or loser) already played on, or whose stage the next
+// stage was made from.
 func (s *Server) lockedByLater(tx *gorm.DB, m models.Match) error {
+	for stage, after := range map[string]struct {
+		next string
+		err  error
+	}{models.StageOpening: {models.StageChance, errChanceMade}, models.StageChance: {models.StagePlayoff, errQuartersMade}} {
+		if m.Stage != stage {
+			continue
+		}
+		var made int64
+		if err := tx.Model(&models.Match{}).Where("tournament_id = ? AND stage = ?", m.TournamentID, after.next).Count(&made).Error; err != nil {
+			return err
+		}
+		if made > 0 {
+			return after.err
+		}
+	}
+	if m.LoserMatchID != nil {
+		var lm models.Match
+		if err := tx.First(&lm, *m.LoserMatchID).Error; err != nil {
+			return err
+		}
+		if lm.Status == models.MatchDone {
+			return errLoserPlayed
+		}
+	}
 	if m.Stage == models.StageGroup {
 		var playoff int64
 		if err := tx.Model(&models.Match{}).Where("tournament_id = ? AND stage = ?", m.TournamentID, models.StagePlayoff).Count(&playoff).Error; err != nil {
@@ -952,7 +1408,10 @@ func (s *Server) adminMatchClear(c fiber.Ctx) error {
 		if err := tx.Save(&match).Error; err != nil {
 			return err
 		}
-		return setSlot(tx, match, nil)
+		if err := setSlot(tx, match, nil); err != nil {
+			return err
+		}
+		return setLoserSlot(tx, match, nil)
 	})
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("match", id).Str("note", note).Msg("Match result cleared")
@@ -988,6 +1447,16 @@ func (s *Server) bracketResult(c fiber.Ctx, err error) error {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Үр дүнг өөрчлөх, цуцлах шалтгаанаа бичнэ үү.")
 	case errors.Is(err, errPlayoffMade):
 		return c.Status(fiber.StatusConflict).SendString("Playoff үүссэн тул группийн үр дүн түгжигдсэн. Засахын тулд эхлээд playoff-ыг устгана уу (playoff-т үр дүн ороогүй үед боломжтой).")
+	case errors.Is(err, errChanceMade):
+		return c.Status(fiber.StatusConflict).SendString("2-р боломж үүссэн тул 1-р тойргийн үр дүн түгжигдсэн. Засахын тулд эхлээд 2-р боломжийг устгана уу (тэнд үр дүн ороогүй үед боломжтой).")
+	case errors.Is(err, errQuartersMade):
+		return c.Status(fiber.StatusConflict).SendString("Шөвгийн 8 үүссэн тул 2-р боломжийн үр дүн түгжигдсэн. Засахын тулд эхлээд шөвгийн 8-ыг устгана уу (тэнд үр дүн ороогүй үед боломжтой).")
+	case errors.Is(err, errNeedTen):
+		return c.Status(fiber.StatusUnprocessableEntity).SendString("Энэ формат яг 10 багт зориулсан.")
+	case errors.Is(err, errLoserPlayed):
+		return c.Status(fiber.StatusConflict).SendString("Хожигдсон баг 3-р байрын тоглолтод тоглосон байна. Эхлээд тэр тоглолтын үр дүнг цуцална уу.")
+	case errors.Is(err, errBadSettings):
+		return c.Status(fiber.StatusUnprocessableEntity).SendString("Тохиргоо буруу байна.")
 	case errors.Is(err, errLaterPlayed):
 		return c.Status(fiber.StatusConflict).SendString("Ялагч дараагийн шатанд тоглосон байна. Эхлээд тэр тоглолтын үр дүнг цуцална уу.")
 	case errors.Is(err, errTooFew):
