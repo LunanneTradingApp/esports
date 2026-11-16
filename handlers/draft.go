@@ -31,7 +31,7 @@ type draftMember struct {
 	Avatar   string // image URL, Discord's first; "" shows the initial
 	SteamURL string // Steam profile link
 	Faceit   string // FACEIT profile link; "" when unknown
-	Pot      int    // the player's pot while unpicked: 1 = strongest; 0 = reserve, outside every pot
+	Pot      int    // the player's pot while unpicked: 1 = strongest; 0 = no pot (ready only after the first spin)
 }
 
 // memberOf builds a board entry from a player's stored names and pictures.
@@ -45,12 +45,13 @@ func memberOf(p models.Player, round int) draftMember {
 }
 
 // potFor is the pot of the player at index in the pool, strongest first: the pool is cut into pots of one
-// player per team, one pot per pick round; players past the last pot are reserve (0).
+// player per team, one pot per pick round. Players past the last full pot join the last pot, so the draft
+// itself decides who is left over: nobody is set aside before it.
 func potFor(index, teams, pots int) int {
-	if teams <= 0 || index >= teams*pots {
+	if teams <= 0 || pots <= 0 {
 		return 0
 	}
-	return index/teams + 1
+	return min(index/teams+1, pots)
 }
 
 // Pots is how many pots the draft has: one per pick round.
