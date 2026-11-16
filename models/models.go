@@ -1,7 +1,10 @@
 // Package models defines the database tables.
 package models
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 const (
 	PaymentMatched  = "matched"
@@ -53,6 +56,37 @@ type Team struct {
 	DraftOrder *int `gorm:"uniqueIndex:idx_team_order"`
 	// Seed is the team's bracket position; nil until the bracket is made.
 	Seed *int
+	// LogoAt is when the team's current logo was approved; nil while the team has none. Its time is in the
+	// logo's address, so a new logo is never served from a browser's cache of the old one.
+	LogoAt *time.Time
+
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// LogoURL is the address of the team's approved logo; "" when it has none.
+func (t Team) LogoURL() string {
+	if t.LogoAt == nil {
+		return ""
+	}
+	return fmt.Sprintf("/teams/%d/logo.png?v=%d", t.ID, t.LogoAt.UnixMilli())
+}
+
+const (
+	LogoPending  = "pending"
+	LogoApproved = "approved"
+	LogoRejected = "rejected"
+)
+
+// TeamLogo is a picture a captain uploaded for their team, already cut square and saved as PNG. A team has
+// at most one of each status: the approved logo stays shown while a newer upload waits for an organizer.
+type TeamLogo struct {
+	ID     uint   `gorm:"primaryKey"`
+	TeamID uint   `gorm:"not null;uniqueIndex:idx_logo_team_status"`
+	Status string `gorm:"not null;uniqueIndex:idx_logo_team_status"`
+	PNG    []byte `gorm:"not null"`
+	// UploadedBy is the player who uploaded it.
+	UploadedBy uint
 
 	CreatedAt time.Time
 	UpdatedAt time.Time

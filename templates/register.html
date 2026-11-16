@@ -147,6 +147,16 @@
       <p class="hint">Та ахлагч тул багийн нэрийг өгнө. Bracket гарсны дараа нэрийг зөвхөн зохион байгуулагч солино.</p>
       <button class="btn">Нэр хадгалах</button>
     </form>
+    <form method="post" action="/team/logo" enctype="multipart/form-data" class="logo-form">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <label for="team-logo">Багийн лого</label>
+      {{if $.LogoPending}}<div class="logo-wait"><img src="{{$.LogoPending}}" alt="Шалгагдаж буй лого" width="72" height="72"><p>Зохион байгуулагч шалгаж байна. Зөвшөөрсний дараа draft, bracket дээр харагдана.</p></div>
+      {{else if $.LogoRejected}}<p class="error">Лого зөвшөөрөгдсөнгүй, өөр зураг оруулна уу.</p>{{end}}
+      <input type="file" id="team-logo" name="logo" accept="image/png,image/jpeg,image/webp" required{{if $.LogoError}} aria-invalid="true" aria-describedby="logo-error"{{end}}>
+      {{with $.LogoError}}<p class="error" id="logo-error">{{.}}</p>{{end}}
+      <p class="hint">PNG, JPG эсвэл WebP, 2 MB хүртэл. Дөрвөлжин зураг тохиромжтой; бусдыг голоос нь дөрвөлжин болгож тайрна. Зохион байгуулагч зөвшөөрсний дараа бусдад харагдана. Bracket гарсны дараа солих боломжгүй.</p>
+      <button class="btn">Лого оруулах</button>
+    </form>
     {{end}}
   </section>
   {{end}}

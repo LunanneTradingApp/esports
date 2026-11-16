@@ -39,6 +39,7 @@ type bracketTeam struct {
 	Total   int
 	Members []draftMember
 	Mono    string // two letters standing in for a logo
+	Logo    string // the approved logo's address; "" shows Mono instead
 	Hue     int    // the team's colour on its monogram
 }
 
@@ -237,7 +238,7 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		return byTotal(a, b)
 	})
 	for i, t := range ordered {
-		bt := &bracketTeam{ID: t.ID, Label: t.Label(), Seed: i + 1, Total: t.Total, Members: t.Members, Mono: monogram(t.Label()), Hue: teamHues[int(t.ID)%len(teamHues)]}
+		bt := &bracketTeam{ID: t.ID, Label: t.Label(), Seed: i + 1, Total: t.Total, Members: t.Members, Mono: monogram(t.Label()), Logo: t.LogoURL(), Hue: teamHues[int(t.ID)%len(teamHues)]}
 		teams[t.ID] = bt
 		state.Seeded = append(state.Seeded, bt)
 	}

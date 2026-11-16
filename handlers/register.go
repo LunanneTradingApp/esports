@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"html/template"
 	"strings"
 
 	"lunanne-esports/models"
@@ -30,6 +31,11 @@ type registerPage struct {
 	Team      *draftTeam
 	Captain   bool
 	TeamError string
+	// LogoPending is the captain's uploaded logo waiting for an organizer; LogoRejected says the last upload
+	// was turned down; LogoError is the message for an upload that failed.
+	LogoPending  template.URL
+	LogoRejected bool
+	LogoError    string
 }
 
 func (s *Server) step(p *models.Player) string {
@@ -100,6 +106,12 @@ func (s *Server) register(c fiber.Ctx) error {
 		page.Team = team
 		page.Captain = team != nil && team.CaptainPlayerID == player.ID
 		page.TeamError = teamNameErrors[c.Query("team")]
+		if page.Captain {
+			if page.LogoPending, page.LogoRejected, err = captainLogo(s.DB, team.ID); err != nil {
+				return err
+			}
+			page.LogoError = logoErrors[c.Query("logo")]
+		}
 	}
 	return s.render(c, "register", page)
 }

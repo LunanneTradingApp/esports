@@ -464,6 +464,7 @@ type adminDraftPage struct {
 	Level      string
 	Location   string
 	Pool       []draftMember // the pool after the level and location filters
+	Logos      teamLogos     // logos waiting for approval, and the approved ones
 }
 
 func (s *Server) adminDraft(c fiber.Ctx) error {
@@ -475,6 +476,9 @@ func (s *Server) adminDraft(c fiber.Ctx) error {
 	// The organizer watches the wheel turn here too; the page reloads itself once it stops.
 	state.applySpin(s.Now())
 	page := adminDraftPage{CSRF: csrf, Draft: state, Level: c.Query("lvl"), Location: c.Query("loc")}
+	if page.Logos, err = loadTeamLogos(s.DB, state.Teams); err != nil {
+		return err
+	}
 	for level := rules.LevelMax; level >= rules.LevelMin; level-- {
 		page.Levels = append(page.Levels, level)
 	}
