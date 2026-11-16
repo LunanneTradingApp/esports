@@ -235,10 +235,7 @@
   .team h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; line-height: 1.15; overflow-wrap: normal; hyphens: none; }
   .team .order, .captains .order { font-weight: 900; font-style: italic; color: #8a8a93; min-width: 1.2em; }
   .team.turn .order { color: #fff; }
-  .power { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
-  .power span { position: relative; flex: 1; height: 4px; background: #2a2a30; }
-  .power span::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p); background: #c9c9cf; transition: width .6s var(--ease-out); }
-  .power b { font-size: .9rem; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+  .power { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 10px 16px; }
   .power .avg { font-size: .72rem; font-weight: 800; letter-spacing: .08em; color: var(--muted); }
   .team ol { list-style: none; display: grid; gap: 4px; padding: 0 8px 10px; }
   .team li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; font-weight: 600; }
@@ -488,7 +485,6 @@
     #pay-status .status::before { animation: none; }
     .team li.fresh { animation: none; background: rgba(233,2,50,.18); }
     .wheel-rot.turn { animation-duration: .01s; animation-delay: calc(6.4s + var(--skip, 0s)); }
-    .power span::after { transition: none; }
     body.obs .reveal { animation-name: reveal-fade; }
     @keyframes reveal-fade { 0%, 100% { opacity: 0; } 4%, 90% { opacity: 1; } }
   }

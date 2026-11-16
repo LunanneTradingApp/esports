@@ -26,7 +26,7 @@
 
 {{define "teamcard"}}<section class="team{{if .Turn}} turn{{end}}">
   <header><span class="order">{{.Team.Order}}</span><h2>{{.Team.Label}}</h2></header>
-  <div class="power" title="Гишүүдийн дундаж түвшин"><span style="--p: {{.Power}}%"></span><small class="avg">AVG</small>{{template "lvl" .Team.AvgLevel}}</div>
+  <div class="power" title="Гишүүдийн дундаж түвшин"><small class="avg">AVG</small>{{template "lvl" .Team.AvgLevel}}</div>
   <ol>
     {{range .Team.Members}}<li class="{{if eq .Round 0}}cap{{end}}{{if and $.Fresh (eq .Pick $.Fresh)}} fresh{{end}}">{{template "lvl" .Level}}{{template "who" .}}{{if eq .Round 0}}{{template "crown"}}{{else if .Pick}}<span class="no">#{{.Pick}}</span>{{end}}</li>{{end}}
     {{range .Team.Upcoming}}<li class="slot{{if eq . $.PickNo}} next{{end}}"><span class="no">#{{.}}</span></li>{{end}}

@@ -922,4 +922,8 @@ func TestTeamAverage(t *testing.T) {
 	if strings.Contains(page, "Багийн нийт түвшин") || strings.Contains(page, "</span><b>10</b>") {
 		t.Fatal("team cards must not show the level total")
 	}
+	// Nor the bar that filled by the total: the badge says how strong the team is.
+	if strings.Contains(page, `style="--p:`) {
+		t.Fatal("team cards must not show the strength bar")
+	}
 }

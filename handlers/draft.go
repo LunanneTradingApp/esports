@@ -874,7 +874,6 @@ type teamCardData struct {
 	PickNo int // the pick being made now, to mark this team's next slot
 	Fresh  int
 	Empty  []struct{} // slots no pick will fill
-	Power  int        // level total as a percentage of the strongest possible team
 }
 
 func teamCard(d draftState, i int) teamCardData {
@@ -883,13 +882,12 @@ func teamCard(d draftState, i int) teamCardData {
 	return teamCardData{
 		Team: t, Turn: i == d.Turn, PickNo: d.PickNo, Fresh: d.FreshPick,
 		Empty: make([]struct{}, max(size-len(t.Members)-len(t.Upcoming), 0)),
-		Power: min(100, t.Total*100/max(size*10, 1)),
 	}
 }
 
 // teamCardOf is a team card outside a live draft: no turn marker, no empty slots.
 func teamCardOf(t *draftTeam) teamCardData {
-	return teamCardData{Team: *t, Power: min(100, t.Total*100/max(len(t.Members)*10, 1))}
+	return teamCardData{Team: *t}
 }
 
 // byTotal orders teams strongest first, then by wheel order; the bracket seeds from it.
