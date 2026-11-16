@@ -5,6 +5,25 @@
   <h1>Зохион <em>байгуулагч</em></h1>
   {{template "adminnav" "players"}}
 
+  <h2>Бүртгэл</h2>
+  <p id="registration-state">{{if .Closed}}<b>Хаагдсан</b> · {{.CloseAt}}-д хаагдсан{{else}}<b>Нээлттэй</b> · {{.CloseAt}} хүртэл{{end}}</p>
+  <form class="row" method="post" action="/admin/registration">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="pay" value="{{.Pay}}">
+    <label for="close-at">Хаагдах цаг (+08:00)</label>
+    <input type="datetime-local" id="close-at" name="close_at" value="{{.CloseInput}}" required>
+    <button class="btn small">Хадгалах</button>
+  </form>
+  {{if not .Closed}}
+  <form method="post" action="/admin/registration">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="pay" value="{{.Pay}}">
+    <input type="hidden" name="now" value="1">
+    <button class="btn small">Бүртгэлийг одоо хаах</button>
+  </form>
+  {{end}}
+  <p class="dim">Хаагдсаны дараа шинэ тоглогч хураамж төлөх боломжгүй, хоцорсон шилжүүлэг «Танигдаагүй гүйлгээ»-нд орно. Төлсөн тоглогчид мэдээллээ бөглөсөөр байж болно. Дахин нээхдээ ирээдүйн цаг оруулна.</p>
+
   <h2>Draft бэлтгэл</h2>
   {{with .Summary}}
   <dl class="stats">

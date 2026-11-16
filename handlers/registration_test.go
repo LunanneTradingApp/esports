@@ -1,0 +1,63 @@
+package handlers
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"lunanne-esports/models"
+	"lunanne-esports/rules"
+)
+
+func TestAdminMovesRegistrationClose(t *testing.T) {
+	ts := newTestServer(t)
+	ts.Now = func() time.Time { return rules.Close.Add(time.Hour) }
+	cookie, csrf := ts.organizer(t)
+	player, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible, PayCode: code()}))
+
+	if page := body(t, ts.get(t, "/register", player)); !strings.Contains(page, "Бүртгэл 11.15, 23:59-д хаагдсан.") {
+		t.Fatal("closed at the seeded time")
+	}
+	if page := body(t, ts.get(t, "/admin", cookie)); !strings.Contains(page, `value="2026-11-16T00:00"`) || !strings.Contains(page, "<b>Хаагдсан</b>") {
+		t.Fatal("admin shows the close time")
+	}
+
+	if res := ts.post(t, "/admin/registration", url.Values{"csrf": {csrf}, "close_at": {"bad"}}, cookie); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("bad time: status %d", res.StatusCode)
+	}
+	if res := ts.post(t, "/admin/registration", url.Values{"csrf": {csrf}, "close_at": {"2026-11-16T19:00"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("reopen: status %d", res.StatusCode)
+	}
+	if cup, _ := models.CurrentTournament(ts.DB); !cup.CloseAt.Equal(time.Date(2026, 11, 16, 11, 0, 0, 0, time.UTC)) {
+		t.Fatalf("close at %v, want 19:00 +08:00", cup.CloseAt)
+	}
+	if page := body(t, ts.get(t, "/register", player)); strings.Contains(page, "хаагдсан") || !strings.Contains(page, "Бүртгэл 11.16, 19:00 хүртэл") {
+		t.Fatal("reopened until 19:00")
+	}
+	if page := body(t, ts.get(t, "/")); !strings.Contains(page, "<span>11.16, 19:00 хүртэл</span>") || !strings.Contains(page, `datetime="2026-11-16T19:00+08:00"`) {
+		t.Fatal("landing page follows the close time")
+	}
+
+	if res := ts.post(t, "/admin/registration", url.Values{"csrf": {csrf}, "now": {"1"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("close now: status %d", res.StatusCode)
+	}
+	if page := body(t, ts.get(t, "/register", player)); !strings.Contains(page, "хаагдсан") {
+		t.Fatal("closed now")
+	}
+	if page := body(t, ts.get(t, "/")); !strings.Contains(page, "<b>Бүртгэл хаагдсан</b>") {
+		t.Fatal("landing page closed")
+	}
+}
+
+func TestRegistrationCloseNeedsOrganizer(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible}))
+	if res := ts.post(t, "/admin/registration", url.Values{"csrf": {csrf}, "now": {"1"}}, cookie); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("player: status %d", res.StatusCode)
+	}
+	if cup, _ := models.CurrentTournament(ts.DB); !cup.CloseAt.Equal(rules.Close) {
+		t.Fatal("a player moved the close time")
+	}
+}

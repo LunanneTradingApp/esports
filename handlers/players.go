@@ -39,7 +39,7 @@ func (s *Server) players(c fiber.Ctx) error {
 	}
 
 	me, _ := s.Current(c)
-	page := poolPage{LoggedIn: me != nil, Closed: !s.Now().Before(rules.Close)}
+	page := poolPage{LoggedIn: me != nil, Closed: s.closed()}
 	for _, p := range players {
 		row := poolRow{
 			Name:     shownName(p.DiscordName, p.DiscordUsername),

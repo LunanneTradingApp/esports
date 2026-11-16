@@ -61,7 +61,7 @@ func TestClassify(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Classify(c.amount, c.at, c.player); got != c.want {
+			if got := Classify(c.amount, c.at, rules.Close, c.player); got != c.want {
 				t.Fatalf("got %+v, want %+v", got, c.want)
 			}
 		})

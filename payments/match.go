@@ -46,8 +46,9 @@ func FindCodes(description string) []string {
 	return codes
 }
 
-// Classify decides what a transaction means; player is nil when no known code was found.
-func Classify(amount float64, bankTime time.Time, player *models.Player) Decision {
+// Classify decides what a transaction means; player is nil when no known code was found, and
+// closeAt is when registration closes.
+func Classify(amount float64, bankTime, closeAt time.Time, player *models.Player) Decision {
 	isFee := amount == rules.Fee
 	early := bankTime.Before(rules.Open)
 
@@ -61,7 +62,7 @@ func Classify(amount float64, bankTime time.Time, player *models.Player) Decisio
 	switch {
 	case early:
 		return review(models.ReasonEarly)
-	case !bankTime.Before(rules.Close):
+	case !bankTime.Before(closeAt):
 		return review(models.ReasonLate)
 	case player == nil:
 		return review(models.ReasonUnknownCode)
@@ -79,12 +80,16 @@ func Classify(amount float64, bankTime time.Time, player *models.Player) Decisio
 // Process stores new transactions. A failed row doesn't stop the others; it is
 // returned as an error. It returns how many new payments were saved.
 func Process(db *gorm.DB, txs []Transaction) (int, error) {
+	cup, err := models.CurrentTournament(db)
+	if err != nil {
+		return 0, err
+	}
 	saved := 0
 	var errs []error
 	for _, tx := range txs {
 		var ok bool
 		err := db.Transaction(func(d *gorm.DB) (err error) {
-			ok, err = processOne(d, tx)
+			ok, err = processOne(d, tx, cup.CloseAt)
 			return err
 		})
 
@@ -99,7 +104,7 @@ func Process(db *gorm.DB, txs []Transaction) (int, error) {
 }
 
 // processOne reports whether it saved a new payment.
-func processOne(db *gorm.DB, tx Transaction) (bool, error) {
+func processOne(db *gorm.DB, tx Transaction, closeAt time.Time) (bool, error) {
 	var seen int64
 	if err := db.Model(&models.Payment{}).Where("uid = ?", tx.UID).Count(&seen).Error; err != nil {
 		return false, err
@@ -119,7 +124,7 @@ func processOne(db *gorm.DB, tx Transaction) (bool, error) {
 		return false, err
 	}
 
-	decision := Classify(amount, bankTime, player)
+	decision := Classify(amount, bankTime, closeAt, player)
 
 	payment := models.Payment{
 		UID:          tx.UID,

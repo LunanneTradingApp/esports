@@ -126,12 +126,13 @@ var noMemberCopy = strings.NewReplacer(
 )
 
 // heroOpen is the hero's registration line; once registration closes it becomes the player count.
-const heroOpen = `<b>Бүртгэл нээлттэй</b> · <span>11.15-ны өдрийг дуустал</span>`
+// It and closedCopy match index.html before %CLOSE_AT% is filled in.
+const heroOpen = `<b>Бүртгэл нээлттэй</b> · <span>%CLOSE_AT% хүртэл</span>`
 
 // closedCopy rewrites the landing page once registration closes; it runs after the eligibility replacers.
 // shortcut: matches exact index.html strings; TestHomeAfterClose fails if they drift.
 var closedCopy = strings.NewReplacer(
-	"Бүртгэл 11.15-ны өдрийг дуустал нээлттэй.",
+	"Бүртгэл %CLOSE_AT% хүртэл нээлттэй.",
 	"Бүртгэл хаагдсан. Бүртгүүлсэн тоглогчид 11.16-ны 19:00-д Discord дээр болох draft-аар багт хуваарилагдана.",
 	"<h2>Өрсөлдөхөд <em>бэлэн үү?</em></h2>", "<h2>Draft-д <em>бэлэн үү?</em></h2>",
 	`<p class="role-guide">Angel Access байхгүй бол <a href="https://lunannetrading.com/onboarding?intent=learn" target="_blank" rel="noopener">lunannetrading.com</a>-д бүртгүүлж onboarding-оо дуусгаад авна.</p>`,
@@ -162,7 +163,8 @@ func (s *Server) home(c fiber.Ctx) error {
 		page = noMemberCopy.Replace(page)
 	}
 	player, _ := s.Current(c)
-	if closed := !s.Now().Before(rules.Close); closed {
+	closeAt := s.closeAt()
+	if !s.Now().Before(closeAt) {
 		var registered int64
 		if err := s.DB.Model(&models.Player{}).Where("status = ?", rules.StatusCompleted).Count(&registered).Error; err != nil {
 			return err
@@ -173,6 +175,7 @@ func (s *Server) home(c fiber.Ctx) error {
 			page = closedLinks.Replace(page)
 		}
 	}
+	page = strings.NewReplacer("%CLOSE_AT%", rules.CloseText(closeAt), "%CLOSE_ISO%", closeAt.In(rules.Zone).Format("2006-01-02T15:04-07:00")).Replace(page)
 	c.Type("html")
 	if player != nil {
 		page = loggedInLinks.Replace(page)
