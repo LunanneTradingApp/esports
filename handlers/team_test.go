@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"lunanne-esports/models"
 )
@@ -74,10 +75,30 @@ func TestCaptainNamesTeam(t *testing.T) {
 		t.Fatalf("bad csrf: %d", res.StatusCode)
 	}
 
-	// Once the bracket exists only organizers rename.
+	// The bracket's pairings are out, but no match has started: the captain still renames.
 	ts.post(t, "/admin/bracket/create", url.Values{"csrf": {orgCSRF}, "format": {"single"}, "bo": {"1"}, "final_bo": {"1"}}, org)
+	if res := name(cookie, csrf, "Bracket Name"); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/register" {
+		t.Fatalf("rename after the bracket: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	if page := body(t, ts.get(t, "/register", cookie)); !strings.Contains(page, `action="/team/name"`) || !strings.Contains(page, "Тэмцээний эхний тоглолт эхэлмэгц") {
+		t.Fatal("captain's page after the bracket")
+	}
+	// A match whose start time has come locks names, so does a result; then only organizers rename.
+	match := ts.bracketState(t).Playoff[0].Matches[0]
+	ts.DB.Model(&models.Match{}).Where("id = ?", match.ID).Update("scheduled_at", ts.Now().Add(-time.Minute))
 	if res := name(cookie, csrf, "Late Name"); !strings.Contains(res.Header.Get("Location"), "team=locked") {
-		t.Fatalf("locked: %s", res.Header.Get("Location"))
+		t.Fatalf("locked by the start time: %s", res.Header.Get("Location"))
+	}
+	ts.DB.Model(&models.Match{}).Where("id = ?", match.ID).Update("scheduled_at", ts.Now().Add(time.Hour))
+	if res := name(cookie, csrf, "Later Name"); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/register" {
+		t.Fatalf("rename before a later start: %s", res.Header.Get("Location"))
+	}
+	ts.result(t, org, orgCSRF, match.ID, url.Values{"a1": {"13"}, "b1": {"5"}})
+	if res := name(cookie, csrf, "Late Name"); !strings.Contains(res.Header.Get("Location"), "team=locked") {
+		t.Fatalf("locked by a result: %s", res.Header.Get("Location"))
+	}
+	if page := body(t, ts.get(t, "/register?team=locked", cookie)); !strings.Contains(page, teamNameErrors["locked"]) || strings.Contains(page, `action="/team/name"`) {
+		t.Fatal("captain's page once play has started")
 	}
 	res := ts.post(t, fmt.Sprintf("/admin/teams/%d/name", state.Teams[0].ID), url.Values{"csrf": {orgCSRF}, "name": {"Late Name"}, "back": {"bracket"}}, org)
 	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/admin/bracket" || ts.draftState(t).Teams[0].Name != "Late Name" {

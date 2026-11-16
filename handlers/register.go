@@ -36,6 +36,8 @@ type registerPage struct {
 	LogoPending  template.URL
 	LogoRejected bool
 	LogoError    string
+	// TeamLocked is set once play has started: the captain's name and logo forms give way to a note.
+	TeamLocked bool
 }
 
 func (s *Server) step(p *models.Player) string {
@@ -108,6 +110,9 @@ func (s *Server) register(c fiber.Ctx) error {
 		page.TeamError = teamNameErrors[c.Query("team")]
 		if page.Captain {
 			if page.LogoPending, page.LogoRejected, err = captainLogo(s.DB, team.ID); err != nil {
+				return err
+			}
+			if page.TeamLocked, err = playStarted(s.DB, team.TournamentID, s.Now()); err != nil {
 				return err
 			}
 			page.LogoError = logoErrors[c.Query("logo")]

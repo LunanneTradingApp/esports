@@ -30,7 +30,7 @@ const (
 var logoErrors = map[string]string{
 	"format": "Зураг уншигдсангүй. PNG, JPG эсвэл WebP зураг оруулна уу; тал бүр нь 4096 пикселээс ихгүй байна.",
 	"size":   "Зураг 2 MB-аас том байна. Жижиг зураг оруулна уу.",
-	"locked": "Bracket гарсан тул логог солих боломжгүй. Зохион байгуулагчтай холбогдоно уу.",
+	"locked": "Тоглолт эхэлсэн тул логог солих боломжгүй. Зохион байгуулагчтай холбогдоно уу.",
 }
 
 var (
@@ -117,11 +117,11 @@ func (s *Server) teamLogo(c fiber.Ctx) error {
 	}
 	if err == nil {
 		err = s.DB.Transaction(func(tx *gorm.DB) error {
-			var matches int64
-			if err := tx.Model(&models.Match{}).Where("tournament_id = ?", team.TournamentID).Count(&matches).Error; err != nil {
+			started, err := playStarted(tx, team.TournamentID, s.Now())
+			if err != nil {
 				return err
 			}
-			if matches > 0 {
+			if started {
 				return errLogoLocked
 			}
 			// The new upload replaces one still waiting and clears an earlier rejection.
