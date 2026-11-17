@@ -122,6 +122,9 @@ type sideView struct {
 	Score          string
 	Tag, Hint      string
 	Short          bool
+	LiveScore      string // the map's score while it is played
+	Trend          string // "up" for the side leading the map, "down" for the other
+	Series         string // maps won so far in a best of three
 }
 
 func side(m matchView, n int) sideView {
@@ -134,7 +137,25 @@ func side(m matchView, n int) sideView {
 	if n == 2 {
 		tag, hint = m.Tag2, m.Hint2
 	}
-	return sideView{T: t, Won: won, Lost: m.Status == models.MatchDone && !won, Bye: m.Status == models.MatchBye, Score: m.Score(n), Tag: tag, Hint: hint, Short: m.Short}
+	v := sideView{T: t, Won: won, Lost: m.Status == models.MatchDone && !won, Bye: m.Status == models.MatchBye, Score: m.Score(n), Tag: tag, Hint: hint, Short: m.Short}
+	// Live, the card shows the map's score, the leader up and the other down, and the maps won in a series.
+	if l := m.Live; l != nil && l.Phase == "live" {
+		mine, theirs := l.Score1, l.Score2
+		if n == 2 {
+			mine, theirs = theirs, mine
+		}
+		v.LiveScore = strconv.Itoa(mine)
+		switch {
+		case mine > theirs:
+			v.Trend = "up"
+		case mine < theirs:
+			v.Trend = "down"
+		}
+		if m.BestOf > 1 {
+			v.Series = strconv.Itoa(map[int]int{1: m.Wins1, 2: m.Wins2}[n])
+		}
+	}
+	return v
 }
 
 // pairs groups a round's matches two by two, the pairs whose winners meet next, so the tree can draw their connector.

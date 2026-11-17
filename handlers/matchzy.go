@@ -751,6 +751,12 @@ func (s *Server) attachLive(b *bracketState) error {
 		fmt.Fprintf(&stamp, ".%d:%d", m.ID, r.UpdatedAt.UnixNano())
 	})
 	b.Version += stamp.String()
+	// The next match is a copy; once it is being played it is no longer next, and the live strip shows it.
+	if b.Next != nil {
+		if m := b.findMatch(b.Next.ID); m != nil && m.Live != nil {
+			b.Next = nil
+		}
+	}
 	return nil
 }
 
