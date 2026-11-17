@@ -40,7 +40,7 @@ func memberOf(p models.Player, round int) draftMember {
 	return draftMember{
 		PlayerID: p.ID, Name: shownName(p.DiscordName, p.DiscordUsername), Level: p.Level, Round: round,
 		Location: rules.RegionLabel(p.Abroad, p.Region, p.Country),
-		Username: p.DiscordUsername, Steam: p.SteamName, Avatar: shownAvatar(p.DiscordAvatar, p.SteamAvatar),
+		Username: p.DiscordUsername, Steam: p.SteamName, Avatar: shownAvatar(p.DiscordAvatar, p.SteamAvatar, p.DiscordID),
 		SteamURL: savedSteam(&p), Faceit: faceitURL(p.FaceitNick), Pot: p.DraftPot,
 	}
 }

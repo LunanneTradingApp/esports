@@ -1,12 +1,13 @@
 package handlers
 
 import (
-	"strings"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -130,15 +131,25 @@ func shownName(discordName, username string) string {
 }
 
 // shownAvatar prefers the Discord avatar, as the community knows players by it; someone on Discord's
-// default picture shows their Steam avatar instead. Discord's default picture never counts as one, in either
-// field (old rows stored it as the Steam picture too).
-func shownAvatar(discordAvatar, steamAvatar string) string {
+// default picture shows their Steam avatar instead. With neither, it is the coloured default logo Discord shows
+// for them: the one Discord sent (old rows stored it as the Steam picture too), else the one Discord picks
+// from their ID.
+func shownAvatar(discordAvatar, steamAvatar, discordID string) string {
+	fallback := ""
 	for _, a := range []string{discordAvatar, steamAvatar} {
-		if a != "" && !strings.Contains(a, "/embed/avatars/") {
+		switch {
+		case a == "":
+		case !strings.Contains(a, "/embed/avatars/"):
 			return a
+		case fallback == "":
+			fallback = a
 		}
 	}
-	return ""
+	if fallback != "" {
+		return fallback
+	}
+	id, _ := strconv.ParseUint(discordID, 10, 64)
+	return fmt.Sprintf("https://cdn.discordapp.com/embed/avatars/%d.png", (id>>22)%6)
 }
 
 // faceitURL is a FACEIT profile link, or "" without a nickname.

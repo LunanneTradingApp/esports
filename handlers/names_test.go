@@ -8,18 +8,24 @@ import (
 	"lunanne-esports/models"
 )
 
-// Pictures: the Discord avatar, unless it is Discord's default one; then the Steam avatar.
+// Pictures: the Discord avatar, unless it is Discord's default one; then the Steam avatar; with neither, the
+// coloured default logo Discord gives that person.
 func TestShownAvatarSkipsDefault(t *testing.T) {
+	const id = "987654321098765432" // Discord's default for this ID is logo 3
 	for _, c := range []struct{ discord, steam, want string }{
 		{"https://cdn.discordapp.com/avatars/1/abc.png", "s.jpg", "https://cdn.discordapp.com/avatars/1/abc.png"},
 		{"https://cdn.discordapp.com/embed/avatars/1.png", "s.jpg", "s.jpg"},
 		{"", "s.jpg", "s.jpg"},
-		{"https://cdn.discordapp.com/embed/avatars/3.png", "", ""},
-		{"", "https://cdn.discordapp.com/embed/avatars/3.png", ""}, // an old row with Discord's default stored as the Steam picture
+		{"https://cdn.discordapp.com/embed/avatars/4.png", "", "https://cdn.discordapp.com/embed/avatars/4.png"}, // the one Discord shows now
+		{"", "https://cdn.discordapp.com/embed/avatars/2.png", "https://cdn.discordapp.com/embed/avatars/2.png"}, // an old row with it stored as the Steam picture
+		{"", "", "https://cdn.discordapp.com/embed/avatars/3.png"},
 	} {
-		if got := shownAvatar(c.discord, c.steam); got != c.want {
+		if got := shownAvatar(c.discord, c.steam, id); got != c.want {
 			t.Fatalf("shownAvatar(%q, %q) = %q, want %q", c.discord, c.steam, got, c.want)
 		}
+	}
+	if got := shownAvatar("", "", "not-a-number"); got != "https://cdn.discordapp.com/embed/avatars/0.png" {
+		t.Fatalf("bad ID: %q", got)
 	}
 }
 
