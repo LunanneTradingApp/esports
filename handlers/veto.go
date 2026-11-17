@@ -201,3 +201,25 @@ func stepConflict(err error) error {
 	}
 	return err
 }
+
+// attachVeto puts each match's web veto on the bracket; reading it opens a new veto and makes any random
+// steps that are due. The version changes with every step, so the polling pages refresh.
+func (s *Server) attachVeto(b *bracketState) error {
+	var err error
+	var stamp strings.Builder
+	b.eachMatch(func(m *matchView) {
+		if err != nil || m.Team1 == nil || m.Team2 == nil {
+			return
+		}
+		err = s.DB.Transaction(func(tx *gorm.DB) error {
+			v, err := s.loadVeto(tx, m)
+			m.Veto = v
+			return err
+		})
+		if m.Veto != nil {
+			fmt.Fprintf(&stamp, ".v%d:%d:%t", m.ID, m.Veto.N, m.Veto.Served)
+		}
+	})
+	b.Version += stamp.String()
+	return err
+}

@@ -155,6 +155,17 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	// The web veto, locked from now on: finished, MatchZy plays its maps; unfinished, MatchZy runs its own.
+	var veto *vetoView
+	if err := s.DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		if veto, err = s.loadVeto(tx, m); err != nil || veto == nil || veto.Served {
+			return err
+		}
+		return tx.Model(&models.MatchVeto{}).Where("match_id = ?", m.ID).Update("served_at", s.Now()).Error
+	}); err != nil {
+		return err
+	}
 	cfg := map[string]any{
 		"matchid":              m.ID,
 		"team1":                team1,
@@ -172,6 +183,10 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 			"matchzy_remote_log_header_key":   "Authorization",
 			"matchzy_remote_log_header_value": "Bearer " + cup.LiveToken,
 		},
+	}
+	if veto != nil && veto.Done {
+		maps, sides := veto.MatchZy()
+		cfg["skip_veto"], cfg["maplist"], cfg["map_sides"] = true, maps, sides
 	}
 	if len(spectators) > 0 {
 		cfg["spectators"] = map[string]any{"players": spectators}

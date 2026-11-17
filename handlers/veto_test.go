@@ -1,8 +1,11 @@
 package handlers
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"testing"
 	"time"
@@ -213,5 +216,87 @@ func TestVetoRandomWithoutTestSource(t *testing.T) {
 	ts.Now = func() time.Time { return start.Add(11 * time.Minute) }
 	if v := ts.vetoOf(t, m.ID); !v.Done || len(v.Steps) != 8 {
 		t.Fatalf("random veto %+v", v)
+	}
+}
+
+// mzConfig is the parts of the MatchZy config the veto changes.
+type mzConfig struct {
+	NumMaps  int      `json:"num_maps"`
+	Maplist  []string `json:"maplist"`
+	SkipVeto bool     `json:"skip_veto"`
+	MapSides []string `json:"map_sides"`
+}
+
+func (ts *testServer) config(t *testing.T, id uint, token string) mzConfig {
+	t.Helper()
+	res := ts.bearer(t, http.MethodGet, fmt.Sprintf("/api/matchzy/match/%d", id), token, "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("config: %d", res.StatusCode)
+	}
+	var cfg mzConfig
+	if err := json.Unmarshal([]byte(body(t, res)), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func TestVetoConfigFinished(t *testing.T) {
+	ts, m, token, _, _ := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	cfg := ts.config(t, m.ID, token)
+	if !cfg.SkipVeto || cfg.NumMaps != 1 || !slices.Equal(cfg.Maplist, []string{"de_nuke"}) || !slices.Equal(cfg.MapSides, []string{"knife"}) {
+		t.Fatalf("config %+v", cfg)
+	}
+	if v := ts.vetoOf(t, m.ID); !v.Locked || !v.Served {
+		t.Fatalf("not locked %+v", v)
+	}
+	if again := ts.config(t, m.ID, token); !slices.Equal(again.Maplist, cfg.Maplist) || !again.SkipVeto {
+		t.Fatalf("second load %+v", again)
+	}
+}
+
+func TestVetoConfigUnfinished(t *testing.T) {
+	ts, m, token, _, _ := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans[0])
+	cfg := ts.config(t, m.ID, token)
+	if cfg.SkipVeto || !slices.Equal(cfg.Maplist, mapPool) || cfg.MapSides != nil {
+		t.Fatalf("config %+v", cfg)
+	}
+	if err := ts.move(t, m.ID, 2, 1, "de_anubis"); !errors.Is(err, errConflict) {
+		t.Fatalf("move after load: %v", err)
+	}
+}
+
+func TestVetoClearUnlocks(t *testing.T) {
+	ts, m, token, cookie, csrf := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	ts.config(t, m.ID, token)
+	if res := ts.result(t, cookie, csrf, m.ID, url.Values{"map1": {"Nuke"}, "a1": {"13"}, "b1": {"7"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("result: %d", res.StatusCode)
+	}
+	if res := ts.post(t, fmt.Sprintf("/admin/matches/%d/clear", m.ID), url.Values{"csrf": {csrf}, "note": {"replay"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("clear: %d", res.StatusCode)
+	}
+	if v := ts.vetoOf(t, m.ID); v.Locked || len(v.Steps) != 6 {
+		t.Fatalf("after clear %+v", v)
+	}
+}
+
+func TestVetoBracketVersion(t *testing.T) {
+	ts, m, _, _, _ := vetoCup(t, "1")
+	before, err := ts.liveBracket()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := before.findMatch(m.ID).Veto; v == nil || v.N != 0 {
+		t.Fatalf("bracket veto %+v", v)
+	}
+	ts.moves(t, m.ID, 0, bo1Bans[0])
+	after, err := ts.liveBracket()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Version == after.Version || after.findMatch(m.ID).Veto.N != 1 {
+		t.Fatalf("version %q → %q", before.Version, after.Version)
 	}
 }

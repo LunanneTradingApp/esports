@@ -87,6 +87,7 @@ type matchView struct {
 	Hint1, Hint2 string // where a side's team will come from while it is empty
 	Short        bool   // show team names without «-ийн баг», in the narrow flow columns
 	Live         *liveView // what MatchZy last said while the match is being played; nil otherwise
+	Veto         *vetoView // the web map veto; nil for a match without one
 }
 
 // stageOrder is the order stages are played in: the second-chance format's round 1 and second chance, the
@@ -1555,6 +1556,10 @@ func (s *Server) adminMatchClear(c fiber.Ctx) error {
 		if err := tx.Save(&match).Error; err != nil {
 			return err
 		}
+		// A replay loads the match on the server again: its veto is no longer locked.
+		if err := tx.Model(&models.MatchVeto{}).Where("match_id = ?", match.ID).Update("served_at", nil).Error; err != nil {
+			return err
+		}
 		if err := setSlot(tx, match, nil); err != nil {
 			return err
 		}
@@ -1678,6 +1683,9 @@ func (s *Server) liveBracket() (bracketState, error) {
 	}
 	if err == nil {
 		err = s.attachLive(&b)
+	}
+	if err == nil {
+		err = s.attachVeto(&b)
 	}
 	return b, err
 }
