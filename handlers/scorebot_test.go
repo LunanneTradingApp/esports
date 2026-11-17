@@ -174,3 +174,21 @@ func TestScorebotWeaponIcons(t *testing.T) {
 		t.Fatal("game log without the weapon icon")
 	}
 }
+
+// A played map's strip shows its score, not «the map to play».
+func TestPlayedStripNoPlayLabel(t *testing.T) {
+	ts, m, token := scoreCup(t)
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID))); strings.Contains(page, "Knife round-аар") {
+		t.Fatal("the live strip calls the map the one to play")
+	}
+	ts.event(t, token, map[string]any{"event": "map_result", "matchid": m.ID, "map_number": 0, "winner": map[string]any{"side": "ct", "team": "team1"},
+		"team1": statsTeam("A", 13, 20, 100), "team2": statsTeam("B", 7, 20, 200)})
+	ts.event(t, token, map[string]any{"event": "series_end", "matchid": m.ID, "winner": map[string]any{"side": "ct", "team": "team1"}, "team1_series_score": 1, "team2_series_score": 0, "time_until_restore": 10})
+	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
+	if !strings.Contains(page, `class="strip is-played"`) {
+		t.Fatal("no played strip")
+	}
+	if strings.Contains(page, "Knife round-аар") {
+		t.Fatal("the played strip still calls the map the one to play")
+	}
+}

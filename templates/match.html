@@ -127,7 +127,7 @@
   <ol class="strips">{{range $p.Strips}}<li class="strip is-{{.State}}">
     <img src="/media/map-{{.Map}}.webp" alt="" loading="lazy" decoding="async">
     <span class="st-side">{{if eq .Pick 1}}<i>Pick</i>{{end}}<b>{{if eq .State "next"}}–{{else}}{{.Score1}}{{end}}</b></span>
-    <span class="st-name">{{maplabel .Map}}{{if eq .State "live"}}<em>Live</em>{{else if eq .Pick 0}}<small>{{if gt $p.M.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}} · тал Knife round-аар</small>{{end}}</span>
+    <span class="st-name">{{maplabel .Map}}{{if eq .State "live"}}<em>Live</em>{{else if and (eq .State "next") (eq .Pick 0)}}<small>{{if gt $p.M.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}} · тал Knife round-аар</small>{{end}}</span>
     <span class="st-side r"><b>{{if eq .State "next"}}–{{else}}{{.Score2}}{{end}}</b>{{if eq .Pick 2}}<i>Pick</i>{{end}}</span>
   </li>{{end}}</ol>
   <details class="veto-list"><summary>Map veto</summary><ol>{{range $v.Steps}}<li><b>{{$p.Name .Side}}</b> {{if eq .Action "ban"}}хассан{{else if eq .Action "pick"}}сонгосон{{else}}эхлэх тал{{end}} {{maplabel .Map}}{{if .Choice}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}{{if eq .By "random"}} <i>(санамсаргүй)</i>{{end}}</li>{{end}}{{range $v.Left}}<li>{{maplabel .}} үлдсэн</li>{{end}}</ol></details>
