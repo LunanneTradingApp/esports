@@ -17,7 +17,7 @@ func TestRegisterAfterDraft(t *testing.T) {
 	org, orgCSRF := ts.organizer(t)
 	reserve := ts.addPlayer(t, models.Player{DiscordID: "9999", DiscordUsername: "reserve", Status: rules.StatusCompleted, Review: rules.ReviewOK, Level: level(1)})
 	reserveCookie, _ := ts.login(t, reserve)
-	if page := body(t, ts.get(t, "/register", reserveCookie)); !strings.Contains(page, "Draft-д хэрхэн нэгдэх вэ?") || strings.Contains(page, "нөөц тоглогч") {
+	if page := body(t, ts.get(t, "/register", reserveCookie)); !strings.Contains(page, "Draft-д хэрхэн нэгдэх вэ?") || strings.Contains(page, "Нөөц <em>тоглогч</em>") {
 		t.Fatal("before the draft the page must tell how to join it")
 	}
 
@@ -38,7 +38,7 @@ func TestRegisterAfterDraft(t *testing.T) {
 	}
 
 	page = body(t, ts.get(t, "/register", reserveCookie))
-	if !strings.Contains(page, "нөөц тоглогч") || !strings.Contains(page, "төлбөр төлсөн данс руу") || strings.Contains(page, "Draft-д хэрхэн нэгдэх вэ?") {
+	if !strings.Contains(page, "Нөөц <em>тоглогч</em>") || !strings.Contains(page, "төлбөр төлсөн данс руу") || strings.Contains(page, "Draft-д хэрхэн нэгдэх вэ?") {
 		t.Error("the reserve's page after the draft")
 	}
 

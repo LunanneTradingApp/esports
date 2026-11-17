@@ -220,11 +220,17 @@ type Player struct {
 	RankedAt *time.Time
 	// DraftPot is the pot the player was put in when the draft's wheel first turned (1 = strongest);
 	// 0 when not in one: not ready then, or past the last pot.
-	DraftPot int     `gorm:"not null;default:0"`
-	SteamURL *string `gorm:"uniqueIndex"`
-	Abroad   bool
-	Region   string
-	Country  string
+	DraftPot int `gorm:"not null;default:0"`
+	// RemovedAt is set when an organizer took the player out of the cup after the draft (a smurf, say): they
+	// leave their team and do not go back to the reserve. RemovedNote is the organizer's reason, shown to
+	// organizers only; RemovedBy is the organizer's Discord ID.
+	RemovedAt   *time.Time
+	RemovedNote string  `gorm:"not null;default:''"`
+	RemovedBy   string  `gorm:"not null;default:''"`
+	SteamURL    *string `gorm:"uniqueIndex"`
+	Abroad      bool
+	Region      string
+	Country     string
 
 	// Steam Web API data for SteamURL, refreshed at startup; all empty until SteamCheckedAt is set.
 	SteamID          string

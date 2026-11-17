@@ -132,6 +132,42 @@
   </form>
   {{end}}
   {{if .Draft.Teams}}{{template "teamlock" (teamlock .CSRF .Draft.Tournament.TeamsLockedAt "draft")}}{{end}}
+  {{if $d.Done}}
+  <details id="roster"{{if .Removed}} open{{end}}>
+    <summary>Тоглогч хасах, нэмэх{{with .Removed}} · {{len .}} хасагдсан{{end}}</summary>
+    <p class="dim">Draft-ийн дараа smurf зэрэг шалтгаанаар тоглогчийг багаас хасаж, сул орон зайд нөөц тоглогч эсвэл шинээр бүртгүүлсэн тоглогчийг нэмнэ. Хасагдсан тоглогч нөөцөд буцахгүй. Шалтгааныг зөвхөн зохион байгуулагчид харна.</p>
+    {{range $d.Teams}}{{$tid := .ID}}
+    <div class="roster-team">
+      <h3>{{.Label}} <span class="dim">{{len .Members}}/{{$d.Tournament.TeamSize}}</span></h3>
+      {{range .Members}}{{if .Round}}
+      <form class="row" method="post" action="/admin/teams/{{$tid}}/remove">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
+        {{template "lvl" .Level}} <span class="name">{{.Name}}</span>
+        <input type="text" name="note" maxlength="200" required placeholder="Хасах шалтгаан" aria-label="{{.Name}}-г хасах шалтгаан">
+        <button class="btn small">Хасах</button>
+      </form>
+      {{end}}{{end}}
+      {{if lt (len .Members) $d.Tournament.TeamSize}}
+      <form class="row" method="post" action="/admin/teams/{{.ID}}/add">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <select name="player_id" required aria-label="{{.Label}}-д нэмэх тоглогч"><option value="">Нөөцөөс сонгох</option>{{range $d.Pool}}<option value="{{.PlayerID}}">{{if .Level}}{{if deref .Level}}{{deref .Level}}{{else}}?{{end}}{{else}}?{{end}} · {{.Name}} (@{{.Username}})</option>{{end}}</select>
+        <button class="btn small">Нэмэх</button>
+      </form>
+      {{end}}
+    </div>
+    {{end}}
+    {{with .Removed}}
+    <h3>Хасагдсан <span class="dim">{{len .}}</span></h3>
+    {{range .}}
+    <form class="row" method="post" action="/admin/players/{{.PlayerID}}/restore">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      {{template "lvl" .Level}} <span class="name">{{.Name}} <span class="dim">@{{.Username}} · {{.Note}}</span></span>
+      <button class="link">Нөөцөд буцаах</button>
+    </form>
+    {{end}}
+    {{end}}
+  </details>
+  {{end}}
   <section id="logos">
   {{with .Logos.Pending}}
   <h2>Хүлээгдэж буй лого</h2>
