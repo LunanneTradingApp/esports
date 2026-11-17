@@ -50,6 +50,13 @@
     f.querySelectorAll('.is-going').forEach(el => el.classList.remove('is-going'));
     f.querySelector('.wv-err').textContent = e.detail.xhr.responseText || 'Алдаа гарлаа. Дахин оролдоно уу.';
   });
+  // A running pause counts up.
+  setInterval(() => {
+    document.querySelectorAll('[data-since]').forEach(el => {
+      const s = Math.max(0, Math.floor((Date.now() - +el.dataset.since) / 1000));
+      el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    });
+  }, 1000);
   // The planted bomb counts down in the scoreboard.
   setInterval(() => {
     document.querySelectorAll('[data-bomb]').forEach(el => {
@@ -153,9 +160,11 @@
   {{if or .Lines .Rounds (eq .Phase "live")}}<section class="sb">
     <header class="sb-head">
       <p class="sb-round">{{if eq .Phase "live"}}R {{.Now}}{{else}}Warmup{{end}}{{with .MapName}} · <b>{{.}}</b>{{end}}</p>
+      {{if .Paused}}<p class="sb-pause{{if eq .PauseType "technical"}} tech{{end}}" role="status"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="currentColor"><rect x="3.5" y="2.5" width="3" height="11" rx="1"/><rect x="9.5" y="2.5" width="3" height="11" rx="1"/></svg>{{if eq .PauseType "technical"}}Техникийн пауз{{else if eq .PauseType "tactical"}}Тактикийн пауз{{else}}Пауз{{end}}{{with $p.Name .PauseTeam}} · {{.}}{{end}}{{with .PauseSince}}<span data-since="{{.UnixMilli}}">0:00</span>{{end}}</p>{{end}}
       {{with .Bomb}}<p class="sb-bomb" data-bomb="{{.Ends.UnixMilli}}" title="Бөмбөг тавигдсан">{{template "rhicon" "bomb"}}{{with .Site}}<b>{{.}}</b>{{end}}<span>0:40</span></p>{{end}}
       <p class="sb-score"><b class="{{$l.SideOf 1}}">{{.Score1}}</b><i>:</i><b class="{{$l.SideOf 2}}">{{.Score2}}</b></p>
     </header>
+    {{if or .Paused (gt (.TechUsed 1) 0) (gt (.TechUsed 2) 0)}}<p class="sb-tech">Техникийн пауз (map тутам 10:00):{{range $i, $team := seq 2}}{{$n := add $i 1}} <span class="{{if $l.TechOver $n}}over{{end}}">{{$p.Name $n}} <b>{{clock ($l.TechUsed $n)}}</b> / 10:00</span>{{end}}</p>{{end}}
     {{if .Rounds}}<div class="rh" role="img" aria-label="Round бүрийн үр дүн">
       <div class="rh-row">{{range .Rounds}}{{if eq .Team 1}}<span class="rh-round {{.Side}}" title="{{.N}}-р round · {{.KindLabel}}">{{template "rhicon" .Kind}}</span>{{else}}<span class="rh-empty"></span>{{end}}{{end}}</div>
       <div class="rh-row">{{range .Rounds}}{{if eq .Team 2}}<span class="rh-round {{.Side}}" title="{{.N}}-р round · {{.KindLabel}}">{{template "rhicon" .Kind}}</span>{{else}}<span class="rh-empty"></span>{{end}}{{end}}</div>

@@ -182,6 +182,11 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 			"matchzy_remote_log_url":          s.BaseURL + "/api/matchzy/events",
 			"matchzy_remote_log_header_key":   "Authorization",
 			"matchzy_remote_log_header_value": "Bearer " + cup.LiveToken,
+			// Demos need GOTV on; MatchZy records each map once it goes live.
+			"tv_enable":                      "1",
+			"matchzy_demo_recording_enabled": "true",
+			// The rules give a team 10 minutes of technical pauses a map: after 10 minutes the other team may resume.
+			"matchzy_tech_pause_time": "600",
 		},
 	}
 	if veto != nil && veto.Done {
@@ -264,7 +269,8 @@ type mzEvent struct {
 	MatchID   json.RawMessage `json:"matchid"`
 	MapNumber int             `json:"map_number"`
 	Round     int             `json:"round_number"`
-	Team      string          `json:"team"` // "team1" or "team2" in veto events
+	Team      string          `json:"team"` // "team1" or "team2" in veto and pause events
+	PauseType string          `json:"pause_type"`
 	MapName   string          `json:"map_name"`
 	Side      string          `json:"side"`
 	Team1     *mzTeam         `json:"team1"`
@@ -413,6 +419,11 @@ type liveView struct {
 	Rounds                []roundMark
 	Notes                 []liveNote
 	Bomb                  *bombView       // the bomb planted this round; nil when none is
+	PauseTeam             int             // the team whose pause is running
+	PauseType             string          // "technical", "tactical", "admin" or "backup"
+	PauseSince            *time.Time
+	techUsed              [3]int // each team's finished technical pause seconds on this map
+	now                   time.Time
 	Dead                  map[string]bool // Steam IDs of the players who died in the round being played
 	At                    time.Time
 }
@@ -427,6 +438,7 @@ func newLiveView(l models.LiveMatch) *liveView {
 	if l.BombAt != nil {
 		v.Bomb = &bombView{Site: l.BombSite, Ends: l.BombAt.Add(bombTimer)}
 	}
+	v.PauseTeam, v.PauseType, v.PauseSince, v.techUsed = l.PauseTeam, l.PauseType, l.PauseSince, [3]int{0, l.TechUsed1, l.TechUsed2}
 	v.Dead = map[string]bool{}
 	for _, k := range v.Kills {
 		if k.Round == v.Now() && k.VSteam != "" {
@@ -577,6 +589,7 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		live.Phase, live.MapNumber, live.Round, live.Score1, live.Score2, live.Paused = "live", e.MapNumber, 0, 0, 0, false
 		live.Map, live.Kills, live.Players, live.Rounds, live.Notes = cmp.Or(maps[e.MapNumber], live.Map), "", "", "", ""
 		live.BombAt, live.BombSite = nil, ""
+		live.PauseTeam, live.PauseType, live.PauseSince, live.TechUsed1, live.TechUsed2 = 0, "", nil, 0, 0
 	case "round_end":
 		if e.Team1 == nil || e.Team2 == nil {
 			return nil
@@ -616,8 +629,11 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 	case "round_start", "bomb_planted", "bomb_defused", "player_disconnect", "backup_loaded":
 		return s.applyNote(live, e)
 	case "game_paused":
-		live.Paused = true
+		now := s.Now()
+		s.endPause(live, now)
+		live.Paused, live.PauseTeam, live.PauseType, live.PauseSince = true, sideOf(e.Team), e.PauseType, &now
 	case "game_unpaused":
+		s.endPause(live, s.Now())
 		live.Paused = false
 	case "map_result":
 		if e.Team1 == nil || e.Team2 == nil {
@@ -731,6 +747,7 @@ func (s *Server) attachLive(b *bracketState) error {
 			return
 		}
 		m.Live = newLiveView(r)
+		m.Live.now = now
 		fmt.Fprintf(&stamp, ".%d:%d", m.ID, r.UpdatedAt.UnixNano())
 	})
 	b.Version += stamp.String()

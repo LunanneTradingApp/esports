@@ -3,6 +3,7 @@ package handlers
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"slices"
 	"strings"
@@ -319,4 +320,44 @@ func (s *Server) logTick() int64 {
 			return next
 		}
 	}
+}
+
+// techBudget is each team's technical pause time a map, by the rules.
+const techBudget = 600
+
+// endPause adds the running technical pause to its team's time.
+func (s *Server) endPause(live *models.LiveMatch, now time.Time) {
+	if live.PauseSince != nil && live.PauseType == "technical" {
+		took := int(now.Sub(*live.PauseSince) / time.Second)
+		switch live.PauseTeam {
+		case 1:
+			live.TechUsed1 += took
+		case 2:
+			live.TechUsed2 += took
+		}
+	}
+	live.PauseTeam, live.PauseType, live.PauseSince = 0, "", nil
+}
+
+// TechUsed is the team's technical pause seconds on this map, the running pause included.
+func (v liveView) TechUsed(team int) int {
+	if team != 1 && team != 2 {
+		return 0
+	}
+	used := v.techUsed[team]
+	if v.Paused && v.PauseType == "technical" && v.PauseTeam == team && v.PauseSince != nil {
+		used += int(v.now.Sub(*v.PauseSince) / time.Second)
+	}
+	return used
+}
+
+// TechLeft is what the team has left of its technical pause time on this map.
+func (v liveView) TechLeft(team int) int { return max(techBudget-v.TechUsed(team), 0) }
+
+// TechOver says the team has used all of it.
+func (v liveView) TechOver(team int) bool { return v.TechUsed(team) >= techBudget }
+
+// clock writes seconds as m:ss.
+func clock(sec int) string {
+	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
 }

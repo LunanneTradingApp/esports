@@ -82,3 +82,44 @@ func TestScorebotLivePage(t *testing.T) {
 		}
 	}
 }
+
+func pause(id uint, on bool, team, kind string) map[string]any {
+	ev := map[string]any{"event": "game_unpaused", "matchid": id, "map_number": 0, "team": team, "pause_type": kind}
+	if on {
+		ev["event"] = "game_paused"
+	}
+	return ev
+}
+
+// The rules give each team 10 minutes of technical pauses a map: the site counts them, a running one too;
+// tactical timeouts do not count.
+func TestScorebotTechPauseTime(t *testing.T) {
+	ts, m, token := scoreCup(t)
+	start := ts.Now()
+	at := func(d time.Duration) { ts.Now = func() time.Time { return start.Add(d) } }
+	ts.event(t, token, pause(m.ID, true, "team2", "technical"))
+	at(3 * time.Minute)
+	v := ts.liveOf(t, m.ID)
+	if !v.Paused || v.PauseTeam != 2 || v.PauseType != "technical" || v.TechUsed(2) != 180 || v.TechLeft(2) != 420 || v.TechUsed(1) != 0 {
+		t.Fatalf("running pause: %+v used %d", v, v.TechUsed(2))
+	}
+	ts.event(t, token, pause(m.ID, false, "team2", "technical"))
+	ts.event(t, token, pause(m.ID, true, "team1", "tactical"))
+	at(4 * time.Minute)
+	ts.event(t, token, pause(m.ID, false, "team1", "tactical"))
+	ts.event(t, token, pause(m.ID, true, "team2", "technical"))
+	at(12 * time.Minute)
+	v = ts.liveOf(t, m.ID)
+	if v.TechUsed(2) != 180+480 || v.TechLeft(2) != 0 || !v.TechOver(2) || v.TechUsed(1) != 0 {
+		t.Fatalf("over budget: used %d left %d", v.TechUsed(2), v.TechLeft(2))
+	}
+	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
+	if !strings.Contains(page, `class="sb-pause`) || !strings.Contains(page, "10:00") {
+		t.Fatal("page without the pause clock")
+	}
+	// A new map starts with a full allowance.
+	ts.event(t, token, map[string]any{"event": "going_live", "matchid": m.ID, "map_number": 0})
+	if v := ts.liveOf(t, m.ID); v.TechUsed(2) != 0 || v.Paused {
+		t.Fatalf("new map: used %d paused %v", v.TechUsed(2), v.Paused)
+	}
+}

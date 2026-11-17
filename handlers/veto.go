@@ -341,6 +341,14 @@ func (s *Server) adminVeto(c fiber.Ctx) error {
 	if err == nil {
 		s.hub.notify(fiber.Params[uint](c, "id"))
 	}
+	return s.vetoResult(c, err)
+}
+
+// vetoResult answers an organizer's veto form: a stale page says the veto moved on, not the bracket.
+func (s *Server) vetoResult(c fiber.Ctx, err error) error {
+	if errors.Is(err, errConflict) {
+		return c.Status(fiber.StatusConflict).SendString("Veto өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү.")
+	}
 	return s.bracketResult(c, err)
 }
 
@@ -355,7 +363,7 @@ func (s *Server) adminVetoRestart(c fiber.Ctx) error {
 		log.Info().Str("organizer", organizer(c)).Uint("match", fiber.Params[uint](c, "id")).Str("note", note).Msg("Veto restarted")
 		s.hub.notify(fiber.Params[uint](c, "id"))
 	}
-	return s.bracketResult(c, err)
+	return s.vetoResult(c, err)
 }
 
 // adminVetoDo runs act on the form's match and its veto in one transaction.

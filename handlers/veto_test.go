@@ -405,7 +405,7 @@ func TestVetoAdminActs(t *testing.T) {
 	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"0"}, "choice": {"de_ancient"}}, cookie); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("organizer step: %d", res.StatusCode)
 	}
-	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"0"}, "choice": {"de_anubis"}}, cookie); res.StatusCode != http.StatusConflict {
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"0"}, "choice": {"de_anubis"}}, cookie); res.StatusCode != http.StatusConflict || !strings.Contains(body(t, res), "Veto өөрчлөгдсөн") {
 		t.Fatalf("stale organizer step: %d", res.StatusCode)
 	}
 	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 1 || v.Steps[0].Side != 1 || v.Steps[0].By != "900" {
@@ -457,6 +457,10 @@ func TestVetoAdminPage(t *testing.T) {
 	page = body(t, ts.get(t, "/admin/bracket", cookie))
 	if !strings.Contains(page, "Veto дууссан") || !strings.Contains(page, "Nuke") || strings.Contains(page, "Veto дуусаагүй") {
 		t.Fatal("admin page without the finished veto")
+	}
+	// The public card names the map the veto left.
+	if pub := body(t, ts.get(t, "/bracket")); !strings.Contains(pub, `class="veto-tag done"`) || !strings.Contains(pub, ">Nuke</a>") {
+		t.Fatal("public card without the finished veto's map")
 	}
 }
 
@@ -568,5 +572,20 @@ func TestVetoRemain(t *testing.T) {
 		if got := ts.vetoOf(t, m.ID).Remain(); got != c.want {
 			t.Fatalf("%v: %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+// The config turns GOTV on, which demos need, and lets the other team end a technical pause after 10 minutes.
+func TestMatchzyConfigCvars(t *testing.T) {
+	ts, m, token, _, _ := vetoCup(t, "1")
+	res := ts.bearer(t, http.MethodGet, fmt.Sprintf("/api/matchzy/match/%d", m.ID), token, "")
+	var cfg struct {
+		Cvars map[string]string `json:"cvars"`
+	}
+	if err := json.Unmarshal([]byte(body(t, res)), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Cvars["tv_enable"] != "1" || cfg.Cvars["matchzy_tech_pause_time"] != "600" || cfg.Cvars["matchzy_demo_recording_enabled"] != "true" {
+		t.Fatalf("cvars %v", cfg.Cvars)
 	}
 }

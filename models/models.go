@@ -318,6 +318,13 @@ type LiveMatch struct {
 	BombAt    *time.Time                        // when the bomb went down this round; nil when none is planted
 	BombSite  string `gorm:"not null;default:''"`
 	HeardAt   time.Time // when the server last reported, by the site's clock
+	// The pause being taken (team 1 or 2, "technical", "tactical"…) and each team's technical pause seconds
+	// on this map so far, not counting the running one.
+	PauseTeam  int    `gorm:"not null;default:0"`
+	PauseType  string `gorm:"not null;default:''"`
+	PauseSince *time.Time
+	TechUsed1  int `gorm:"not null;default:0"`
+	TechUsed2  int `gorm:"not null;default:0"`
 	UpdatedAt time.Time
 }
 
