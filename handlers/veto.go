@@ -81,6 +81,15 @@ func (v *vetoView) MatchZy() (maps, sides []string) {
 	return append(maps, v.Left...), append(sides, "knife")
 }
 
+// LastAction is the latest step's action ("ban", "pick" or "side"), "" before the first; the page plays its
+// sound when a new step arrives.
+func (v *vetoView) LastAction() string {
+	if len(v.Steps) == 0 {
+		return ""
+	}
+	return v.Steps[len(v.Steps)-1].Action
+}
+
 // Plays is the finished veto's maps in play order.
 func (v *vetoView) Plays() []string {
 	maps, _ := v.MatchZy()

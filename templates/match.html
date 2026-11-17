@@ -2,12 +2,31 @@
      veto; once maps are finished, each map's lines. The board polls every 3 s while the match is live. */}}
 {{define "match"}}{{template "top" "Тоглолт"}}
 <body{{if .OBS}} class="obs obs-match"{{end}}>
-{{if not .OBS}}<header class="bar">{{template "brand"}}<nav><a href="/bracket">Bracket</a><a href="/players">Тоглогчид</a></nav></header>{{end}}
+{{if not .OBS}}<header class="bar">{{template "brand"}}<div class="mh-bar"><nav><a href="/bracket">Bracket</a><a href="/players">Тоглогчид</a></nav>{{if .M.Veto}}{{template "soundtoggle"}}{{end}}</div></header>{{end}}
 <main class="wide">
   {{template "matchboard" .}}
 </main>
 <script src="/static/htmx.min.js"></script>
+{{template "sfx"}}
 <script>
+  // Veto sounds: when the board swaps in a new step, play it; a finished veto ends with a chord, and a captain
+  // hears when their turn comes. A page that just opened stays quiet.
+  (() => {
+    const read = () => {
+      const v = document.querySelector('.webveto');
+      return v ? { n: +v.dataset.n, last: v.dataset.last, done: v.dataset.done === 'true', mine: v.dataset.mine === 'true' } : null;
+    };
+    let was = null;
+    addEventListener('DOMContentLoaded', () => { was = read(); });
+    document.addEventListener('htmx:afterSettle', () => {
+      const now = read();
+      if (!now || !was) { was = now; return; }
+      if (now.n > was.n && now.last) sfx.play(now.last);
+      if (now.done && !was.done) sfx.play('done', 0.35);
+      else if (now.mine && !was.mine) sfx.play('turn', now.n > was.n ? 0.4 : 0);
+      was = now;
+    });
+  })();
   // The server says when this match changes; the board fetches itself at once (its polling is the fallback).
   if (window.EventSource) {
     new EventSource('/live?match={{.M.ID}}').addEventListener('change', () => {
@@ -47,7 +66,7 @@
 {{/* The web veto board: both teams with whose turn it is and the time left, then every pool map as a card that
      shows what happened to it. The captain on turn bans or picks by pressing a card, or chooses CT / T on the
      map just picked. Once the server loaded the match unfinished, MatchZy's own veto takes over. */}}
-{{define "webveto"}}{{$p := .}}{{$m := .M}}{{$v := .M.Veto}}{{$mine := and $v.Turn (eq $v.Turn.Side $p.MySide)}}<section class="veto webveto{{if $mine}} mine{{end}}" aria-labelledby="wv-title">
+{{define "webveto"}}{{$p := .}}{{$m := .M}}{{$v := .M.Veto}}{{$mine := and $v.Turn (eq $v.Turn.Side $p.MySide)}}<section class="veto webveto{{if $mine}} mine{{end}}" aria-labelledby="wv-title" data-n="{{$v.N}}" data-last="{{$v.LastAction}}" data-done="{{$v.Done}}" data-mine="{{if $mine}}true{{end}}">
   <header class="wv-head">
     <div class="wv-team{{if and $v.Turn (eq $v.Turn.Side 1)}} on{{end}}">{{template "mono" $m.Team1}}<b>{{$m.Team1.Label}}</b>{{if and $v.Turn (eq $v.Turn.Side 1)}}<span class="wv-now">Ээлж</span>{{end}}</div>
     <div class="wv-mid">

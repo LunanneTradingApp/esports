@@ -682,6 +682,7 @@
   .wv-side.ct { background: linear-gradient(160deg, #2f6fd1, #173a73); }
   .wv-side.t { background: linear-gradient(160deg, #b9831f, #5e3f0c); }
   .wv-side:hover, .wv-side:focus-visible { transform: translateY(-3px); filter: brightness(1.15); }
+  .mh-bar { display: flex; align-items: center; gap: 16px; }
   .wv-err { margin: 0 0 10px; max-width: none; color: var(--red-text); font-weight: 700; }
   .wv-err:empty { display: none; }
   .is-going .wv-card { filter: grayscale(.85) brightness(.7); }
@@ -791,6 +792,11 @@
       land: t => { voice(t, 196, 0.18, 'triangle', 0.18, 98); voice(t + 0.06, 784, 0.5, 'sine', 0.12); voice(t + 0.14, 1175, 0.7, 'sine', 0.09); },
       lock: t => { voice(t, 520, 0.08, 'triangle', 0.14, 200); voice(t, 3000, 0.01, 'square', 0.03); },
       done: t => [523, 659, 784, 1047].forEach((f, i) => voice(t + i * 0.07, f, 0.45, 'sine', 0.09)),
+      // Veto: a ban falls and cuts, a pick rises, a side locks in, and a captain's turn rings twice.
+      ban: t => { voice(t, 330, 0.22, 'sawtooth', 0.07, 82); voice(t, 2600, 0.03, 'square', 0.04, 900); voice(t + 0.02, 110, 0.25, 'triangle', 0.16, 55); },
+      pick: t => { voice(t, 392, 0.14, 'triangle', 0.14, 523); voice(t + 0.09, 784, 0.45, 'sine', 0.11); voice(t + 0.09, 1175, 0.5, 'sine', 0.05); },
+      side: t => { voice(t, 620, 0.07, 'triangle', 0.15, 260); voice(t + 0.08, 980, 0.3, 'sine', 0.08); },
+      turn: t => { voice(t, 988, 0.16, 'sine', 0.12); voice(t + 0.18, 1319, 0.32, 'sine', 0.11); },
     };
     // play(name, delay) schedules a sound delay seconds from now.
     const play = (name, delay = 0) => {
@@ -837,7 +843,10 @@
       audio(); // any click lets the browser start sound that is turned on
     });
     // Buttons that post without leaving the page show the server's refusal, as a normal post would.
-    document.addEventListener('htmx:responseError', e => alert(e.detail.xhr.responseText || 'Алдаа гарлаа. Дахин оролдоно уу.'));
+    document.addEventListener('htmx:responseError', e => {
+      if (e.detail.elt.closest && e.detail.elt.closest('.wv-form')) return;
+      alert(e.detail.xhr.responseText || 'Алдаа гарлаа. Дахин оролдоно уу.');
+    });
     addEventListener('DOMContentLoaded', () => { button(); wheel(document); });
     document.addEventListener('htmx:afterSettle', e => { button(); wheel(e.target); });
     return { play };

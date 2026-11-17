@@ -533,6 +533,12 @@ func TestVetoCards(t *testing.T) {
 	if c := by["de_nuke"]; c.State != "open" {
 		t.Fatalf("nuke %+v", c)
 	}
+	if v := ts.vetoOf(t, m.ID); v.LastAction() != "side" {
+		t.Fatalf("last action %q", v.LastAction())
+	}
+	if v := (&vetoView{}); v.LastAction() != "" {
+		t.Fatal("last action of an empty veto")
+	}
 	// The latest step (the side on Mirage) marks its card, which the board flashes once.
 	for _, c := range cards {
 		if c.New != (c.Map == "de_mirage") {
