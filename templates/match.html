@@ -7,6 +7,16 @@
   {{template "matchboard" .}}
 </main>
 <script src="/static/htmx.min.js"></script>
+<script>
+  // The veto deadline counts down on the page; the board swaps every few seconds, so each tick looks the clock up again.
+  setInterval(() => {
+    document.querySelectorAll('[data-deadline]').forEach(el => {
+      let s = Math.max(0, Math.round((+el.dataset.deadline - Date.now()) / 1000));
+      const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); s %= 60;
+      el.textContent = d ? `${d} өдөр ${h} цаг` : h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+    });
+  }, 1000);
+</script>
 </body>
 </html>
 {{end}}
@@ -16,17 +26,40 @@
   <tbody>{{range .Lines}}<tr><td class="who">{{.Name}}</td><td>{{.Kills}}</td><td>{{.Deaths}}</td><td>{{.Assists}}</td><td class="diff">{{.Diff}}</td><td>{{.ADR}}</td><td>{{.HS}}</td><td>{{.KASTPct}}</td><td class="rt{{if .Good}} good{{end}}">{{.Rating}}</td></tr>{{else}}<tr><td class="who dim" colspan="9">Тоглогч ороогүй байна</td></tr>{{end}}</tbody>
 </table></div>{{end}}
 
-{{/* The web veto: the steps so far, whose turn it is and until when; the captain on turn gets a button per map
-     (or CT / T). Once the server loaded the match unfinished, MatchZy's own veto takes over. */}}
-{{define "webveto"}}{{$p := .}}{{$m := .M}}{{$v := .M.Veto}}<section class="veto webveto">
-  <h2>Map <em>veto</em></h2>
-  <p class="wv-state">{{if $v.Done}}Veto дууссан. Тоглох map: {{range $i, $mp := $v.Plays}}{{if $i}} → {{end}}<b>{{maplabel $mp}}</b>{{end}}. {{if gt $m.BestOf 1}}Сүүлийн map-ын{{else}}Map-ын{{end}} талыг Knife round шийднэ.{{else if $v.Served}}Серверт ачаалагдсан: veto тоглоом дотор үргэлжилнэ.{{else if $v.Locked}}Veto хаагдсан.{{else}}{{with $v.Turn}}Одоогийн ээлж: <b>{{$p.Name .Side}}</b> {{if eq .Action "ban"}}map хасна{{else if eq .Action "pick"}}map сонгоно{{else}}сонгосон map дээр тал сонгоно{{end}}{{end}}{{with $v.Deadline}}. {{(ub .).Format "01.02 15:04"}} хүртэл, дараа нь санамсаргүй{{end}}.{{end}}</p>
-  {{if $v.Steps}}<ol>{{range $v.Steps}}<li class="v-{{.Action}}"><span>{{$p.Name .Side}}{{if eq .By "random"}} <i class="dim">(санамсаргүй)</i>{{end}}</span><b>{{.Action}}</b><span>{{maplabel .Map}}{{if .Choice}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}</span></li>{{end}}</ol>{{end}}
-  {{with $v.Turn}}{{if eq .Side $p.MySide}}<form method="post" action="/matches/{{$m.ID}}/veto" class="wv-pick">
+{{/* The web veto board: both teams with whose turn it is and the time left, then every pool map as a card that
+     shows what happened to it. The captain on turn bans or picks by pressing a card, or chooses CT / T on the
+     map just picked. Once the server loaded the match unfinished, MatchZy's own veto takes over. */}}
+{{define "webveto"}}{{$p := .}}{{$m := .M}}{{$v := .M.Veto}}{{$mine := and $v.Turn (eq $v.Turn.Side $p.MySide)}}<section class="veto webveto{{if $mine}} mine{{end}}" aria-labelledby="wv-title">
+  <header class="wv-head">
+    <div class="wv-team{{if and $v.Turn (eq $v.Turn.Side 1)}} on{{end}}">{{template "mono" $m.Team1}}<b>{{$m.Team1.Label}}</b>{{if and $v.Turn (eq $v.Turn.Side 1)}}<span class="wv-now">Ээлж</span>{{end}}</div>
+    <div class="wv-mid">
+      <h2 id="wv-title">Map <em>veto</em> <span>BO{{$m.BestOf}}</span></h2>
+      <p class="wv-state">{{if $v.Done}}Veto дууссан{{else if $v.Served}}Тоглоом дотор үргэлжилнэ{{else if $v.Locked}}Veto хаагдсан{{else}}{{with $v.Turn}}{{if $mine}}Таны ээлж: {{else}}Одоогийн ээлж: <b>{{$p.Name .Side}}</b> {{end}}{{if eq .Action "ban"}}map хасна{{else if eq .Action "pick"}}map сонгоно{{else}}тал сонгоно{{end}}{{end}}{{end}}</p>
+      {{if and $v.Turn $v.Deadline}}{{with $v.Deadline}}<p class="wv-clock"><span data-deadline="{{.UnixMilli}}">{{(ub .).Format "01.02 15:04"}}</span> <i>хүртэл, дараа нь санамсаргүй</i></p>{{end}}{{end}}
+    </div>
+    <div class="wv-team r{{if and $v.Turn (eq $v.Turn.Side 2)}} on{{end}}">{{if and $v.Turn (eq $v.Turn.Side 2)}}<span class="wv-now">Ээлж</span>{{end}}<b>{{$m.Team2.Label}}</b>{{template "mono" $m.Team2}}</div>
+  </header>
+
+  {{if $mine}}<form method="post" action="/matches/{{$m.ID}}/veto" class="wv-form">
     <input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="n" value="{{$v.N}}">
-    <p class="wv-you">Таны ээлж: {{if eq .Action "ban"}}хасах map-аа сонгоно уу{{else if eq .Action "pick"}}тоглох map-аа сонгоно уу{{else}}{{maplabel (index $v.Steps (add $v.N -1)).Map}} дээр эхлэх талаа сонгоно уу{{end}}.</p>
-    <div class="wv-buttons">{{if eq .Action "side"}}<button name="choice" value="ct">CT</button><button name="choice" value="t">T</button>{{else}}{{range $v.Left}}<button name="choice" value="{{.}}">{{maplabel .}}</button>{{end}}{{end}}</div>
-  </form>{{end}}{{end}}
+    {{if eq $v.Turn.Action "side"}}{{$on := (index $v.Steps (add $v.N -1)).Map}}<div class="wv-sides">
+      <p><b>{{maplabel $on}}</b> дээр аль талаас эхлэх вэ?</p>
+      <button name="choice" value="ct" class="wv-side ct">CT<small>Хамгаалагч</small></button>
+      <button name="choice" value="t" class="wv-side t">T<small>Довтлогч</small></button>
+    </div>{{end}}
+  {{end}}
+  <ol class="wv-grid">{{range $c := $v.Cards}}<li class="wv-map is-{{.State}}" style="--hue: {{maphue .Map}}">
+    {{if and $mine (eq .State "open") (ne $v.Turn.Action "side")}}<button name="choice" value="{{.Map}}" class="wv-card" aria-label="{{maplabel .Map}} {{if eq $v.Turn.Action "ban"}}хасах{{else}}сонгох{{end}}">{{else}}<div class="wv-card">{{end}}
+      {{if .N}}<span class="wv-n">{{.N}}</span>{{end}}
+      <span class="wv-name">{{maplabel .Map}}</span>
+      {{if eq .State "ban"}}<span class="wv-tag">Хассан</span><span class="wv-by">{{$p.Name .Side}}{{if .Random}} · санамсаргүй{{end}}</span>
+      {{else if eq .State "pick"}}<span class="wv-tag">Сонгосон</span><span class="wv-by">{{$p.Name .Side}}{{if .Random}} · санамсаргүй{{end}}</span>{{with .SideChoice}}<span class="wv-sidepick {{.}}">{{$p.Name $c.SideBy}} · {{if eq . "ct"}}CT{{else}}T{{end}}</span>{{end}}
+      {{else if eq .State "decider"}}<span class="wv-tag">{{if gt $m.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}}</span><span class="wv-by">Тал: Knife round</span>
+      {{else if and $mine (ne $v.Turn.Action "side")}}<span class="wv-act">{{if eq $v.Turn.Action "ban"}}Хасах{{else}}Сонгох{{end}}</span>{{end}}
+    {{if and $mine (eq .State "open") (ne $v.Turn.Action "side")}}</button>{{else}}</div>{{end}}
+  </li>{{end}}</ol>
+  {{if $mine}}</form>{{end}}
+  {{if $v.Done}}<p class="wv-sum">Тоглох map: {{range $i, $mp := $v.Plays}}{{if $i}} → {{end}}<b>{{maplabel $mp}}</b>{{end}}. {{if gt $m.BestOf 1}}Сүүлийн map-ын{{else}}Map-ын{{end}} талыг Knife round шийднэ.</p>{{end}}
 </section>{{end}}
 
 {{define "matchboard"}}{{$p := .}}{{$m := .M}}<div id="mboard" class="mboard"{{if eq $m.Status "ready"}} hx-get="/matches/{{$m.ID}}/board?v={{.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $m.Live}}3s{{else if and $m.Veto $m.Veto.Turn}}5s{{else}}15s{{end}}" hx-swap="outerHTML"{{end}}>

@@ -511,3 +511,32 @@ func TestVetoClearKeepsUnfinishedLocked(t *testing.T) {
 		t.Fatalf("replay config %+v", cfg)
 	}
 }
+
+// The veto board's cards: every pool map in pool order with what happened to it.
+func TestVetoCards(t *testing.T) {
+	ts, m, _, _, _ := vetoCup(t, "3")
+	ts.moves(t, m.ID, 0, vetoMv{1, "de_ancient"}, vetoMv{2, "de_anubis"}, vetoMv{1, "de_mirage"}, vetoMv{2, "ct"})
+	cards := ts.vetoOf(t, m.ID).Cards()
+	if len(cards) != 7 || cards[0].Map != "de_ancient" || cards[6].Map != "de_nuke" {
+		t.Fatalf("cards %+v", cards)
+	}
+	by := map[string]vetoCard{}
+	for _, c := range cards {
+		by[c.Map] = c
+	}
+	if c := by["de_ancient"]; c.State != "ban" || c.Side != 1 || c.N != 1 {
+		t.Fatalf("ancient %+v", c)
+	}
+	if c := by["de_mirage"]; c.State != "pick" || c.Side != 1 || c.N != 3 || c.SideBy != 2 || c.SideChoice != "ct" {
+		t.Fatalf("mirage %+v", c)
+	}
+	if c := by["de_nuke"]; c.State != "open" {
+		t.Fatalf("nuke %+v", c)
+	}
+	ts.moves(t, m.ID, 4, vetoMv{2, "de_nuke"}, vetoMv{1, "t"}, vetoMv{1, "de_cache"}, vetoMv{2, "de_dust2"})
+	for _, c := range ts.vetoOf(t, m.ID).Cards() {
+		if c.Map == "de_inferno" && c.State != "decider" {
+			t.Fatalf("decider %+v", c)
+		}
+	}
+}

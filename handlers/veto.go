@@ -336,3 +336,49 @@ func (s *Server) adminVetoDo(c fiber.Ctx, act func(tx *gorm.DB, m *matchView, v 
 		return act(tx, m, v)
 	})
 }
+
+// vetoCard is one pool map on the veto board: still open, banned, picked (with the side the other team took
+// on it), or the map left to play.
+type vetoCard struct {
+	Map        string
+	State      string // "open", "ban", "pick" or "decider"
+	N          int    // the step that banned or picked it, from 1; 0 when open
+	Side       int    // the team that banned or picked it
+	Random     bool   // the site made that step at the deadline
+	SideBy     int    // on a picked map: the team that chose its side
+	SideChoice string // "ct" or "t"
+}
+
+// Cards is the pool in pool order with what the veto did to each map.
+func (v *vetoView) Cards() []vetoCard {
+	cards := make([]vetoCard, len(mapPool))
+	at := map[string]int{}
+	for i, m := range mapPool {
+		cards[i] = vetoCard{Map: m, State: "open"}
+		at[m] = i
+	}
+	for _, s := range v.Steps {
+		i, ok := at[s.Map]
+		if !ok {
+			continue
+		}
+		c := &cards[i]
+		if s.Action == "side" {
+			c.SideBy, c.SideChoice = s.Side, s.Choice
+			continue
+		}
+		c.State, c.N, c.Side, c.Random = s.Action, s.N+1, s.Side, s.By == "random"
+	}
+	if v.Done {
+		for _, m := range v.Left {
+			cards[at[m]].State = "decider"
+		}
+	}
+	return cards
+}
+
+// mapHue tints each map's card on the veto board, after the colours its setting is known by.
+func mapHue(name string) int {
+	return map[string]int{"de_ancient": 150, "de_anubis": 38, "de_cache": 95, "de_dust2": 30, "de_inferno": 12,
+		"de_mirage": 48, "de_nuke": 200}[name]
+}
