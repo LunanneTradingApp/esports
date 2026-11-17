@@ -9,10 +9,10 @@
 
 {{define "matchcard"}}<div class="m-wrap">
   <p class="m-label">{{if .Live}}<a class="live-tag" href="/matches/{{.ID}}">{{if .Live.Paused}}Пауз{{else if eq .Live.Phase "veto"}}Veto{{else}}Live{{end}}</a>{{else if .Next}}<b>Дараагийн</b>{{end}}{{if and (not .Live) .Veto .Veto.Turn}}<a class="veto-tag" href="/matches/{{.ID}}">Veto</a>{{else if and (not .Live) .Veto .Veto.Done (eq .Status "ready")}}<a class="veto-tag done" href="/matches/{{.ID}}" title="Veto дууссан">{{range $i, $mp := .Veto.Plays}}{{if $i}} · {{end}}{{maplabel $mp}}{{end}}</a>{{end}}{{if and .Team1 .Team2}}<a class="mcode" href="/matches/{{.ID}}">{{.Code}}</a>{{else}}<span class="mcode">{{.Code}}</span>{{end}}{{with .ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}{{if .BestOf}}<span>BO{{.BestOf}}</span>{{end}}{{with .Live}}{{if .Map}}<span class="maps">{{.MapName}} {{.Score1}}:{{.Score2}}</span>{{end}}{{end}}{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
-  <article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
+  {{if and .ID .Team1 .Team2}}<a class="m-link" href="/matches/{{.ID}}" aria-label="{{.Code}}: {{.Team1.Label}} — {{.Team2.Label}}">{{end}}<article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
     {{template "side" (side . 1)}}
     {{template "side" (side . 2)}}
-  </article>
+  </article>{{if and .ID .Team1 .Team2}}</a>{{end}}
 </div>{{end}}
 
 {{define "standings"}}<div class="scroll"><table class="pool standings">

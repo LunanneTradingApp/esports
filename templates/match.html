@@ -86,12 +86,12 @@
 {{/* The web veto board: both teams with whose turn it is and the time left, then every pool map as a card that
      shows what happened to it. The captain on turn bans or picks by pressing a card, or chooses CT / T on the
      map just picked. Once the server loaded the match unfinished, MatchZy's own veto takes over. */}}
-{{define "webveto"}}{{$p := .}}{{$m := .M}}{{$v := .M.Veto}}{{$mine := and $v.Turn (eq $v.Turn.Side $p.MySide)}}<section class="veto webveto{{if $mine}} mine{{end}}" aria-labelledby="wv-title" data-n="{{$v.N}}" data-last="{{$v.LastAction}}" data-done="{{$v.Done}}" data-mine="{{if $mine}}true{{end}}">
+{{define "webveto"}}{{$p := .}}{{$m := .M}}{{$v := .M.Veto}}{{$mine := and $v.Turn (or (eq $v.Turn.Side $p.MySide) $p.Admin)}}{{$for := and $v.Turn $p.Admin (ne $v.Turn.Side $p.MySide)}}<section class="veto webveto{{if $mine}} mine{{end}}" aria-labelledby="wv-title" data-n="{{$v.N}}" data-last="{{$v.LastAction}}" data-done="{{$v.Done}}" data-mine="{{if $mine}}true{{end}}">
   <header class="wv-head">
     <div class="wv-team{{if and $v.Turn (eq $v.Turn.Side 1)}} on{{end}}">{{template "mono" $m.Team1}}<b>{{$m.Team1.Label}}</b>{{if and $v.Turn (eq $v.Turn.Side 1)}}<span class="wv-now">Ээлж</span>{{end}}</div>
     <div class="wv-mid">
       <h2 id="wv-title">Map <em>veto</em> <span>BO{{$m.BestOf}}</span></h2>
-      <p class="wv-state">{{if $v.Done}}Veto дууссан{{else if $v.Served}}Тоглоом дотор үргэлжилнэ{{else if $v.Locked}}Veto хаагдсан{{else}}{{with $v.Turn}}{{if $mine}}Таны ээлж: {{else}}Одоогийн ээлж: <b>{{$p.Name .Side}}</b> {{end}}{{if eq .Action "ban"}}map хасна{{else if eq .Action "pick"}}map сонгоно{{else}}тал сонгоно{{end}}{{end}}{{end}}</p>
+      <p class="wv-state">{{if $v.Done}}Veto дууссан{{else if $v.Served}}Тоглоом дотор үргэлжилнэ{{else if $v.Locked}}Veto хаагдсан{{else}}{{with $v.Turn}}{{if $for}}Admin эрхээр, ахлагчийн өмнөөс: <b>{{$p.Name .Side}}</b> {{else if $mine}}Таны ээлж: {{else}}Одоогийн ээлж: <b>{{$p.Name .Side}}</b> {{end}}{{if eq .Action "ban"}}map хасна{{else if eq .Action "pick"}}map сонгоно{{else}}тал сонгоно{{end}}{{end}}{{end}}</p>
       {{if and $v.Turn $v.Deadline}}<p class="wv-clock"><i>Үлдсэн хугацаа</i><span data-deadline="{{$v.Deadline.UnixMilli}}" title="{{(ub $v.Deadline).Format "01.02 15:04"}} хүртэл">{{$v.Remain}}</span><i>Хугацаа дуусвал сайт санамсаргүй сонгоно</i></p>{{end}}
     </div>
     <div class="wv-team r{{if and $v.Turn (eq $v.Turn.Side 2)}} on{{end}}">{{if and $v.Turn (eq $v.Turn.Side 2)}}<span class="wv-now">Ээлж</span>{{end}}<b>{{$m.Team2.Label}}</b>{{template "mono" $m.Team2}}</div>

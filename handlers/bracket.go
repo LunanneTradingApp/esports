@@ -484,10 +484,10 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		}
 	}
 	for i := range state.Opening {
-		state.Opening[i].Code = fmt.Sprintf("1·%d", i+1)
+		state.Opening[i].Code = openingCode(i)
 	}
 	for i := range state.Chance {
-		state.Chance[i].Code = fmt.Sprintf("2·%d", i+1)
+		state.Chance[i].Code = chanceCode(i)
 	}
 	state.Losers = rankedLosers(state)
 	state.Winners = rankedWinners(state)
@@ -534,6 +534,15 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 }
 
 // matchCode names playoff matches A, B, C … in bracket order, then AA, AB … if a bracket ever has more.
+// openingMatches is how many matches the second-chance format's round 1 has (ten teams).
+const openingMatches = 5
+
+// openingCode and chanceCode number round 1 and the second chance #1… on, the way brackets elsewhere number
+// matches; a code like 1·1 read as a map score next to BO1.
+func openingCode(i int) string { return fmt.Sprintf("#%d", i+1) }
+
+func chanceCode(i int) string { return fmt.Sprintf("#%d", openingMatches+i+1) }
+
 func matchCode(i int) string {
 	if i < 26 {
 		return string(rune('A' + i))

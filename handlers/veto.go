@@ -300,11 +300,22 @@ func (s *Server) captainVeto(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if side == 0 {
+	admin := s.Admins[me.DiscordID]
+	if side == 0 && !admin {
 		return c.Status(fiber.StatusForbidden).SendString("Та энэ тоглолтын ахлагч биш.")
 	}
 	n, _ := strconv.Atoi(c.FormValue("n"))
 	err = s.DB.Transaction(func(tx *gorm.DB) error {
+		if side == 0 { // an organizer acts for the team on turn
+			v, err := s.loadVeto(tx, m)
+			if err != nil {
+				return err
+			}
+			if v == nil || v.Turn == nil {
+				return errConflict
+			}
+			side = v.Turn.Side
+		}
 		return s.vetoMove(tx, m, side, n, c.FormValue("choice"), me.DiscordID)
 	})
 	switch {

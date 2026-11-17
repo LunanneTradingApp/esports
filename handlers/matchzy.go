@@ -781,6 +781,7 @@ type matchPage struct {
 	OBS     bool
 	Version string
 	MySide  int    // 1 or 2 when the viewer captains that team of the match, for the veto; 0 otherwise
+	Admin   bool   // the viewer is an organizer, who can make the veto step for the team on turn
 	CSRF    string // the viewer's form token
 }
 
@@ -868,7 +869,7 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 			if err != nil {
 				return nil, err
 			}
-			page.MySide = side
+			page.MySide, page.Admin = side, s.Admins[viewer.DiscordID]
 		}
 	}
 	return page, nil

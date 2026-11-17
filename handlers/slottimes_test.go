@@ -30,7 +30,7 @@ func TestPlannedSlotTimes(t *testing.T) {
 		t.Fatalf("save: %d", res.StatusCode)
 	}
 	page := body(t, ts.get(t, "/bracket"))
-	if !strings.Contains(page, `<span class="mcode">2·1</span><span>11.21 · 15:30</span>`) || !strings.Contains(page, `<span class="mcode">A</span><span>11.21 · 17:30</span>`) {
+	if !strings.Contains(page, `<span class="mcode">#6</span><span>11.21 · 15:30</span>`) || !strings.Contains(page, `<span class="mcode">A</span><span>11.21 · 17:30</span>`) {
 		t.Fatal("the empty cards must show their planned times")
 	}
 	if !strings.Contains(page, "Дараагийн <em>тоглолтууд</em>") {

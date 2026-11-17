@@ -589,3 +589,38 @@ func TestMatchzyConfigCvars(t *testing.T) {
 		t.Fatalf("cvars %v", cfg.Cvars)
 	}
 }
+
+// Round 1 and the second chance are numbered #1… like other brackets, not 1·1, which reads like a map score.
+func TestMatchNumbers(t *testing.T) {
+	ts, _, _, _, _ := vetoCup(t, "1")
+	b := ts.bracketState(t)
+	for _, m := range b.Opening {
+		if !strings.HasPrefix(m.Code, "#") {
+			t.Fatalf("opening code %q", m.Code)
+		}
+	}
+	// The whole card opens the match.
+	page := body(t, ts.get(t, "/bracket"))
+	if m := b.Playoff[0].Matches[0]; !strings.Contains(page, fmt.Sprintf(`<a class="m-link" href="/matches/%d"`, m.ID)) {
+		t.Fatal("card is not a link to its match")
+	}
+}
+
+// An organizer can make the step on the match page itself, for the team whose turn it is.
+func TestVetoOrganizerOnMatchPage(t *testing.T) {
+	ts, m, _, cookie, csrf := vetoCup(t, "1")
+	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID), cookie))
+	if strings.Count(page, `name="choice"`) != 7 || !strings.Contains(page, "өмнөөс") {
+		t.Fatal("organizer sees no veto buttons")
+	}
+	if res := ts.ban(t, m.ID, cookie, csrf, 0, "de_ancient"); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer ban: %d", res.StatusCode)
+	}
+	if res := ts.ban(t, m.ID, cookie, csrf, 1, "de_anubis"); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer ban for team 2: %d", res.StatusCode)
+	}
+	v := ts.vetoOf(t, m.ID)
+	if len(v.Steps) != 2 || v.Steps[0].Side != 1 || v.Steps[1].Side != 2 || v.Steps[0].By != "900" {
+		t.Fatalf("steps %+v", v.Steps)
+	}
+}
