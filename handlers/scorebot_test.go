@@ -258,3 +258,21 @@ func TestScoreTones(t *testing.T) {
 		t.Fatal("rating tone")
 	}
 }
+
+// The live page as HLTV's scorebot: one panel over the map's picture with the round, the score in side
+// colours and both teams' K A D ADR; the game log under a head with the teams, their scores and the round;
+// and a roster of faces with each player's K / A / D, by the site's picture for the Steam ID.
+func TestScorebotHLTVLayout(t *testing.T) {
+	ts, m, token := scoreCup(t)
+	var p models.Player
+	ts.DB.First(&p, m.Team1.Members[0].PlayerID)
+	ts.DB.Model(&p).Updates(map[string]any{"steam_id": "100", "discord_avatar": "https://cdn.discordapp.com/avatars/1/face.png"})
+	ts.event(t, token, kill(m.ID, 2, "100", "A-0", "ct", "200", "B-0", "t"))
+	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
+	for _, want := range []string{`class="sb sbot"`, `--map: url(/media/map-de_nuke.webp)`, `<th title="Kills">K</th><th title="Assists">A</th><th title="Deaths">D</th><th title="Нэг round-д учруулсан дундаж damage">ADR</th>`,
+		`class="gl-hud"`, `class="ro-team ct"`, `src="https://cdn.discordapp.com/avatars/1/face.png"`, `class="ro-slot dead"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("live page lacks %q", want)
+		}
+	}
+}

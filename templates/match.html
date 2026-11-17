@@ -78,9 +78,9 @@
 </html>
 {{end}}
 
-{{define "statteam"}}<div class="scroll"><table class="mz-stats">
-  <thead><tr><th class="who">{{with .T}}<span class="who-h">{{template "mono" .}}<span>{{.Label}}</span></span>{{end}}</th><th title="Kills – deaths">K–D</th><th title="Assists">A</th><th title="Kills − deaths">+/−</th><th title="Нэг round-д учруулсан дундаж damage">ADR</th><th title="Kill, assist, амьд үлдсэн эсвэл trade хийгдсэн round-ын хувь">KAST</th><th title="HLTV rating 1.0">Rating</th></tr></thead>
-  <tbody>{{$dead := .Dead}}{{range .Lines}}<tr{{if index $dead .Steam}} class="dead"{{end}}><td class="who">{{.Name}}{{with .Game}}<small class="ign">{{.}}</small>{{end}}</td><td title="HS {{.HS}}">{{.Kills}}–{{.Deaths}}</td><td>{{.Assists}}</td><td class="diff {{.DiffTone}}">{{.Diff}}</td><td>{{.ADR}}</td><td>{{.KASTPct}}</td><td class="rt {{.RatingTone}}">{{.Rating}}</td></tr>{{else}}<tr><td class="who dim" colspan="7">Тоглогч ороогүй байна</td></tr>{{end}}</tbody>
+{{define "statteam"}}<div class="scroll"><table class="mz-stats{{if .Live}} live{{end}}">
+  <thead><tr><th class="who">{{with .T}}<span class="who-h">{{template "mono" .}}<span>{{.Label}}</span></span>{{end}}</th>{{if .Live}}<th title="Kills">K</th><th title="Assists">A</th><th title="Deaths">D</th><th title="Нэг round-д учруулсан дундаж damage">ADR</th>{{else}}<th title="Kills – deaths">K–D</th><th title="Assists">A</th><th title="Kills − deaths">+/−</th><th title="Нэг round-д учруулсан дундаж damage">ADR</th><th title="Kill, assist, амьд үлдсэн эсвэл trade хийгдсэн round-ын хувь">KAST</th>{{end}}<th title="HLTV rating 1.0">Rating</th></tr></thead>
+  <tbody>{{$dead := .Dead}}{{$live := .Live}}{{range .Lines}}<tr{{if index $dead .Steam}} class="dead"{{end}}><td class="who">{{.Name}}{{with .Game}}<small class="ign">{{.}}</small>{{end}}</td>{{if $live}}<td>{{.Kills}}</td><td>{{.Assists}}</td><td>{{.Deaths}}</td><td>{{.ADR}}</td>{{else}}<td title="HS {{.HS}}">{{.Kills}}–{{.Deaths}}</td><td>{{.Assists}}</td><td class="diff {{.DiffTone}}">{{.Diff}}</td><td>{{.ADR}}</td><td>{{.KASTPct}}</td>{{end}}<td class="rt {{.RatingTone}}">{{.Rating}}</td></tr>{{else}}<tr><td class="who dim" colspan="7">Тоглогч ороогүй байна</td></tr>{{end}}</tbody>
 </table></div>{{end}}
 
 {{/* The web veto board: both teams with whose turn it is and the time left, then every pool map as a card that
@@ -134,7 +134,7 @@
 </section>{{end}}
 
 {{/* How a round was won, drawn in one stroke: eliminated, bomb exploded, bomb defused, time ran out. */}}
-{{define "rhicon"}}<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="currentColor">{{if eq . "bomb"}}<circle cx="7" cy="9.6" r="5"/><path d="M10.4 5.4l1.5-1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M13.4 1l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z"/>{{else if eq . "defuse"}}<path d="M9.6 1.2l5.2 5.2-2.1 2.1-1.5-1.5-6.3 6.3a1.6 1.6 0 0 1-2.2-2.2l6.3-6.3-1.5-1.5z"/>{{else if eq . "time"}}<path fill-rule="evenodd" d="M6.4 .8h3.2v1.6H6.4zM8 3.3a5.9 5.9 0 1 0 0 11.8A5.9 5.9 0 0 0 8 3.3zm-.8 2.4h1.6v3.4l2.2 1.3-.8 1.4-3-1.8z"/>{{else}}<path fill-rule="evenodd" d="M8 1.2C4.6 1.2 2.3 3.6 2.3 6.7c0 1.8.8 3.1 2 3.9v2.5c0 .9.7 1.6 1.5 1.6h4.4c.8 0 1.5-.7 1.5-1.6v-2.5c1.2-.8 2-2.1 2-3.9 0-3.1-2.3-5.5-5.7-5.5zM5.7 9.3a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8zm4.6 0a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8zM7.2 12h1.6v2H7.2z"/>{{end}}</svg>{{end}}
+{{define "rhicon"}}<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="currentColor">{{if eq . "bomb"}}<circle cx="7" cy="9.6" r="5"/><path d="M10.4 5.4l1.5-1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M13.4 1l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z"/>{{else if eq . "explode"}}<path d="M8 .6l1.5 3.9 3.5-2.2-1.2 4 4 .4-3.3 2.4 2.7 2.9-4-.3.4 4L8.8 12.5 6.9 16l-.5-4-3.8 1.4 2-3.5L.6 8.6l4-.9-2.4-3.3 3.9.9z"/>{{else if eq . "defuse"}}<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 7.6L4.4 1.8M9.8 7.6l1.8-5.8"/><path d="M6.2 7.6c-.9 2.6-2.3 4.6-4 5.8M9.8 7.6c.9 2.6 2.3 4.6 4 5.8"/><circle cx="8" cy="8.4" r="1" fill="currentColor"/></g>{{else if eq . "time"}}<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8" cy="9.3" r="5.5"/><path d="M8 9.3V6.4M6.2 1.4h3.6M8 1.4v2.4M12.6 4.4l1 -1"/></g>{{else}}<path fill-rule="evenodd" d="M8 1.2C4.6 1.2 2.3 3.6 2.3 6.7c0 1.8.8 3.1 2 3.9v2.5c0 .9.7 1.6 1.5 1.6h4.4c.8 0 1.5-.7 1.5-1.6v-2.5c1.2-.8 2-2.1 2-3.9 0-3.1-2.3-5.5-5.7-5.5zM5.7 9.3a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8zm4.6 0a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8zM7.2 12h1.6v2H7.2z"/>{{end}}</svg>{{end}}
 
 {{/* The marks the game's kill feed puts on a kill: blind, flash assist, no-scope, through smoke, wallbang,
      headshot. */}}
@@ -157,22 +157,27 @@
   {{with $m.Veto}}{{if not $p.OBS}}{{if .Done}}{{template "series" $p}}{{else if not .Locked}}{{template "webveto" $p}}{{end}}{{end}}{{end}}
 
   {{with $m.Live}}{{$l := .}}
-  {{if or .Lines .Rounds (eq .Phase "live")}}<section class="sb">
+  {{if or .Lines .Rounds (eq .Phase "live")}}<section class="sb sbot"{{with .Map}} style="--map: url(/media/map-{{.}}.webp)"{{end}}>
     <header class="sb-head">
       <p class="sb-round">{{if eq .Phase "live"}}R {{.Now}}{{else}}Warmup{{end}}{{with .MapName}} · <b>{{.}}</b>{{end}}</p>
-      {{if .Paused}}<p class="sb-pause{{if eq .PauseType "technical"}} tech{{end}}" role="status"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="currentColor"><rect x="3.5" y="2.5" width="3" height="11" rx="1"/><rect x="9.5" y="2.5" width="3" height="11" rx="1"/></svg>{{if eq .PauseType "technical"}}Техникийн пауз{{else if eq .PauseType "tactical"}}Тактикийн пауз{{else}}Пауз{{end}}{{with $p.Name .PauseTeam}} · {{.}}{{end}}{{with .PauseSince}}<span data-since="{{.UnixMilli}}">0:00</span>{{end}}</p>{{end}}
-      {{with .Bomb}}<p class="sb-bomb" data-bomb="{{.Ends.UnixMilli}}" title="Бөмбөг тавигдсан">{{template "rhicon" "bomb"}}{{with .Site}}<b>{{.}}</b>{{end}}<span>0:40</span></p>{{end}}
       <p class="sb-score"><b class="{{$l.SideOf 1}}">{{.Score1}}</b><i>:</i><b class="{{$l.SideOf 2}}">{{.Score2}}</b></p>
+      <div class="sb-state">{{if .Paused}}<p class="sb-pause{{if eq .PauseType "technical"}} tech{{end}}" role="status"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="currentColor"><rect x="3.5" y="2.5" width="3" height="11" rx="1"/><rect x="9.5" y="2.5" width="3" height="11" rx="1"/></svg>{{if eq .PauseType "technical"}}Техникийн пауз{{else if eq .PauseType "tactical"}}Тактикийн пауз{{else}}Пауз{{end}}{{with $p.Name .PauseTeam}} · {{.}}{{end}}{{with .PauseSince}}<span data-since="{{.UnixMilli}}">0:00</span>{{end}}</p>{{end}}{{with .Bomb}}<p class="sb-bomb" data-bomb="{{.Ends.UnixMilli}}" title="Бөмбөг тавигдсан">{{template "rhicon" "bomb"}}{{with .Site}}<b>{{.}}</b>{{end}}<span>0:40</span></p>{{end}}</div>
     </header>
     {{if or .Paused (gt (.TechUsed 1) 0) (gt (.TechUsed 2) 0)}}<p class="sb-tech">Техникийн пауз (map тутам 10:00):{{range $i, $team := seq 2}}{{$n := add $i 1}} <span class="{{if $l.TechOver $n}}over{{end}}">{{$p.Name $n}} <b>{{clock ($l.TechUsed $n)}}</b> / 10:00</span>{{end}}</p>{{end}}
+    {{if .Lines}}<div class="sb-team {{$l.SideOf 1}}">{{template "statteam" (livetab $m.Team1 (.Team 1) .Dead)}}</div>{{end}}
     {{template "roundhist" (rhist $m.Team1 $m.Team2 .)}}
-    {{if .Lines}}<div class="mz-live">
-      <div class="sb-team {{$l.SideOf 1}}">{{template "statteam" (livetab $m.Team1 (.Team 1) .Dead)}}</div>
-      <div class="sb-team {{$l.SideOf 2}}">{{template "statteam" (livetab $m.Team2 (.Team 2) .Dead)}}</div>
-    </div>{{end}}
+    {{if .Lines}}<div class="sb-team {{$l.SideOf 2}}">{{template "statteam" (livetab $m.Team2 (.Team 2) .Dead)}}</div>{{end}}
   </section>{{end}}
   <div class="mz-side">
-    {{template "gamelog" .}}
+    {{if .Log}}<section class="gamelog glive"{{with .Map}} style="--map: url(/media/map-{{.}}.webp)"{{end}}><h2>Game <em>log</em></h2>
+      <div class="gl-hud">
+        <div class="hud-team {{$l.SideOf 1}}">{{with $m.Team1}}<b>{{.Short}}</b>{{template "mono" .}}{{end}}<span class="hud-sc">{{.Score1}}</span></div>
+        <div class="hud-clock"><span>Round</span><b>{{.Now}}</b></div>
+        <div class="hud-team r {{$l.SideOf 2}}"><span class="hud-sc">{{.Score2}}</span>{{with $m.Team2}}{{template "mono" .}}<b>{{.Short}}</b>{{end}}</div>
+      </div>
+      {{template "glbox" .}}
+      {{if .Lines}}<div class="roster"><div class="ro-team {{$l.SideOf 1}}">{{template "roslots" (livetab $m.Team1 (.Team 1) .Dead)}}</div><div class="ro-team {{$l.SideOf 2}}">{{template "roslots" (livetab $m.Team2 (.Team 2) .Dead)}}</div></div>{{end}}
+    </section>{{end}}
     {{if .Veto}}<section class="veto"><h2>Map <em>veto</em></h2><ol>{{range .Veto}}<li class="v-{{.Action}}"><span>{{or ($p.Name .Side) "Үлдсэн map"}}</span><b>{{.Action}}</b><span>{{.Map}}</span></li>{{end}}</ol></section>{{end}}
   </div>
   {{end}}
@@ -189,13 +194,19 @@
 
 {{/* A map's round history: each round's winner and how it was won, team 1 above, team 2 below. */}}
 {{define "roundhist"}}{{if .Played}}<div class="rh" role="img" aria-label="Round бүрийн үр дүн">
-      {{range .Rows}}<div class="rh-row"><span class="rh-team">{{with .T}}{{template "mono" .}}{{end}}</span>{{range .Cells}}{{if .Sep}}<i class="rh-sep"></i>{{end}}{{if .Win}}<span class="rh-round {{.Side}}" title="{{.N}}-р round · {{.KindLabel}}">{{template "rhicon" .Kind}}</span>{{else}}<span class="rh-empty"></span>{{end}}{{end}}</div>{{end}}
+      {{range .Rows}}<div class="rh-row"><span class="rh-team">{{with .T}}{{template "mono" .}}{{end}}</span>{{range .Cells}}{{if .Sep}}<i class="rh-sep"></i>{{end}}{{if .Win}}<span class="rh-round {{.Side}}" title="{{.N}}-р round · {{.KindLabel}}">{{if eq .Kind "bomb"}}{{template "rhicon" "explode"}}{{else}}{{template "rhicon" .Kind}}{{end}}</span>{{else}}<span class="rh-empty"></span>{{end}}{{end}}</div>{{end}}
       <p class="rh-halves">{{range $i, $h := .Halves}}<span>{{$.HalfName $i}} <b>{{index $h 0}}:{{index $h 1}}</b></span>{{end}}</p>
     </div>{{end}}{{end}}
 
 {{/* A map's game log, newest round first, as HLTV's. */}}
-{{define "gamelog"}}{{with .Log}}<section class="gamelog"><h2>Game <em>log</em></h2><ol class="gl-box">{{range .}}
+{{define "gamelog"}}{{if .Log}}<section class="gamelog"{{with .Map}} style="--map: url(/media/map-{{.}}.webp)"{{end}}><h2>Game <em>log</em></h2>{{template "glbox" .}}</section>{{end}}{{end}}
+
+{{define "glbox"}}{{with .Log}}<ol class="gl-box">{{range .}}
       {{with .Over}}<li class="gl-over {{.Side}}">Round {{.N}} дууслаа · Хожсон: <b>{{if eq .Side "ct"}}CT{{else}}T{{end}}</b> ({{.Score1}} - {{.Score2}}) · {{.KindLabel}}</li>{{end}}
       {{range .Items}}{{with .Kill}}{{$k := .}}<li class="gl-kill">{{if .Blind}}{{template "kicon" "blind"}}{{end}}<b class="{{.KillerSide}}">{{or .Killer "—"}}</b>{{with .Assister}}<span class="gl-plus">+</span>{{if $k.Flash}}{{template "kicon" "flash"}}{{end}}<b class="{{$k.AssistSide}}">{{.}}</b>{{end}}{{with wpnicon .WeaponID}}<img class="gl-wpn-i" src="{{.}}" alt="{{$k.Weapon}}" title="{{$k.Weapon}}" height="14">{{else}}<span class="gl-wpn">{{.Weapon}}</span>{{end}}{{if .NoScope}}{{template "kicon" "noscope"}}{{end}}{{if .Smoke}}{{template "kicon" "smoke"}}{{end}}{{if .Wall}}{{template "kicon" "wall"}}{{end}}{{if .Headshot}}{{template "kicon" "headshot"}}{{end}}<b class="{{.VictimSide}}">{{.Victim}}</b></li>{{end}}{{with .Note}}{{if eq .Kind "plant"}}<li class="gl-plant">{{template "rhicon" "bomb"}}<b class="t">{{.Name}}</b> бөмбөг тавилаа{{with .Site}} · {{.}} талбай{{end}}</li>{{else if eq .Kind "defuse"}}<li class="gl-defuse">{{template "rhicon" "defuse"}}<b class="ct">{{.Name}}</b> бөмбөг задаллаа{{with .Left}} · {{.}} секунд үлдсэн{{end}}</li>{{else if eq .Kind "disconnect"}}<li class="gl-dc"><b class="{{.Side}}">{{.Name}}</b> серверээс гарлаа</li>{{else if eq .Kind "restore"}}<li class="gl-restore">{{.Round}}-р round-ыг дахин эхлүүллээ (.restore)</li>{{end}}{{end}}{{end}}
       <li class="gl-start">Round {{.N}} эхэллээ</li>
-    {{end}}</ol></section>{{end}}{{end}}
+    {{end}}</ol>{{end}}{{end}}
+
+{{/* The live roster under the game log, as HLTV's: each player's face, K / A / D and name; this round's dead
+     faded. */}}
+{{define "roslots"}}{{$dead := .Dead}}{{range .Lines}}<div class="ro-slot{{if index $dead .Steam}} dead{{end}}">{{if .Avatar}}<img class="ro-face" src="{{.Avatar}}" alt="" width="34" height="34" loading="lazy">{{else}}<span class="ro-face">{{initial .Name}}</span>{{end}}<span class="ro-kda"><b>{{.Kills}}</b><b>{{.Assists}}</b><b>{{.Deaths}}</b></span><span class="ro-nick" title="{{.Name}}">{{.Name}}</span></div>{{end}}{{end}}

@@ -323,6 +323,7 @@ type liveLine struct {
 	FirstDeaths int    `json:"fd"`
 	Multi       [5]int `json:"multi"` // rounds with 1…5 kills
 	Game        string `json:"-"`     // the in-game (Steam) name, when the site shows another
+	Avatar      string `json:"-"`     // the player's picture on the site, for the live roster
 }
 
 func lineOf(steam, name string, side int, st mzStats) liveLine {
@@ -747,7 +748,7 @@ func (s *Server) attachLive(b *bracketState) error {
 	if err := s.DB.Find(&rows).Error; err != nil {
 		return err
 	}
-	names, err := s.siteNames()
+	names, faces, err := s.sitePlayers()
 	if err != nil {
 		return err
 	}
@@ -765,6 +766,9 @@ func (s *Server) attachLive(b *bracketState) error {
 		m.Live = newLiveView(r)
 		m.Live.now = now
 		m.Live.rename(names)
+		for i := range m.Live.Lines {
+			m.Live.Lines[i].Avatar = faces[m.Live.Lines[i].Steam]
+		}
 		fmt.Fprintf(&stamp, ".%d:%d", m.ID, r.UpdatedAt.UnixNano())
 	})
 	b.Version += stamp.String()
@@ -844,12 +848,13 @@ type statTabView struct {
 	T     *bracketTeam
 	Lines []liveLine
 	Dead  map[string]bool
+	Live  bool // the map being played: K A D ADR as HLTV's scorebot, not the finished map's table
 }
 
 func statTab(t *bracketTeam, lines []liveLine) statTabView { return statTabView{T: t, Lines: lines} }
 
 func liveTab(t *bracketTeam, lines []liveLine, dead map[string]bool) statTabView {
-	return statTabView{T: t, Lines: lines, Dead: dead}
+	return statTabView{T: t, Lines: lines, Dead: dead, Live: true}
 }
 
 // loadMatchPage is a match with its live state, its veto and its finished maps' lines, as viewer (nil when
@@ -872,7 +877,9 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 		return nil, err
 	}
 	page := &matchPage{M: *m}
+	rawMap := map[int]string{} // de_mirage, by map number from 1, for the picture behind the map's log
 	for _, r := range rows {
+		rawMap[r.MapNumber+1] = r.Map
 		if len(page.Maps) == 0 || page.Maps[len(page.Maps)-1].N != r.MapNumber+1 {
 			page.Maps = append(page.Maps, mapStats{N: r.MapNumber + 1, Map: mapLabel(r.Map)})
 		}
@@ -887,7 +894,7 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 	for i := range page.Maps {
 		for _, l := range logs {
 			if l.MapNumber+1 == page.Maps[i].N {
-				page.Maps[i].Hist = newLiveView(models.LiveMatch{Phase: "done", Rounds: l.Rounds, Kills: l.Kills, Notes: l.Notes})
+				page.Maps[i].Hist = newLiveView(models.LiveMatch{Phase: "done", Map: rawMap[page.Maps[i].N], Rounds: l.Rounds, Kills: l.Kills, Notes: l.Notes})
 				page.Maps[i].Hist.whole = true
 			}
 		}

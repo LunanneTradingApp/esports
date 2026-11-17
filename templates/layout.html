@@ -810,6 +810,85 @@
   .sb-tech b { color: var(--text); font-variant-numeric: tabular-nums; }
   .sb-tech .over, .sb-tech .over b { color: var(--red-text); }
   .sb-bomb.low { border-color: var(--red); color: var(--red-text); animation: pulse .5s ease-in-out infinite; }
+  /* The live scorebot, after HLTV's: one panel over the map's picture; a top bar with the round, the score in
+     side colours and the bomb or pause; each team as a band in its side's colour with rows tinted the same,
+     this round's dead faded out; the round history between the teams as bare marks in the winner's colour. */
+  .sbot { --ct: #4a9be4; --tt: #f0b412; margin-top: 28px; padding: 0 12px 12px; background: linear-gradient(rgba(22,26,32,.86), rgba(22,26,32,.93)), var(--map, none) center / cover, #16191e; box-shadow: inset 0 0 0 1px #2a323c; }
+  .sbot .sb-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 50px; padding: 4px 2px; }
+  .sbot .sb-round { font-size: .82rem; color: #aab3bb; }
+  .sbot .sb-score { margin: 0; font-size: 2rem; font-weight: 800; font-style: normal; letter-spacing: .02em; }
+  .sbot .sb-score .ct, .gl-hud .ct .hud-sc { color: var(--ct, #4a9be4); }
+  .sbot .sb-score .t, .gl-hud .t .hud-sc { color: var(--tt, #f0b412); }
+  .sbot .sb-state { display: flex; justify-content: flex-end; gap: 8px; min-width: 0; }
+  .sbot .sb-state p { margin: 0; }
+  .sbot .sb-team + .rh, .sbot .rh + .sb-team { margin-top: 0; }
+  .sbot .scroll { margin: 0; }
+  .mz-stats.live { min-width: 420px; font-size: .8rem; border-collapse: separate; border-spacing: 0 2px; }
+  .mz-stats.live th, .mz-stats.live td { padding: 4px 10px; font-size: .8rem; background: none; border: 0; }
+  .mz-stats.live th.who { width: 46%; }
+  .mz-stats.live thead th { height: 28px; color: #fbfbfb; font-weight: 700; letter-spacing: .02em; text-transform: none; }
+  .mz-stats.live tbody td { height: 26px; color: #fbfbfb; }
+  .mz-stats.live td.who { font-weight: 700; }
+  .mz-stats.live .ign { display: inline; margin-left: 6px; font-size: .72rem; color: rgba(251,251,251,.55); }
+  .sbot .sb-team.ct .mz-stats.live thead tr { background: rgba(41,144,216,.4); }
+  .sbot .sb-team.t .mz-stats.live thead tr { background: rgba(240,180,18,.4); }
+  .sbot .sb-team.ct .mz-stats.live tbody tr { background: rgba(41,144,216,.18); }
+  .sbot .sb-team.t .mz-stats.live tbody tr { background: rgba(240,180,18,.18); }
+  .sbot .sb-team .mz-stats.live th.who, .sbot .sb-team.ct .mz-stats.live th.who, .sbot .sb-team.t .mz-stats.live th.who { box-shadow: none; }
+  .mz-stats.live tbody tr:nth-child(even) td { background: none; }
+  .mz-stats.live tr.dead td { opacity: .28; }
+  .mz-stats.live tr.dead td.who { text-decoration: none; }
+  .sbot .rh { margin: 6px 0; padding: 8px 4px; background: none; box-shadow: none; }
+  .sbot .rh-team .mono { width: 18px; height: 18px; }
+  .rh-round, .rh-empty { width: 18px; height: 18px; border-radius: 0; background: none; }
+  .rh-round.ct { color: var(--ct, #4a9be4); background: none; }
+  .rh-round.t { color: var(--tt, #f0b412); background: none; }
+  .rh-round svg { width: 15px; height: 15px; }
+  .rh-empty::before { width: 4px; height: 4px; box-shadow: none; background: rgba(255,255,255,.16); }
+  .rh-sep { background: rgba(255,255,255,.14); }
+  .rh-halves { color: #aab3bb; }
+
+  /* The game log, after HLTV's: a head with both teams in their side's colour, their scores and the round; the
+     lines as dark pills over the map's picture; under it the roster of faces with K / A / D. */
+  .gamelog { --ct: #4a9be4; --tt: #f0b412; }
+  .gamelog[style] .gl-box { background: linear-gradient(rgba(12,14,18,.8), rgba(12,14,18,.88)), var(--map) center / cover, #0e0e11; }
+  .gl-box li { min-height: 24px; padding: 1px 8px 0; border-width: 1.7px; border-radius: 7px; background: rgba(0,0,0,.75); font-size: .78rem; }
+  .gl-hud { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; background: rgba(0,0,0,.35); }
+  .hud-team { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; padding: 8px 14px; background: linear-gradient(270deg, rgba(0,0,0,.85), rgba(0,0,0,.4)); border-bottom: 3px solid #5a5a64; }
+  .hud-team.r { justify-content: flex-start; background: linear-gradient(90deg, rgba(0,0,0,.85), rgba(0,0,0,.4)); }
+  .hud-team b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; font-weight: 800; text-transform: uppercase; }
+  .hud-team.ct { border-bottom-color: #0091d4; color: #5fa8e8; }
+  .hud-team.t { border-bottom-color: #fab200; color: #e8ab32; }
+  .hud-team .mono { width: 26px; height: 26px; }
+  .hud-sc { font-size: 1.6rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .hud-clock { display: grid; place-items: center; align-content: center; min-width: 84px; padding: 4px 14px; background: rgba(0,0,0,.92); }
+  .hud-clock span { font-size: .66rem; text-transform: uppercase; letter-spacing: .08em; color: #9aa4ad; }
+  .hud-clock b { font-size: 1.1rem; font-weight: 800; color: #fff; line-height: 1.1; }
+  .roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 2px; }
+  .ro-team { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 10px 8px 8px; }
+  .ro-team.ct { background: linear-gradient(to top, rgba(0,145,212,.16), rgba(0,145,212,0)); }
+  .ro-team.t { background: linear-gradient(to top, rgba(250,178,0,.14), rgba(250,178,0,0)); }
+  .ro-slot { display: grid; justify-items: center; gap: 3px; min-width: 0; text-align: center; transition: opacity .3s; }
+  .ro-face { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: #1b2229; color: #fff; font-size: .8rem; font-weight: 700; box-shadow: 0 0 0 1.5px #5a5a64; }
+  .ro-team.ct .ro-face { box-shadow: 0 0 0 1.5px #0091d4; }
+  .ro-team.t .ro-face { box-shadow: 0 0 0 1.5px #fab200; }
+  .ro-kda { display: flex; gap: 5px; font-size: .66rem; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.85); }
+  .ro-kda b:nth-child(3) { color: #9aa4ad; }
+  .ro-nick { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .7rem; font-weight: 600; color: #aab3bb; }
+  .ro-slot.dead { opacity: .32; filter: grayscale(1); }
+  @media (prefers-reduced-motion: reduce) { .ro-slot { transition: none; } }
+  .gl-box .gl-over b { flex: none; overflow: visible; }
+  @media (max-width: 640px) {
+    .sbot { padding: 0 6px 8px; }
+    .sbot .sb-score { font-size: 1.6rem; }
+    .mz-stats.live { min-width: 0; }
+    .mz-stats.live th.who { width: 40%; }
+    .mz-stats.live th, .mz-stats.live td { padding: 4px 6px; }
+    .mz-stats.live .ign { display: none; }
+    .gl-box .gl-over { white-space: normal; }
+    .hud-team { gap: 6px; padding: 8px; }
+    .hud-team b { display: none; }
+  }
   .gl-box .gl-start { border-color: #d6d6db; color: #f4f4f5; }
   .gl-box .gl-over { border-color: #7fb2ff; color: #f4f4f5; margin-top: 8px; }
   .gl-box .gl-over.t { border-color: #f0c05a; }

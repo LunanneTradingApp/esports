@@ -368,15 +368,22 @@ func clock(sec int) string {
 
 // siteNames are the names the site shows players by (nickname, display name, username), by Steam ID.
 func (s *Server) siteNames() (map[string]string, error) {
+	names, _, err := s.sitePlayers()
+	return names, err
+}
+
+// sitePlayers are the site's names and pictures of players, by Steam ID.
+func (s *Server) sitePlayers() (names, faces map[string]string, err error) {
 	var players []models.Player
-	if err := s.DB.Select("steam_id", "discord_name", "discord_username").Where("steam_id <> ''").Find(&players).Error; err != nil {
-		return nil, err
+	if err := s.DB.Select("steam_id", "discord_id", "discord_name", "discord_username", "discord_avatar", "steam_avatar").Where("steam_id <> ''").Find(&players).Error; err != nil {
+		return nil, nil, err
 	}
-	out := make(map[string]string, len(players))
+	names, faces = make(map[string]string, len(players)), make(map[string]string, len(players))
 	for _, p := range players {
-		out[p.SteamID] = shownName(p.DiscordName, p.DiscordUsername)
+		names[p.SteamID] = shownName(p.DiscordName, p.DiscordUsername)
+		faces[p.SteamID] = shownAvatar(p.DiscordAvatar, p.SteamAvatar, p.DiscordID)
 	}
-	return out, nil
+	return names, faces, nil
 }
 
 // renameLine shows a player by the site's name, keeping the in-game one beside it when it differs.
