@@ -478,6 +478,7 @@ func (s *Server) apiMatchzyEvents(c fiber.Ctx) error {
 	case err != nil:
 		return err
 	}
+	s.hub.notify(id)
 	return c.SendStatus(fiber.StatusNoContent)
 }
 

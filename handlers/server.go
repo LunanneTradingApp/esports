@@ -38,6 +38,8 @@ type Server struct {
 	// Random picks a number in [0, n) for the captains' wheel; nil uses crypto/rand.
 	Random func(n int) int
 
+	hub liveHub // the live pages' event streams
+
 	parseOnce sync.Once
 	templates *template.Template
 }
@@ -65,6 +67,7 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Get("/matches/:id", s.matchPageHandler)
 	app.Get("/matches/:id/board", s.matchBoard)
 	app.Post("/matches/:id/veto", s.captainVeto)
+	app.Get("/live", s.liveStream)
 	app.Get("/api/matchzy/match/:id", s.matchzyConfig)
 	app.Post("/api/matchzy/events", s.apiMatchzyEvents)
 	app.Post("/payments/sms", s.sms)

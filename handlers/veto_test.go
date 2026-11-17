@@ -533,6 +533,12 @@ func TestVetoCards(t *testing.T) {
 	if c := by["de_nuke"]; c.State != "open" {
 		t.Fatalf("nuke %+v", c)
 	}
+	// The latest step (the side on Mirage) marks its card, which the board flashes once.
+	for _, c := range cards {
+		if c.New != (c.Map == "de_mirage") {
+			t.Fatalf("new mark %+v", c)
+		}
+	}
 	ts.moves(t, m.ID, 4, vetoMv{2, "de_nuke"}, vetoMv{1, "t"}, vetoMv{1, "de_cache"}, vetoMv{2, "de_dust2"})
 	for _, c := range ts.vetoOf(t, m.ID).Cards() {
 		if c.Map == "de_inferno" && c.State != "decider" {

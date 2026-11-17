@@ -300,25 +300,39 @@ func (s *Server) captainVeto(c fiber.Ctx) error {
 	})
 	switch {
 	case err == nil:
-		return c.Redirect().Status(fiber.StatusSeeOther).To(fmt.Sprintf("/matches/%d", m.ID))
+		s.hub.notify(m.ID)
 	case errors.Is(err, errNotYourTurn):
 		return c.Status(fiber.StatusForbidden).SendString("Одоо таны ээлж биш байна.")
 	case errors.Is(err, errConflict):
 		// A double click or a stale page: the step is made or the veto moved on; the page shows where it is.
+	default:
+		return err
+	}
+	if c.Get("HX-Request") == "" {
 		return c.Redirect().Status(fiber.StatusSeeOther).To(fmt.Sprintf("/matches/%d", m.ID))
 	}
-	return err
+	page, err := s.loadMatchPage(m.ID, me)
+	if err != nil {
+		return err
+	}
+	page.CSRF = session.CSRFToken
+	c.Set("Cache-Control", "no-store")
+	return s.render(c, "matchboard", page)
 }
 
 // adminVeto makes the current step for the team whose turn it is, for a captain who cannot.
 func (s *Server) adminVeto(c fiber.Ctx) error {
 	n, _ := strconv.Atoi(c.FormValue("n"))
-	return s.bracketResult(c, s.adminVetoDo(c, func(tx *gorm.DB, m *matchView, v *vetoView) error {
+	err := s.adminVetoDo(c, func(tx *gorm.DB, m *matchView, v *vetoView) error {
 		if v.Turn == nil {
 			return errConflict
 		}
 		return s.vetoMove(tx, m, v.Turn.Side, n, c.FormValue("choice"), organizer(c))
-	}))
+	})
+	if err == nil {
+		s.hub.notify(fiber.Params[uint](c, "id"))
+	}
+	return s.bracketResult(c, err)
 }
 
 // adminVetoRestart deletes a match's veto steps and opens it again; it needs a note, like clearing a result.
@@ -330,6 +344,7 @@ func (s *Server) adminVetoRestart(c fiber.Ctx) error {
 	err := s.adminVetoDo(c, func(tx *gorm.DB, m *matchView, _ *vetoView) error { return s.vetoRestart(tx, m) })
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("match", fiber.Params[uint](c, "id")).Str("note", note).Msg("Veto restarted")
+		s.hub.notify(fiber.Params[uint](c, "id"))
 	}
 	return s.bracketResult(c, err)
 }
@@ -366,6 +381,7 @@ type vetoCard struct {
 	Random     bool   // the site made that step at the deadline
 	SideBy     int    // on a picked map: the team that chose its side
 	SideChoice string // "ct" or "t"
+	New        bool   // the latest step touched it: the board flashes it once
 }
 
 // Cards is the pool in pool order with what the veto did to each map.
@@ -376,12 +392,13 @@ func (v *vetoView) Cards() []vetoCard {
 		cards[i] = vetoCard{Map: m, State: "open"}
 		at[m] = i
 	}
-	for _, s := range v.Steps {
+	for n, s := range v.Steps {
 		i, ok := at[s.Map]
 		if !ok {
 			continue
 		}
 		c := &cards[i]
+		c.New = n == len(v.Steps)-1
 		if s.Action == "side" {
 			c.SideBy, c.SideChoice = s.Side, s.Choice
 			continue

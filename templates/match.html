@@ -8,6 +8,24 @@
 </main>
 <script src="/static/htmx.min.js"></script>
 <script>
+  // The server says when this match changes; the board fetches itself at once (its polling is the fallback).
+  if (window.EventSource) {
+    new EventSource('/live?match={{.M.ID}}').addEventListener('change', () => {
+      const board = document.getElementById('mboard');
+      if (board && board.hasAttribute('hx-get')) htmx.trigger(board, 'refresh');
+    });
+  }
+  // The pressed map greys at once while the ban or pick goes to the server.
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.wv-form button[name=choice]');
+    if (b) (b.closest('.wv-map') || b).classList.add('is-going');
+  });
+  document.addEventListener('htmx:responseError', e => {
+    const f = e.detail.elt.closest && e.detail.elt.closest('.wv-form');
+    if (!f) return;
+    f.querySelectorAll('.is-going').forEach(el => el.classList.remove('is-going'));
+    f.querySelector('.wv-err').textContent = e.detail.xhr.responseText || 'Алдаа гарлаа. Дахин оролдоно уу.';
+  });
   // The veto deadline counts down on the page; the board swaps every few seconds, so each tick looks the clock up again.
   setInterval(() => {
     document.querySelectorAll('[data-deadline]').forEach(el => {
@@ -40,7 +58,8 @@
     <div class="wv-team r{{if and $v.Turn (eq $v.Turn.Side 2)}} on{{end}}">{{if and $v.Turn (eq $v.Turn.Side 2)}}<span class="wv-now">Ээлж</span>{{end}}<b>{{$m.Team2.Label}}</b>{{template "mono" $m.Team2}}</div>
   </header>
 
-  {{if $mine}}<form method="post" action="/matches/{{$m.ID}}/veto" class="wv-form">
+  {{if $mine}}<form method="post" action="/matches/{{$m.ID}}/veto" class="wv-form" hx-post="/matches/{{$m.ID}}/veto" hx-target="#mboard" hx-swap="outerHTML transition:true" hx-sync="this:drop">
+    <p class="wv-err" role="alert"></p>
     <input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="n" value="{{$v.N}}">
     {{if eq $v.Turn.Action "side"}}{{$on := (index $v.Steps (add $v.N -1)).Map}}<div class="wv-sides">
       <p><b>{{maplabel $on}}</b> дээр аль талаас эхлэх вэ?</p>
@@ -48,7 +67,7 @@
       <button name="choice" value="t" class="wv-side t">T<small>Довтлогч</small></button>
     </div>{{end}}
   {{end}}
-  <ol class="wv-grid">{{range $c := $v.Cards}}<li class="wv-map is-{{.State}}" style="--hue: {{maphue .Map}}">
+  <ol class="wv-grid">{{range $c := $v.Cards}}<li class="wv-map is-{{.State}}{{if .New}} is-new{{end}}" style="--hue: {{maphue .Map}}; view-transition-name: wv-{{.Map}}">
     {{if and $mine (eq .State "open") (ne $v.Turn.Action "side")}}<button name="choice" value="{{.Map}}" class="wv-card" aria-label="{{maplabel .Map}} {{if eq $v.Turn.Action "ban"}}хасах{{else}}сонгох{{end}}">{{else}}<div class="wv-card">{{end}}
       <img class="wv-img" src="/media/map-{{.Map}}.webp" alt="" loading="lazy" decoding="async">
       {{if .N}}<span class="wv-n">{{.N}}</span>{{end}}
@@ -63,7 +82,7 @@
   {{if $v.Done}}<p class="wv-sum">Тоглох map: {{range $i, $mp := $v.Plays}}{{if $i}} → {{end}}<b>{{maplabel $mp}}</b>{{end}}. {{if gt $m.BestOf 1}}Сүүлийн map-ын{{else}}Map-ын{{end}} талыг Knife round шийднэ.</p>{{end}}
 </section>{{end}}
 
-{{define "matchboard"}}{{$p := .}}{{$m := .M}}<div id="mboard" class="mboard"{{if eq $m.Status "ready"}} hx-get="/matches/{{$m.ID}}/board?v={{.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $m.Live}}3s{{else if and $m.Veto $m.Veto.Turn}}5s{{else}}15s{{end}}" hx-swap="outerHTML"{{end}}>
+{{define "matchboard"}}{{$p := .}}{{$m := .M}}<div id="mboard" class="mboard"{{if eq $m.Status "ready"}} hx-get="/matches/{{$m.ID}}/board?v={{.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="refresh, every {{if or $m.Live (and $m.Veto $m.Veto.Turn)}}10s{{else}}30s{{end}}" hx-swap="outerHTML transition:true"{{end}}>
   <section class="mhead">
     <p class="m-label">{{with $m.Live}}<span class="live-tag">{{if .Paused}}Пауз{{else if eq .Phase "veto"}}Veto{{else}}Live{{end}}</span>{{end}}<a class="mcode" href="/bracket#m{{$m.ID}}">{{$m.Code}}</a><span>BO{{$m.BestOf}}</span>{{with $m.ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}</p>
     <div class="mh-row">

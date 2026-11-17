@@ -441,7 +441,7 @@ func TestShuffleDraw(t *testing.T) {
 	ts.draftTeams(t, cookie, csrf, 4)
 	byTotal := ts.bracketState(t).Seeded
 	// The draft is over and the draw can come any moment, so the page asks every second.
-	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, `hx-trigger="every 1s"`) {
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, `hx-trigger="refresh, every 1s"`) {
 		t.Fatal("the page must poll fast while the draw is awaited")
 	}
 

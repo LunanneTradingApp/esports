@@ -81,7 +81,7 @@
   <small>{{.Code}}{{with .Live.MapName}} · {{.}}{{end}}{{if .Live.Round}} · {{.Live.Round}} round{{end}}{{if gt .BestOf 1}} · map {{.Wins1}}:{{.Wins2}}{{end}}</small>
 </a>{{end}}
 
-{{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board"{{with $b.Roll}} data-roll-id="{{.}}" data-roll-ms="{{$b.RollMS}}"{{end}} hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $b.Matches}}10s{{else if $b.Draft.Done}}1s{{else}}3s{{end}}" hx-swap="outerHTML">
+{{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board"{{with $b.Roll}} data-roll-id="{{.}}" data-roll-ms="{{$b.RollMS}}"{{end}} hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="refresh, every {{if $b.Matches}}20s{{else if $b.Draft.Done}}1s{{else}}3s{{end}}" hx-swap="outerHTML">
   {{if .OBS}}<header class="obs-band"><img src="/logo-full-white.svg" width="192" height="32" alt="LUNANNE"><span>CS2 Cup 2026 · {{if $b.Champion}}Аварга{{else}}Тоглолтын оноолт{{end}}</span></header>{{end}}
   {{if not $b.Matches}}
   <section class="clock idle"><p class="clock-now"><span>Тэмцээн</span> <strong>11.20 – 11.22</strong> <small>Bracket draft дууссаны дараа гарна</small></p></section>
@@ -147,6 +147,15 @@
   {{template "bracketboard" .}}
 </main>
 <script src="/static/htmx.min.js"></script>
+<script>
+  // The server says when anything on the bracket changes; the board fetches itself at once.
+  if (window.EventSource) {
+    new EventSource('/live').addEventListener('change', () => {
+      const board = document.getElementById('board');
+      if (board) htmx.trigger(board, 'refresh');
+    });
+  }
+</script>
 {{template "sfx"}}
 {{template "rollscript"}}
 <script>
