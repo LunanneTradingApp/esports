@@ -1,0 +1,49 @@
+{{/* One match: the teams and score, and while MatchZy reports it, the map's scoreboard, the kill feed and the
+     veto; once maps are finished, each map's lines. The board polls every 3 s while the match is live. */}}
+{{define "match"}}{{template "top" "Тоглолт"}}
+<body{{if .OBS}} class="obs obs-match"{{end}}>
+{{if not .OBS}}<header class="bar">{{template "brand"}}<nav><a href="/bracket">Bracket</a><a href="/players">Тоглогчид</a></nav></header>{{end}}
+<main class="wide">
+  {{template "matchboard" .}}
+</main>
+<script src="/static/htmx.min.js"></script>
+</body>
+</html>
+{{end}}
+
+{{define "statteam"}}<div class="scroll"><table class="mz-stats">
+  <thead><tr><th class="who">{{with .T}}<span class="who-h">{{template "mono" .}}<span>{{.Label}}</span></span>{{end}}</th><th title="Kills">K</th><th title="Deaths">D</th><th title="Assists">A</th><th title="Kills − deaths">+/−</th><th title="Нэг round-д учруулсан дундаж damage">ADR</th><th title="Headshot-оор алсан хувь">HS</th><th title="Kill, assist, амьд үлдсэн эсвэл trade хийгдсэн round-ын хувь">KAST</th><th title="HLTV rating 1.0">Rating</th></tr></thead>
+  <tbody>{{range .Lines}}<tr><td class="who">{{.Name}}</td><td>{{.Kills}}</td><td>{{.Deaths}}</td><td>{{.Assists}}</td><td class="diff">{{.Diff}}</td><td>{{.ADR}}</td><td>{{.HS}}</td><td>{{.KASTPct}}</td><td class="rt{{if .Good}} good{{end}}">{{.Rating}}</td></tr>{{else}}<tr><td class="who dim" colspan="9">Тоглогч ороогүй байна</td></tr>{{end}}</tbody>
+</table></div>{{end}}
+
+{{define "matchboard"}}{{$p := .}}{{$m := .M}}<div id="mboard" class="mboard"{{if eq $m.Status "ready"}} hx-get="/matches/{{$m.ID}}/board?v={{.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $m.Live}}3s{{else}}15s{{end}}" hx-swap="outerHTML"{{end}}>
+  <section class="mhead">
+    <p class="m-label">{{with $m.Live}}<span class="live-tag">{{if .Paused}}Пауз{{else if eq .Phase "veto"}}Veto{{else}}Live{{end}}</span>{{end}}<a class="mcode" href="/bracket#m{{$m.ID}}">{{$m.Code}}</a><span>BO{{$m.BestOf}}</span>{{with $m.ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}</p>
+    <div class="mh-row">
+      <div class="mh-team{{if $m.Won 1}} win{{end}}">{{with $m.Team1}}{{template "mono" .}}<b>{{.Label}}</b>{{else}}<b class="dim">Тодроогүй</b>{{end}}</div>
+      <div class="mh-score">{{if $m.Live}}{{$m.Live.Score1}}<i>:</i>{{$m.Live.Score2}}{{else if $m.Games}}{{$m.Wins1}}<i>:</i>{{$m.Wins2}}{{else}}<i>vs</i>{{end}}</div>
+      <div class="mh-team r{{if $m.Won 2}} win{{end}}">{{with $m.Team2}}<b>{{.Label}}</b>{{template "mono" .}}{{else}}<b class="dim">Тодроогүй</b>{{end}}</div>
+    </div>
+    <p class="mh-sub">{{with $m.Live}}{{with .MapName}}<b>{{.}}</b> · {{end}}{{if .Paused}}Тоглолт түр зогссон{{else if eq .Phase "veto"}}Map veto явагдаж байна{{else if .Round}}{{.Round}} round тоглосон{{else}}Warmup{{end}}{{if gt $m.BestOf 1}} · map {{$m.Wins1}}:{{$m.Wins2}}{{end}}{{else}}{{if eq $m.Status "done"}}Дууссан{{else if eq $m.Status "bye"}}Bye{{else}}Эхлээгүй{{end}}{{end}}</p>
+    {{with $m.Games}}<p class="mh-maps">{{range .}}<span>{{with .Map}}{{.}} {{end}}<b>{{.Score1}}:{{.Score2}}</b></span>{{end}}</p>{{end}}
+  </section>
+
+  {{with $m.Live}}
+  {{if .Lines}}<section class="mz-live">
+    {{template "statteam" (stattab $m.Team1 (.Team 1))}}
+    {{template "statteam" (stattab $m.Team2 (.Team 2))}}
+  </section>{{end}}
+  <div class="mz-side">
+    {{if .Kills}}<section class="killfeed"><h2>Kill <em>feed</em></h2><ol>{{range .Kills}}<li><span class="kf-{{.KillerSide}}">{{or .Killer "—"}}</span><span class="kf-wpn">{{.Weapon}}{{if .Headshot}}<abbr title="Headshot">HS</abbr>{{end}}</span><span class="kf-{{.VictimSide}}">{{.Victim}}</span></li>{{end}}</ol></section>{{end}}
+    {{if .Veto}}<section class="veto"><h2>Map <em>veto</em></h2><ol>{{range .Veto}}<li class="v-{{.Action}}"><span>{{or ($p.Name .Side) "Үлдсэн map"}}</span><b>{{.Action}}</b><span>{{.Map}}</span></li>{{end}}</ol></section>{{end}}
+  </div>
+  {{end}}
+
+  {{range .Maps}}<section class="mz-map">
+    <h2>Map {{.N}}{{with .Map}} · {{.}}{{end}} <em>{{.Score1}}:{{.Score2}}</em></h2>
+    {{template "statteam" (stattab $m.Team1 (.Team 1))}}
+    {{template "statteam" (stattab $m.Team2 (.Team 2))}}
+  </section>{{end}}
+
+  {{if and (not $m.Live) (not .Maps)}}<p class="dim">{{if eq $m.Status "done"}}Энэ тоглолтын stats серверээс ирээгүй (гараар оруулсан үр дүн).{{else}}Тоглолт эхлэхэд оноо, тоглогчдын stats, kill feed энд шууд гарна.{{end}}</p>{{end}}
+</div>{{end}}
