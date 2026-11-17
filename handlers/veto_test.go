@@ -354,8 +354,12 @@ func TestVetoCaptainPost(t *testing.T) {
 	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 1 || v.Steps[0].By != c1.DiscordID {
 		t.Fatalf("steps %+v", v.Steps)
 	}
-	if res := ts.ban(t, m.ID, cookie1, csrf1, 0, "de_anubis"); res.StatusCode != http.StatusConflict {
+	// A double click: the second post finds the step made and goes back to the page, which shows it.
+	if res := ts.ban(t, m.ID, cookie1, csrf1, 0, "de_anubis"); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != fmt.Sprintf("/matches/%d", m.ID) {
 		t.Fatalf("stale step: %d", res.StatusCode)
+	}
+	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 1 || v.Steps[0].Map != "de_ancient" {
+		t.Fatalf("stale step changed the veto %+v", v.Steps)
 	}
 }
 
@@ -453,5 +457,57 @@ func TestVetoAdminPage(t *testing.T) {
 	page = body(t, ts.get(t, "/admin/bracket", cookie))
 	if !strings.Contains(page, "Veto дууссан") || !strings.Contains(page, "Nuke") || strings.Contains(page, "Veto дуусаагүй") {
 		t.Fatal("admin page without the finished veto")
+	}
+}
+
+// Loaded on the server unfinished, MatchZy runs its own veto from the full pool: the page no longer shows the
+// web steps, which count for nothing.
+func TestVetoPageAfterUnfinishedLoad(t *testing.T) {
+	ts, m, token, _, _ := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans[:2]...)
+	ts.config(t, m.ID, token)
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID))); strings.Contains(page, `class="veto webveto"`) {
+		t.Fatal("web veto shown after the server took over")
+	}
+}
+
+// A match decided without a veto (a forfeit) shows no empty veto section.
+func TestVetoPageDoneWithoutVeto(t *testing.T) {
+	ts, m, _, cookie, csrf := vetoCup(t, "1")
+	if res := ts.result(t, cookie, csrf, m.ID, url.Values{"forfeit": {"1"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("forfeit: %d", res.StatusCode)
+	}
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID))); strings.Contains(page, `class="veto webveto"`) {
+		t.Fatal("empty veto section on a forfeit")
+	}
+}
+
+// The stream overlay keeps its fixed frame for the scoreboard.
+func TestVetoNotOnOverlay(t *testing.T) {
+	ts, m, _, _, _ := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d?obs=1", m.ID))); strings.Contains(page, `class="veto webveto"`) {
+		t.Fatal("web veto on the overlay")
+	}
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID))); !strings.Contains(page, `class="veto webveto"`) {
+		t.Fatal("web veto missing from the page")
+	}
+}
+
+// A replay of a match whose veto was played in game keeps the in-game veto: clearing the result must not
+// unlock a half-made web veto that the deadline would then finish at random.
+func TestVetoClearKeepsUnfinishedLocked(t *testing.T) {
+	ts, m, token, cookie, csrf := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans[:2]...)
+	ts.config(t, m.ID, token)
+	ts.result(t, cookie, csrf, m.ID, url.Values{"map1": {"Mirage"}, "a1": {"13"}, "b1": {"7"}})
+	if res := ts.post(t, fmt.Sprintf("/admin/matches/%d/clear", m.ID), url.Values{"csrf": {csrf}, "note": {"replay"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("clear: %d", res.StatusCode)
+	}
+	if v := ts.vetoOf(t, m.ID); !v.Locked {
+		t.Fatalf("unfinished veto unlocked by a clear %+v", v)
+	}
+	if cfg := ts.config(t, m.ID, token); cfg.SkipVeto {
+		t.Fatalf("replay config %+v", cfg)
 	}
 }

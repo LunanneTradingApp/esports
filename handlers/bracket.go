@@ -1556,9 +1556,17 @@ func (s *Server) adminMatchClear(c fiber.Ctx) error {
 		if err := tx.Save(&match).Error; err != nil {
 			return err
 		}
-		// A replay loads the match on the server again: its veto is no longer locked.
-		if err := tx.Model(&models.MatchVeto{}).Where("match_id = ?", match.ID).Update("served_at", nil).Error; err != nil {
+		// A replay loads the match on the server again. A finished web veto unlocks, so the replay uses its maps;
+		// an unfinished one stays locked, so MatchZy runs its own veto again instead of the deadline finishing
+		// the web one at random.
+		var steps int64
+		if err := tx.Model(&models.VetoStep{}).Where("match_id = ?", match.ID).Count(&steps).Error; err != nil {
 			return err
+		}
+		if order := vetoOrder[match.BestOf]; len(order) > 0 && int(steps) >= len(order) {
+			if err := tx.Model(&models.MatchVeto{}).Where("match_id = ?", match.ID).Update("served_at", nil).Error; err != nil {
+				return err
+			}
 		}
 		if err := setSlot(tx, match, nil); err != nil {
 			return err

@@ -285,7 +285,8 @@ func (s *Server) captainVeto(c fiber.Ctx) error {
 	case errors.Is(err, errNotYourTurn):
 		return c.Status(fiber.StatusForbidden).SendString("Одоо таны ээлж биш байна.")
 	case errors.Is(err, errConflict):
-		return c.Status(fiber.StatusConflict).SendString("Veto өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү.")
+		// A double click or a stale page: the step is made or the veto moved on; the page shows where it is.
+		return c.Redirect().Status(fiber.StatusSeeOther).To(fmt.Sprintf("/matches/%d", m.ID))
 	}
 	return err
 }

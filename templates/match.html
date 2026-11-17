@@ -41,7 +41,9 @@
     {{with $m.Games}}<p class="mh-maps">{{range .}}<span>{{with .Map}}{{.}} {{end}}<b>{{.Score1}}:{{.Score2}}</b></span>{{end}}</p>{{end}}
   </section>
 
-  {{with $m.Veto}}{{template "webveto" $p}}{{end}}
+  {{/* Not on the overlay (its frame is for the scoreboard), and not once MatchZy took over an unfinished veto
+       or the match was decided without one. */}}
+  {{with $m.Veto}}{{if and (not $p.OBS) (or .Done (not .Locked))}}{{template "webveto" $p}}{{end}}{{end}}
 
   {{with $m.Live}}
   {{if .Lines}}<section class="mz-live">
