@@ -183,6 +183,19 @@ type Match struct {
 	UpdatedAt time.Time
 }
 
+// SlotTime is a planned start time for a match the bracket has not made yet, kept by its place in the bracket
+// (stage, round, position): the bracket pages show it on the empty card, and the match takes it when it is made.
+type SlotTime struct {
+	ID           uint      `gorm:"primaryKey"`
+	TournamentID uint      `gorm:"not null;uniqueIndex:idx_slot_time"`
+	Stage        string    `gorm:"not null;uniqueIndex:idx_slot_time"`
+	Round        int       `gorm:"not null;uniqueIndex:idx_slot_time"`
+	Position     int       `gorm:"not null;uniqueIndex:idx_slot_time"`
+	At           time.Time `gorm:"not null"`
+
+	UpdatedAt time.Time
+}
+
 // MatchGame is one map of a match, with each side's rounds.
 type MatchGame struct {
 	ID      uint `gorm:"primaryKey"`

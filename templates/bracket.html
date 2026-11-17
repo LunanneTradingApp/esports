@@ -120,6 +120,11 @@
     <p class="dim">Ялагч нь шөвгийн 8-д гарна, хожигдогч нь 9–10-р байр эзэлнэ.</p>{{end}}
   </section>
   {{end}}
+  {{with and (not .OBS) $b.PlannedSlots}}<section class="chance-stage planned">
+    <h2>Дараагийн <em>тоглолтууд</em></h2>
+    <div class="g-matches">{{range .}}{{template "matchcard" .}}{{end}}</div>
+    <p class="dim">Багууд нь өмнөх шатны үр дүнгээр тодорно.</p>
+  </section>{{end}}
   {{if $b.Playoff}}{{if and (or $b.Groups $b.Opening) (not .OBS)}}<h2>Playoff</h2>{{end}}{{template "tree" $b}}{{end}}
   </div>
   {{end}}
@@ -298,6 +303,17 @@
     {{if $b.Opening}}
     <h2>1-р <em>тойрог</em></h2>
     <div class="g-matches">{{range $b.Opening}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div>
+    {{with $b.SlotForms}}
+    <details id="slot-times" class="slot-times"{{if not $b.Chance}} open{{end}}>
+      <summary>Дараагийн тоглолтуудын цаг</summary>
+      <form method="post" action="/admin/bracket/slots" class="setup">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <p class="dim">Тоглолт үүсээгүй байсан ч цагийг нь урьдчилан тавина. Bracket дээр хоосон картанд харагдаж, тоглолт үүсэхэд энэ цаг автоматаар орно. Хоосон үлдээвэл цаггүй.</p>
+        {{range .}}<label class="row slot-row"><span class="mcode">{{.Code}}</span><span class="dim">{{.Hint1}} vs {{.Hint2}}</span><input type="datetime-local" name="{{.Field}}" value="{{.At}}" aria-label="{{.Code}} эхлэх цаг (Улаанбаатар)"></label>{{end}}
+        <button class="btn">Цаг хадгалах</button>
+      </form>
+    </details>
+    {{end}}
     {{if and $b.OpeningDone (not $b.Chance)}}
     <form method="post" action="/admin/bracket/chance" class="setup">
       <input type="hidden" name="csrf" value="{{$csrf}}">

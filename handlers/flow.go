@@ -220,6 +220,9 @@ func (b bracketState) Flow() *flowView {
 	// Cards in the flow show captains' names without «-ийн баг», so they fit the narrower columns.
 	for i := range f.Cards {
 		f.Cards[i].M.Short = true
+		if f.Cards[i].M.ID == 0 {
+			f.Cards[i].M.ScheduledAt = b.plannedAt(f.Cards[i].M.Code)
+		}
 	}
 	return f
 }
