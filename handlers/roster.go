@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"lunanne-esports/models"
+	"lunanne-esports/rules"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/rs/zerolog/log"
@@ -70,8 +71,11 @@ func (s *Server) adminRosterRemove(c fiber.Ctx) error {
 		if err := tx.Where("tournament_id = ? AND player_id = ?", state.Tournament.ID, playerID).Delete(&models.TeamMember{}).Error; err != nil {
 			return err
 		}
-		return tx.Model(&models.Player{}).Where("id = ?", playerID).
-			Updates(map[string]any{"removed_at": s.Now(), "removed_note": note, "removed_by": organizer(c)}).Error
+		updates := map[string]any{"removed_at": s.Now(), "removed_note": note, "removed_by": organizer(c)}
+		if c.FormValue("smurf") == "1" {
+			updates["smurf"] = true
+		}
+		return tx.Model(&models.Player{}).Where("id = ?", playerID).Updates(updates).Error
 	})
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("team", teamID).Uint("player", playerID).Str("name", name).Str("note", note).Msg("Player removed from team")
@@ -154,6 +158,26 @@ func (s *Server) rosterResult(c fiber.Ctx, err error) error {
 	return err
 }
 
+// adminSmurf sets or clears a player's SMURF tag ("smurf" = "1" sets it) and goes back to the page the form
+// came from: the player table or the draft page.
+func (s *Server) adminSmurf(c fiber.Ctx) error {
+	id := fiber.Params[uint](c, "id")
+	on := c.FormValue("smurf") == "1"
+	res := s.DB.Model(&models.Player{}).Where("id = ? AND status IN ?", id, []string{rules.StatusPaid, rules.StatusCompleted}).Update("smurf", on)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return c.SendStatus(fiber.StatusNotFound)
+	}
+	log.Info().Str("organizer", organizer(c)).Uint("player", id).Bool("smurf", on).Msg("Smurf tag set")
+	back := c.FormValue("back")
+	if !strings.HasPrefix(back, "/admin") || strings.HasPrefix(back, "//") {
+		back = "/admin"
+	}
+	return c.Redirect().Status(fiber.StatusSeeOther).To(back)
+}
+
 // rosterEdited reports whether any team was changed after the draft. Undoing a pick then would take a player
 // off a team that has already been mended, so undo is refused.
 func rosterEdited(tx *gorm.DB, cup uint) (bool, error) {
@@ -175,7 +199,8 @@ func rosterEdited(tx *gorm.DB, cup uint) (bool, error) {
 // removedPlayer is a player taken out of the cup, as the organizer's draft page lists them.
 type removedPlayer struct {
 	draftMember
-	Note string
+	Note  string
+	Smurf bool
 }
 
 func loadRemoved(db *gorm.DB) ([]removedPlayer, error) {
@@ -185,7 +210,7 @@ func loadRemoved(db *gorm.DB) ([]removedPlayer, error) {
 	}
 	var out []removedPlayer
 	for _, p := range players {
-		out = append(out, removedPlayer{draftMember: memberOf(p, 0), Note: p.RemovedNote})
+		out = append(out, removedPlayer{draftMember: memberOf(p, 0), Note: p.RemovedNote, Smurf: p.Smurf})
 	}
 	return out, nil
 }

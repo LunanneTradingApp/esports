@@ -225,12 +225,15 @@ type Player struct {
 	// leave their team and do not go back to the reserve. RemovedNote is the organizer's reason, shown to
 	// organizers only; RemovedBy is the organizer's Discord ID.
 	RemovedAt   *time.Time
-	RemovedNote string  `gorm:"not null;default:''"`
-	RemovedBy   string  `gorm:"not null;default:''"`
-	SteamURL    *string `gorm:"uniqueIndex"`
-	Abroad      bool
-	Region      string
-	Country     string
+	RemovedNote string `gorm:"not null;default:''"`
+	RemovedBy   string `gorm:"not null;default:''"`
+	// Smurf marks a player organizers found playing on a lower account than their real level. The public
+	// player list shows them with a red SMURF tag, also after they were removed from the cup.
+	Smurf    bool    `gorm:"not null;default:false"`
+	SteamURL *string `gorm:"uniqueIndex"`
+	Abroad   bool
+	Region   string
+	Country  string
 
 	// Steam Web API data for SteamURL, refreshed at startup; all empty until SteamCheckedAt is set.
 	SteamID          string

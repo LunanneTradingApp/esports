@@ -124,6 +124,12 @@
           <button class="btn small">Хадгалах</button>
           {{with .RankedAt}}<span class="dim">{{.Format "01.02 15:04"}}</span>{{end}}
         </form>
+        <form class="smurf-toggle" method="post" action="/admin/players/{{.ID}}/smurf">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <input type="hidden" name="back" value="/admin?pay={{$pay | urlquery}}&amp;q={{$q | urlquery}}&amp;status={{$status | urlquery}}&amp;rank={{$rank | urlquery}}#p{{.ID}}">
+          <input type="hidden" name="smurf" value="{{if .Smurf}}0{{else}}1{{end}}">
+          {{if .Smurf}}<span class="tag smurf">⚠ Smurf</span> <button class="link">Тэмдэг авах</button>{{else}}<button class="link">Smurf гэж тэмдэглэх</button>{{end}}
+        </form>
         {{end}}
       </td>
       <td>{{with .SteamURL}}<span class="links"><a href="{{.}}" target="_blank" rel="noopener" title="{{.}}">Steam</a>{{with steamID .}}<a href="https://csstats.gg/player/{{.}}" target="_blank" rel="noopener">csstats</a><a href="https://leetify.com/app/profile/{{.}}" target="_blank" rel="noopener">Leetify</a>{{end}}</span>{{end}}
