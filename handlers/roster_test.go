@@ -64,7 +64,7 @@ func TestRosterRemoveAndAdd(t *testing.T) {
 		t.Error("the public player list must leave a removed player out")
 	}
 	cookie, _ := ts.login(t, &removed)
-	if page := body(t, ts.get(t, "/register", cookie)); !strings.Contains(page, "Тэмцээнээс <em>хасагдсан</em>") || strings.Contains(page, "нөөц тоглогч") {
+	if page := body(t, ts.get(t, "/register", cookie)); !strings.Contains(page, "Тэмцээнээс <em>хасагдсан</em>") || strings.Contains(page, "Нөөц <em>тоглогч</em>") {
 		t.Error("the removed player's page must say they are out, not a reserve")
 	}
 
@@ -89,7 +89,7 @@ func TestRosterRemoveAndAdd(t *testing.T) {
 		t.Fatalf("the reserve must take the removed player's round %d: %+v", smurf.Round, members)
 	}
 	rc, _ := ts.login(t, reserve)
-	if page := body(t, ts.get(t, "/register", rc)); !strings.Contains(page, state.Teams[0].Label()) || strings.Contains(page, "нөөц тоглогч") {
+	if page := body(t, ts.get(t, "/register", rc)); !strings.Contains(page, state.Teams[0].Label()) || strings.Contains(page, "Нөөц <em>тоглогч</em>") {
 		t.Error("the added reserve's page must show their team")
 	}
 
