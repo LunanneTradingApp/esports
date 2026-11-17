@@ -165,21 +165,14 @@
       <p class="sb-score"><b class="{{$l.SideOf 1}}">{{.Score1}}</b><i>:</i><b class="{{$l.SideOf 2}}">{{.Score2}}</b></p>
     </header>
     {{if or .Paused (gt (.TechUsed 1) 0) (gt (.TechUsed 2) 0)}}<p class="sb-tech">Техникийн пауз (map тутам 10:00):{{range $i, $team := seq 2}}{{$n := add $i 1}} <span class="{{if $l.TechOver $n}}over{{end}}">{{$p.Name $n}} <b>{{clock ($l.TechUsed $n)}}</b> / 10:00</span>{{end}}</p>{{end}}
-    {{if .Rounds}}<div class="rh" role="img" aria-label="Round бүрийн үр дүн">
-      <div class="rh-row">{{range .Rounds}}{{if eq .Team 1}}<span class="rh-round {{.Side}}" title="{{.N}}-р round · {{.KindLabel}}">{{template "rhicon" .Kind}}</span>{{else}}<span class="rh-empty"></span>{{end}}{{end}}</div>
-      <div class="rh-row">{{range .Rounds}}{{if eq .Team 2}}<span class="rh-round {{.Side}}" title="{{.N}}-р round · {{.KindLabel}}">{{template "rhicon" .Kind}}</span>{{else}}<span class="rh-empty"></span>{{end}}{{end}}</div>
-    </div>{{end}}
+    {{template "roundhist" .}}
     {{if .Lines}}<div class="mz-live">
       <div class="sb-team {{$l.SideOf 1}}">{{template "statteam" (livetab $m.Team1 (.Team 1) .Dead)}}</div>
       <div class="sb-team {{$l.SideOf 2}}">{{template "statteam" (livetab $m.Team2 (.Team 2) .Dead)}}</div>
     </div>{{end}}
   </section>{{end}}
   <div class="mz-side">
-    {{with .Log}}<section class="gamelog"><h2>Game <em>log</em></h2><ol class="gl-box">{{range .}}
-      {{with .Over}}<li class="gl-over {{.Side}}">Round {{.N}} дууслаа · Хожсон: <b>{{if eq .Side "ct"}}CT{{else}}T{{end}}</b> ({{.Score1}} - {{.Score2}}) · {{.KindLabel}}</li>{{end}}
-      {{range .Items}}{{with .Kill}}{{$k := .}}<li class="gl-kill">{{if .Blind}}{{template "kicon" "blind"}}{{end}}<b class="{{.KillerSide}}">{{or .Killer "—"}}</b>{{with .Assister}}<span class="gl-plus">+</span>{{if $k.Flash}}{{template "kicon" "flash"}}{{end}}<b class="{{$k.AssistSide}}">{{.}}</b>{{end}}{{with wpnicon .WeaponID}}<img class="gl-wpn-i" src="{{.}}" alt="{{$k.Weapon}}" title="{{$k.Weapon}}" height="14">{{else}}<span class="gl-wpn">{{.Weapon}}</span>{{end}}{{if .NoScope}}{{template "kicon" "noscope"}}{{end}}{{if .Smoke}}{{template "kicon" "smoke"}}{{end}}{{if .Wall}}{{template "kicon" "wall"}}{{end}}{{if .Headshot}}{{template "kicon" "headshot"}}{{end}}<b class="{{.VictimSide}}">{{.Victim}}</b></li>{{end}}{{with .Note}}{{if eq .Kind "plant"}}<li class="gl-plant">{{template "rhicon" "bomb"}}<b class="t">{{.Name}}</b> бөмбөг тавилаа{{with .Site}} · {{.}} талбай{{end}}</li>{{else if eq .Kind "defuse"}}<li class="gl-defuse">{{template "rhicon" "defuse"}}<b class="ct">{{.Name}}</b> бөмбөг задаллаа{{with .Left}} · {{.}} секунд үлдсэн{{end}}</li>{{else if eq .Kind "disconnect"}}<li class="gl-dc"><b class="{{.Side}}">{{.Name}}</b> серверээс гарлаа</li>{{else if eq .Kind "restore"}}<li class="gl-restore">{{.Round}}-р round-ыг дахин эхлүүллээ (.restore)</li>{{end}}{{end}}{{end}}
-      <li class="gl-start">Round {{.N}} эхэллээ</li>
-    {{end}}</ol></section>{{end}}
+    {{template "gamelog" .}}
     {{if .Veto}}<section class="veto"><h2>Map <em>veto</em></h2><ol>{{range .Veto}}<li class="v-{{.Action}}"><span>{{or ($p.Name .Side) "Үлдсэн map"}}</span><b>{{.Action}}</b><span>{{.Map}}</span></li>{{end}}</ol></section>{{end}}
   </div>
   {{end}}
@@ -188,7 +181,21 @@
     <h2>Map {{.N}}{{with .Map}} · {{.}}{{end}} <em>{{.Score1}}:{{.Score2}}</em></h2>
     {{template "statteam" (stattab $m.Team1 (.Team 1))}}
     {{template "statteam" (stattab $m.Team2 (.Team 2))}}
+    {{with .Hist}}{{template "roundhist" .}}{{template "gamelog" .}}{{end}}
   </section>{{end}}
 
   {{if and (not $m.Live) (not .Maps)}}<p class="dim">{{if eq $m.Status "done"}}Энэ тоглолтын stats серверээс ирээгүй (гараар оруулсан үр дүн).{{else}}Тоглолт эхлэхэд оноо, тоглогчдын stats, kill feed энд шууд гарна.{{end}}</p>{{end}}
 </div>{{end}}
+
+{{/* A map's round history: each round's winner and how it was won, team 1 above, team 2 below. */}}
+{{define "roundhist"}}{{if .Rounds}}<div class="rh" role="img" aria-label="Round бүрийн үр дүн">
+      <div class="rh-row">{{range .Rounds}}{{if eq .Team 1}}<span class="rh-round {{.Side}}" title="{{.N}}-р round · {{.KindLabel}}">{{template "rhicon" .Kind}}</span>{{else}}<span class="rh-empty"></span>{{end}}{{end}}</div>
+      <div class="rh-row">{{range .Rounds}}{{if eq .Team 2}}<span class="rh-round {{.Side}}" title="{{.N}}-р round · {{.KindLabel}}">{{template "rhicon" .Kind}}</span>{{else}}<span class="rh-empty"></span>{{end}}{{end}}</div>
+    </div>{{end}}{{end}}
+
+{{/* A map's game log, newest round first, as HLTV's. */}}
+{{define "gamelog"}}{{with .Log}}<section class="gamelog"><h2>Game <em>log</em></h2><ol class="gl-box">{{range .}}
+      {{with .Over}}<li class="gl-over {{.Side}}">Round {{.N}} дууслаа · Хожсон: <b>{{if eq .Side "ct"}}CT{{else}}T{{end}}</b> ({{.Score1}} - {{.Score2}}) · {{.KindLabel}}</li>{{end}}
+      {{range .Items}}{{with .Kill}}{{$k := .}}<li class="gl-kill">{{if .Blind}}{{template "kicon" "blind"}}{{end}}<b class="{{.KillerSide}}">{{or .Killer "—"}}</b>{{with .Assister}}<span class="gl-plus">+</span>{{if $k.Flash}}{{template "kicon" "flash"}}{{end}}<b class="{{$k.AssistSide}}">{{.}}</b>{{end}}{{with wpnicon .WeaponID}}<img class="gl-wpn-i" src="{{.}}" alt="{{$k.Weapon}}" title="{{$k.Weapon}}" height="14">{{else}}<span class="gl-wpn">{{.Weapon}}</span>{{end}}{{if .NoScope}}{{template "kicon" "noscope"}}{{end}}{{if .Smoke}}{{template "kicon" "smoke"}}{{end}}{{if .Wall}}{{template "kicon" "wall"}}{{end}}{{if .Headshot}}{{template "kicon" "headshot"}}{{end}}<b class="{{.VictimSide}}">{{.Victim}}</b></li>{{end}}{{with .Note}}{{if eq .Kind "plant"}}<li class="gl-plant">{{template "rhicon" "bomb"}}<b class="t">{{.Name}}</b> бөмбөг тавилаа{{with .Site}} · {{.}} талбай{{end}}</li>{{else if eq .Kind "defuse"}}<li class="gl-defuse">{{template "rhicon" "defuse"}}<b class="ct">{{.Name}}</b> бөмбөг задаллаа{{with .Left}} · {{.}} секунд үлдсэн{{end}}</li>{{else if eq .Kind "disconnect"}}<li class="gl-dc"><b class="{{.Side}}">{{.Name}}</b> серверээс гарлаа</li>{{else if eq .Kind "restore"}}<li class="gl-restore">{{.Round}}-р round-ыг дахин эхлүүллээ (.restore)</li>{{end}}{{end}}{{end}}
+      <li class="gl-start">Round {{.N}} эхэллээ</li>
+    {{end}}</ol></section>{{end}}{{end}}

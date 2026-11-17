@@ -328,6 +328,17 @@ type LiveMatch struct {
 	UpdatedAt time.Time
 }
 
+// MapLog is a finished map's round history and game log, as the live state had them when the map ended, for
+// the match page once the map is over.
+type MapLog struct {
+	ID        uint   `gorm:"primaryKey"`
+	MatchID   uint   `gorm:"uniqueIndex:idx_map_log;not null"`
+	MapNumber int    `gorm:"uniqueIndex:idx_map_log;not null"`
+	Rounds    string `gorm:"not null;default:''"` // JSON, as LiveMatch.Rounds
+	Kills     string `gorm:"not null;default:''"` // JSON, as LiveMatch.Kills
+	Notes     string `gorm:"not null;default:''"` // JSON, as LiveMatch.Notes
+}
+
 // MatchVeto is the web map veto of one match: the two teams it was opened for (steps made for other teams
 // do not count), when it opened, and when the MatchZy server loaded the match, which locks it.
 type MatchVeto struct {

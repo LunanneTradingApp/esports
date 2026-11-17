@@ -145,6 +145,10 @@ func TestScorebotClearDropsMapLines(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("%d map lines left", n)
 	}
+	ts.DB.Model(&models.MapLog{}).Where("match_id = ?", m.ID).Count(&n)
+	if n != 0 {
+		t.Fatalf("%d map logs left", n)
+	}
 }
 
 // organizerSession is a fresh session for the test cup's organizer.
@@ -190,5 +194,30 @@ func TestPlayedStripNoPlayLabel(t *testing.T) {
 	}
 	if strings.Contains(page, "Knife round-аар") {
 		t.Fatal("the played strip still calls the map the one to play")
+	}
+}
+
+// A finished map keeps its round history and its whole game log on the match page, every kill of it.
+func TestFinishedMapKeepsLog(t *testing.T) {
+	ts, m, token := scoreCup(t)
+	for i := 0; i < 70; i++ { // more kills than the live feed used to keep
+		ts.event(t, token, kill(m.ID, 2, "100", fmt.Sprintf("K-%02d", i), "ct", "200", "B-0", "t"))
+	}
+	for r := 3; r <= 9; r++ { // more rounds than the live log shows
+		ts.event(t, token, kill(m.ID, r, "100", fmt.Sprintf("R-%d", r), "ct", "200", "B-0", "t"))
+	}
+	ts.event(t, token, map[string]any{"event": "map_result", "matchid": m.ID, "map_number": 0, "winner": map[string]any{"side": "ct", "team": "team1"},
+		"team1": statsTeam("A", 13, 20, 100), "team2": statsTeam("B", 7, 20, 200)})
+	ts.event(t, token, map[string]any{"event": "series_end", "matchid": m.ID, "winner": map[string]any{"side": "ct", "team": "team1"}, "team1_series_score": 1, "team2_series_score": 0, "time_until_restore": 10})
+	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
+	for _, want := range []string{`class="rh-round ct"`, `class="gl-over`, "K-00", "K-69", "A-0", "R-3", "R-9"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("finished map page has no %q", want)
+		}
+	}
+	var n int64
+	ts.DB.Model(&models.MapLog{}).Where("match_id = ?", m.ID).Count(&n)
+	if n != 1 {
+		t.Fatalf("map logs: %d", n)
 	}
 }

@@ -1586,6 +1586,9 @@ func (s *Server) adminMatchClear(c fiber.Ctx) error {
 		if err := tx.Where("match_id = ?", match.ID).Delete(&models.MapStat{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("match_id = ?", match.ID).Delete(&models.MapLog{}).Error; err != nil {
+			return err
+		}
 		match.WinnerTeamID, match.Status, match.Note, match.ReportedBy = nil, models.MatchReady, note, organizer(c)
 		if err := tx.Save(&match).Error; err != nil {
 			return err

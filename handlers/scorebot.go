@@ -112,8 +112,8 @@ type liveNote struct {
 	At    int64  `json:"at"`
 }
 
-// notesKept is how many notes the live state keeps.
-const notesKept = 40
+// notesKept is how many notes the live state keeps: every one of a map, overtime included.
+const notesKept = 300
 
 // applyNote takes the events that make game log notes, and the bomb and restores they change.
 func (s *Server) applyNote(live *models.LiveMatch, e mzEvent) error {
@@ -172,7 +172,7 @@ type logRound struct {
 	Over  *roundMark
 }
 
-// gameLogRounds is how many rounds the game log shows.
+// gameLogRounds is how many rounds the game log shows while the map is played.
 const gameLogRounds = 5
 
 // Log is the game log, newest round first. A round's start only opens it; the page writes that line itself.
@@ -224,8 +224,11 @@ func (v liveView) Log() []logRound {
 		r.Items = items
 	}
 	slices.SortFunc(ns, func(a, b int) int { return b - a })
+	if !v.whole {
+		ns = ns[:min(len(ns), gameLogRounds)]
+	}
 	var out []logRound
-	for _, n := range ns[:min(len(ns), gameLogRounds)] {
+	for _, n := range ns {
 		out = append(out, *by[n])
 	}
 	return out

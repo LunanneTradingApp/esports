@@ -31,8 +31,9 @@ var mapPool = []string{"de_ancient", "de_anubis", "de_cache", "de_dust2", "de_in
 // vetoes and pauses can go quiet for minutes.
 const liveFresh = 20 * time.Minute
 
-// killFeedSize is how many of the latest kills the live state keeps: enough for the game log's last rounds.
-const killFeedSize = 60
+// killFeedSize is how many of the latest kills the live state keeps: every kill of a map, overtime included,
+// so the finished map keeps its whole game log.
+const killFeedSize = 600
 
 // liveCup checks the request's bearer token against the cup's live token.
 func (s *Server) liveCup(c fiber.Ctx) (models.Tournament, bool) {
@@ -410,6 +411,7 @@ type vetoStep struct {
 
 // liveView is what the pages show of a match being played.
 type liveView struct {
+	whole                 bool // a finished map's log: every round, not just the latest
 	Phase                 string
 	MapNumber             int
 	Map                   string
@@ -706,6 +708,14 @@ func (s *Server) recordMap(tx *gorm.DB, m *models.Match, live *models.LiveMatch,
 		}
 	}
 	live.Recorded = strings.TrimPrefix(live.Recorded+","+n, ",")
+	// The map's round history and game log stay for the match page.
+	maplog := models.MapLog{MatchID: m.ID, MapNumber: e.MapNumber, Rounds: live.Rounds, Kills: live.Kills, Notes: live.Notes}
+	if err := tx.Where("match_id = ? AND map_number = ?", m.ID, e.MapNumber).Delete(&models.MapLog{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Create(&maplog).Error; err != nil {
+		return err
+	}
 	if err := tx.Where("match_id = ? AND map_number = ?", m.ID, e.MapNumber).Delete(&models.MapStat{}).Error; err != nil {
 		return err
 	}
@@ -784,6 +794,7 @@ type mapStats struct {
 	Map            string
 	Score1, Score2 int
 	Lines          []liveLine
+	Hist           *liveView // the map's round history and game log; nil for a map played before they were kept
 }
 
 func (m mapStats) Team(side int) []liveLine { return teamLines(m.Lines, side) }
@@ -869,7 +880,17 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 		last.Lines = append(last.Lines, statLine(r))
 		renameLine(&last.Lines[len(last.Lines)-1], names)
 	}
+	var logs []models.MapLog
+	if err := s.DB.Where("match_id = ?", id).Find(&logs).Error; err != nil {
+		return nil, err
+	}
 	for i := range page.Maps {
+		for _, l := range logs {
+			if l.MapNumber+1 == page.Maps[i].N {
+				page.Maps[i].Hist = newLiveView(models.LiveMatch{Phase: "done", Rounds: l.Rounds, Kills: l.Kills, Notes: l.Notes})
+				page.Maps[i].Hist.whole = true
+			}
+		}
 		g := gameAt(m.Games, page.Maps[i].N)
 		page.Maps[i].Score1, page.Maps[i].Score2 = g.Score1, g.Score2
 		if page.Maps[i].Map == "" {
