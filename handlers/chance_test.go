@@ -24,8 +24,9 @@ func TestSecondChanceNeedsTenTeams(t *testing.T) {
 
 // Ten teams: round 1 pairs all ten; the five losers are ranked by rounds won (ties drawn); the best goes to
 // the quarter-finals, 2nd–5th play a second chance (2 v 5, 3 v 4) whose winners go on and whose losers
-// finish 9th–10th. In the quarter-finals round-1 winners are drawn against the three teams that came back,
-// never against the team they beat, and the other two winners meet. Semi-final losers play for third.
+// finish 9th–10th. The quarter-finals are seeded by round 1: winners ranked by difference, then rounds,
+// then a draw (a forfeit winner last) take seeds 1–5, the teams that came back 6–8 by the losers' ranking,
+// and seeds meet 1–8, 4–5, 2–7, 3–6 with no round-1 rematch. Semi-final losers play for third.
 func TestSecondChanceBracket(t *testing.T) {
 	ts := newTestServer(t)
 	cookie, csrf := ts.organizer(t)
@@ -56,7 +57,6 @@ func TestSecondChanceBracket(t *testing.T) {
 		}
 		opponent[m.Team1.ID], opponent[m.Team2.ID] = m.Team2.ID, m.Team1.ID
 	}
-	winners := []uint{b.Opening[0].Team1.ID, b.Opening[1].Team1.ID, b.Opening[2].Team1.ID, b.Opening[3].Team1.ID, b.Opening[4].Team1.ID}
 	if res := ts.post(t, "/admin/bracket/chance", chance, cookie); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("second chance: %d %s", res.StatusCode, body(t, res))
 	}
@@ -83,15 +83,39 @@ func TestSecondChanceBracket(t *testing.T) {
 	if res := ts.post(t, "/admin/bracket/chance/reset", chance, cookie); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("second chance reset: %d %s", res.StatusCode, body(t, res))
 	}
-	if after := ts.bracketState(t); len(after.Chance) != 0 || len(after.Losers) != 0 {
-		t.Fatal("reset must remove the second chance and the ranking")
+	if after := ts.bracketState(t); len(after.Chance) != 0 || len(after.Losers) != 0 || len(after.Winners) != 0 {
+		t.Fatal("reset must remove the second chance and both rankings")
 	}
+	// Every draw from here takes the last of the tied teams first: [a b] comes out [b a].
+	ts.Random = func(int) int { return 0 }
 	if res := ts.post(t, "/admin/bracket/chance", chance, cookie); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("second chance again: %d", res.StatusCode)
 	}
 	b = ts.bracketState(t)
-	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "2-р <em>боломж</em>") || !strings.Contains(page, "Хожигдогчдын <em>эрэмбэ</em>") || !strings.Contains(page, "· сугалаагаар") {
-		t.Fatal("the public page must show the ranking and the second chance")
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "2-р <em>боломж</em>") || !strings.Contains(page, "Хожигдогчдын <em>эрэмбэ</em>") || strings.Count(page, `<small class="dim drawn">сугалаа</small>`) != 4 || strings.Contains(page, "· сугалаагаар") || !strings.Contains(page, "Ялагчдын <em>эрэмбэ</em>") {
+		t.Fatal("the public page must show both rankings and the second chance")
+	}
+	if page := body(t, ts.get(t, "/admin/bracket", cookie)); !strings.Contains(page, "Ялагчдын <em>эрэмбэ</em>") {
+		t.Fatal("the organizer page must show the winners' ranking")
+	}
+	// Winners: 13:5 (+8) first; 13:9 and 13:9 (+4) level, drawn; 13:11 (+2); the forfeit winner last.
+	w := func(i int) uint { return b.Opening[i].Team1.ID }
+	l := func(i int) uint { return b.Opening[i].Team2.ID }
+	var ranked []uint
+	for _, r := range b.Winners {
+		ranked = append(ranked, r.Team.ID)
+	}
+	if !slices.Equal(ranked, []uint{w(3), w(2), w(1), w(0), w(4)}) {
+		t.Fatalf("winner ranking %v, want %v", ranked, []uint{w(3), w(2), w(1), w(0), w(4)})
+	}
+	if r := b.Winners; r[0].Diff != 8 || r[0].Score != "13:5" || r[0].Drawn || !r[1].Drawn || !r[2].Drawn || r[3].Drawn || !r[4].Forfeit || r[4].Score != "W" {
+		t.Fatalf("winner rows %+v", r)
+	}
+	if r := b.Winners; r[0].Target != "→ A" || r[1].Target != "→ C" || r[2].Target != "→ D" || r[3].Target != "→ B" || r[4].Target != "→ B" {
+		t.Fatalf("winner targets %+v", r)
+	}
+	if !slices.Equal([]uint{rank(0), b.Losers[1].Team.ID, b.Losers[2].Team.ID}, []uint{l(0), l(2), l(1)}) {
+		t.Fatal("the drawn losers' tie must come out reversed with the fixed draw")
 	}
 
 	quarters := url.Values{"csrf": {csrf}, "bo": {"1"}, "semi_bo": {"3"}, "final_bo": {"3"}, "third_bo": {"3"}}
@@ -105,7 +129,8 @@ func TestSecondChanceBracket(t *testing.T) {
 		}
 		back = append(back, m.Team1.ID)
 	}
-	ts.Random = func(int) int { return 0 } // the draw must still avoid rematches
+	// A second chance made before the winners' ranking existed: the quarter-finals rank the winners then.
+	ts.DB.Model(&models.Team{}).Where("win_rank IS NOT NULL").Update("win_rank", nil)
 	if res := ts.post(t, "/admin/bracket/playoff", quarters, cookie); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("quarter-finals: %d %s", res.StatusCode, body(t, res))
 	}
@@ -114,27 +139,23 @@ func TestSecondChanceBracket(t *testing.T) {
 		t.Fatalf("playoff shape: %d rounds, third %v", len(b.Playoff), b.Third)
 	}
 	qf := b.Playoff[0].Matches
-	seen := map[uint]bool{}
+	// Came back, strongest first: Эрэмбэ 1 (l0), then the second-chance winners l2 and l1. Seeding 1–8 would
+	// put winner 2 (w2) against l2, the team it beat, so winners 1–3 take the first order with no rematch:
+	// w3 v l1, w2 v l0, w1 v l2; winners 4 and 5 meet.
+	if !slices.Equal(back, []uint{l(0), l(2), l(1)}) {
+		t.Fatalf("teams that came back %v", back)
+	}
+	want := [][2]uint{{w(3), l(1)}, {w(0), w(4)}, {w(2), l(0)}, {w(1), l(2)}}
 	for i, m := range qf {
-		seen[m.Team1.ID], seen[m.Team2.ID] = true, true
-		if !slices.Contains(winners, m.Team1.ID) {
-			t.Fatalf("quarter-final %d: side 1 must be a round-1 winner", i)
-		}
-		if i == 0 {
-			if !slices.Contains(winners, m.Team2.ID) {
-				t.Fatal("the first quarter-final pairs two round-1 winners")
-			}
-			continue
-		}
-		if m.Team2.ID != back[i-1] {
-			t.Fatalf("quarter-final %d: side 2 must be the team that came back (%d)", i, back[i-1])
+		if got := [2]uint{m.Team1.ID, m.Team2.ID}; got != want[i] {
+			t.Fatalf("quarter-final %s is %v, want %v", m.Code, got, want[i])
 		}
 		if opponent[m.Team2.ID] == m.Team1.ID {
-			t.Fatalf("quarter-final %d is a round-1 rematch", i)
+			t.Fatalf("quarter-final %s is a round-1 rematch", m.Code)
 		}
 	}
-	if len(seen) != 8 {
-		t.Fatal("the quarter-finals must hold eight different teams")
+	if b.Winners[0].Team.ID != w(3) || b.Winners[4].Team.ID != w(4) {
+		t.Fatal("the quarter-finals must store the winners' ranking they made")
 	}
 	// The second chance is locked now.
 	if res := ts.result(t, cookie, csrf, b.Chance[0].ID, url.Values{"a1": {"2"}, "b1": {"13"}, "note": {"x"}}); res.StatusCode != http.StatusConflict {
@@ -316,7 +337,10 @@ func TestSecondChanceFlow(t *testing.T) {
 	ts.draftTeams(t, cookie, csrf, 10)
 	ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"chance"}, "order": {"total"}, "bo": {"1"}, "final_bo": {"3"}}, cookie)
 	page := body(t, ts.get(t, "/bracket"))
-	for _, want := range []string{`class="flow"`, "Эрэмбэ 1", "2·1-ийн ялагч", "A-ийн ялагч", "E-ийн хожигдогч", "Ялагч · сугалаа", `class="fdraw"`} {
+	if strings.Contains(page, "Ялагч · сугалаа") || strings.Contains(page, `">Сугалаа</span>`) {
+		t.Error("the flow still shows the quarter-final draw")
+	}
+	for _, want := range []string{`class="flow"`, "Ялагч 1", "Ялагч 5", "Буцаж ирсэн 3", "Буцаж ирсэн 1", "A-ийн ялагч", "E-ийн хожигдогч", `class="fdraw"`, `px">Эрэмбэ</span>`, "Ялагчдын эрэмбэ"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the flow before the second chance lacks %q", want)
 		}
@@ -336,7 +360,7 @@ func TestSecondChanceFlow(t *testing.T) {
 	}
 	ts.post(t, "/admin/bracket/playoff", url.Values{"csrf": {csrf}, "bo": {"1"}, "semi_bo": {"3"}, "final_bo": {"3"}, "third_bo": {"3"}}, cookie)
 	page = body(t, ts.get(t, "/bracket"))
-	for _, want := range []string{`<span class="ftag">Эрэмбэ 1</span>`, `<span class="ftag">2·1</span>`, `<span class="ftag">2·2</span>`, `<span class="ftag">1·1</span>`, `class="frank"`, "→ 2·1"} {
+	for _, want := range []string{`<span class="ftag">Эрэмбэ 1</span>`, `<span class="ftag">2·1</span>`, `<span class="ftag">2·2</span>`, `<span class="ftag">Ялагч 1</span>`, `<span class="ftag">Ялагч 5</span>`, `class="frank"`, "→ 2·1", "→ A"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the flow after the draw lacks %q", want)
 		}

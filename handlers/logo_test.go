@@ -114,11 +114,17 @@ func TestCaptainLogoNeedsApproval(t *testing.T) {
 	if !strings.Contains(admin, "Хүлээгдэж буй лого") || !strings.Contains(admin, fmt.Sprintf(`action="/admin/teams/%d/logo/approve"`, team.ID)) {
 		t.Fatal("organizer does not see the waiting logo")
 	}
+	if page := body(t, ts.get(t, "/admin/bracket", org)); !strings.Contains(page, "Хүлээгдэж буй 1 лого") || !strings.Contains(page, `href="/admin/draft#logos"`) {
+		t.Fatal("the organizer's bracket page does not point at the waiting logo")
+	}
 	if res := act("approve"); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/admin/draft#logos" {
 		t.Fatalf("approve: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	if admin := body(t, ts.get(t, "/admin/draft", org)); strings.Contains(admin, "Хүлээгдэж буй лого") {
 		t.Fatal("approved logo still waiting")
+	}
+	if page := body(t, ts.get(t, "/admin/bracket", org)); strings.Contains(page, "Хүлээгдэж буй") {
+		t.Fatal("the bracket page still points at a logo once approved")
 	}
 
 	res := ts.get(t, logo)
@@ -163,9 +169,14 @@ func TestCaptainLogoNeedsApproval(t *testing.T) {
 	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, `<img class="mono logo" src="`+logo) {
 		t.Fatal("bracket lacks the logo")
 	}
-	// Once the bracket exists the captain cannot upload; the organizer can still approve or remove.
-	if res := ts.upload(t, csrf, pngFile(t, 64, 64), captain); !strings.Contains(res.Header.Get("Location"), "logo=locked") {
+	// The bracket's pairings are out: the captain still uploads until the organizer locks.
+	if res := ts.upload(t, csrf, pngFile(t, 64, 64), captain); res.Header.Get("Location") != "/register" {
 		t.Fatalf("upload after the bracket: %s", res.Header.Get("Location"))
+	}
+	// Once locked the captain cannot upload; the organizer can still approve or remove.
+	ts.post(t, "/admin/teams/lock", url.Values{"csrf": {orgCSRF}, "lock": {"1"}}, org)
+	if res := ts.upload(t, csrf, pngFile(t, 64, 64), captain); !strings.Contains(res.Header.Get("Location"), "logo=locked") {
+		t.Fatalf("upload once locked: %s", res.Header.Get("Location"))
 	}
 	if page := body(t, ts.get(t, "/register?logo=locked", captain)); !strings.Contains(page, logoErrors["locked"]) {
 		t.Fatal("locked message not shown")

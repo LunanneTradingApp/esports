@@ -190,6 +190,14 @@
   @media (max-width: 480px) { .pool th, .pool td { padding: 12px 6px; } .pool .lvl.none { font-size: .8rem; } }
   .tag { display: inline-block; margin-left: 8px; font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #fff; background: var(--red); padding: 2px 8px; vertical-align: 2px; }
   .tag.me { background: none; box-shadow: inset 0 0 0 1.5px #fff; }
+  /* The signed-in viewer on the draft board and their team on the bracket. */
+  .team.mine { box-shadow: inset 0 0 0 2px rgba(255,255,255,.7); }
+  .team li.me { background: rgba(255,255,255,.08); }
+  .team li.me .tag.me { flex: none; margin-left: auto; font-size: .62rem; padding: 2px 6px; }
+  .m-side.mine { box-shadow: inset 3px 0 0 #fff; }
+  .m-side.mine .tn { color: #fff; font-weight: 800; }
+  tr.mine td { background: rgba(255,255,255,.07); }
+  li.mine { box-shadow: inset 3px 0 0 #fff; }
   .bar nav { display: flex; align-items: center; gap: 20px; }
   .bar nav a { color: #fff; font-weight: 800; text-decoration: none; text-underline-offset: 4px; }
   .bar nav a:hover { text-decoration: underline; }
@@ -316,6 +324,8 @@
   body.obs .wheel { flex-basis: 560px; }
 
   /* the captain whose turn it is picks here */
+  .signin-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 16px; padding: 14px 18px; background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .signin-note .btn { margin-left: auto; }
   .my-turn { padding: 20px 24px; background: var(--panel); box-shadow: inset 0 0 0 2px var(--red); }
   .my-turn h2 { margin: 0 0 6px; font-size: 1.4rem; }
   .my-turn p { color: var(--text); }
@@ -325,6 +335,9 @@
   .pick-grid button:hover, .pick-grid button:focus-visible { box-shadow: inset 0 0 0 2px var(--red); background: #1f1f24; }
   .pick-grid .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pick-grid small { color: var(--muted); font-weight: 600; font-size: .75rem; }
+  .pick-grid .sure { display: none; flex: 1 0 100%; padding: 6px 8px; background: var(--red); color: #fff; font-size: .78rem; font-weight: 800; text-align: center; }
+  .pick-grid form.armed button { flex-wrap: wrap; box-shadow: inset 0 0 0 2px var(--red); background: rgba(233,2,50,.16); }
+  .pick-grid form.armed .sure { display: block; }
   .captains .row { max-width: 420px; }
   .captains select { flex: 1; }
   form.inline { display: inline-block; margin: 12px 0 8px; }
@@ -368,7 +381,7 @@
   .flow-lines path { fill: none; stroke: #3a3a42; stroke-width: 2; }
   .flow-lines path.drop { stroke: var(--red); stroke-dasharray: 6 5; opacity: .75; }
   .flow .fh { margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 1rem; letter-spacing: .06em; text-align: center; }
-  .flow .fh.lane { text-align: left; color: var(--muted); border-bottom: 1px dashed #5a2a33; }
+  .flow .fh.lane { text-align: left; color: var(--muted); border-bottom: 1px dashed #5a2a33; padding-left: 28px; } /* clear of the losers' line at x 14 */
   .ftag { flex: none; margin: 0 8px 0 4px; font-size: .66rem; font-weight: 700; letter-spacing: .04em; color: #8a8a93; white-space: nowrap; }
   .flow .frank { background: #18181c; box-shadow: inset 0 0 0 1px #2c2c33; }
   .flow .m-side { font-size: .88rem; }
@@ -377,7 +390,10 @@
   .flow .frank .m-side { padding-right: 0; }
   .flow .frank .m-side.up { background: rgba(233,2,50,.12); }
   .flow .frank .rk { width: 16px; color: #8a8a93; font-style: italic; }
-  .flow .frank .to { width: 56px; font-size: .72rem; font-weight: 700; color: #8a8a93; text-align: center; }
+  .losers small.drawn { display: block; font-size: .7rem; }
+  .logo-notice { padding: 12px 16px; background: var(--panel); box-shadow: inset 3px 0 0 var(--red); }
+  @media (max-width: 560px) { .winners .score { display: none; } }
+  .flow .frank .to { width: 80px; font-size: .72rem; font-weight: 700; color: #8a8a93; text-align: center; }
   .flow .frank-wait { margin: 0; padding: 12px 14px 16px; font-size: .85rem; }
   .flow .fnote { margin: 0; font-size: .8rem; font-weight: 700; color: var(--text); }
   .flow .fnote span { color: #e2627c; }
@@ -428,6 +444,9 @@
   .logo-row p { flex: 1; min-width: 0; margin: 0; }
   .logo-row form { margin: 0; }
   .logo-form { margin-top: 28px; }
+  .team-standing { margin: 0 0 20px; padding: 14px 18px; background: var(--panel); box-shadow: inset 3px 0 0 var(--red); }
+  .team-standing.out { box-shadow: inset 3px 0 0 #5a5a63; color: var(--muted); }
+  .team-standing.out strong { color: var(--text); }
   .logo-wait { display: flex; align-items: center; gap: 14px; margin: 8px 0 12px; }
   .logo-wait img { flex: none; border-radius: 6px; background: #1d1d22; }
   .logo-wait p { margin: 0; color: var(--muted); }

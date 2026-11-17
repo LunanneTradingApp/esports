@@ -39,6 +39,8 @@ type Tournament struct {
 	// BracketDrawnAt is when the bracket was made by a shuffle draw; the bracket pages play the draw
 	// for viewers in the first minute after it. Nil for a bracket seeded by level total.
 	BracketDrawnAt *time.Time
+	// TeamsLockedAt is when an organizer locked team names and logos; nil while captains can change them.
+	TeamsLockedAt *time.Time
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -59,6 +61,9 @@ type Team struct {
 	// ChanceRank is the team's place among the round-1 losers of the second-chance format, 1 = most rounds
 	// won (ties drawn); nil for every other team and format.
 	ChanceRank *int
+	// WinRank is the team's place among the round-1 winners of the second-chance format, which seeds the
+	// quarter-finals: 1 = the biggest win (ties drawn), a forfeit win last; nil for every other team and format.
+	WinRank *int
 	// LogoAt is when the team's current logo was approved; nil while the team has none. Its time is in the
 	// logo's address, so a new logo is never served from a browser's cache of the old one.
 	LogoAt *time.Time

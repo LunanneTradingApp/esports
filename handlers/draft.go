@@ -202,6 +202,7 @@ type draftState struct {
 	Rail       []railStep
 	FreshPick  int    // number of a pick made seconds ago, which the boards animate; set by the handler
 	Version    string // changes whenever anything on the board does, so a poll can skip unchanged boards
+	Viewer     uint   // the signed-in player looking at the public board, marked on it; 0 otherwise
 	Spun       int    // teams the wheel has placed
 	NeedSpin   bool   // the next pick waits for the wheel to name the team that makes it
 	Spinning   bool   // the wheel was just spun and is still turning on viewers' screens; set by the handler
@@ -818,6 +819,8 @@ type publicDraft struct {
 	OBS    bool
 	MyTurn bool
 	CSRF   string
+	// SignedOut viewers get a sign-in, since a captain sees the pick buttons only when signed in.
+	SignedOut bool
 }
 
 // publicBoard loads the board as a viewer sees it now.
@@ -829,8 +832,13 @@ func (s *Server) publicBoard(c fiber.Ctx) (publicDraft, error) {
 	now := s.Now()
 	state.applySpin(now)
 	state.markFresh(now)
+	if me, _ := s.Current(c); me != nil && c.Query("obs") != "1" {
+		state.Viewer = me.ID // marks their row and team; the overlay marks nobody
+	}
 	page := publicDraft{Draft: state, OBS: c.Query("obs") == "1"}
-	if me, session := s.Current(c); me != nil && !page.OBS {
+	me, session := s.Current(c)
+	page.SignedOut = me == nil && !page.OBS
+	if me != nil && !page.OBS {
 		if turn := state.TurnTeam(); turn != nil && turn.CaptainPlayerID == me.ID {
 			page.MyTurn, page.CSRF = true, session.CSRFToken
 		}
@@ -879,6 +887,8 @@ type teamCardData struct {
 	Fresh  int
 	Empty  []struct{} // slots no pick will fill
 	Size   int        // places on the team, for the «3/5» count on a live card; 0 outside a live draft
+	Me     uint       // the signed-in viewer, whose row reads «Та»; 0 for none
+	Mine   bool       // the viewer is on this team
 }
 
 func teamCard(d draftState, i int) teamCardData {
@@ -888,12 +898,14 @@ func teamCard(d draftState, i int) teamCardData {
 		Team: t, Turn: i == d.Turn, PickNo: d.PickNo, Fresh: d.FreshPick,
 		Empty: make([]struct{}, max(size-len(t.Members)-len(t.Upcoming), 0)),
 		Size:  size,
+		Me:    d.Viewer,
+		Mine:  d.Viewer != 0 && slices.ContainsFunc(t.Members, func(m draftMember) bool { return m.PlayerID == d.Viewer }),
 	}
 }
 
-// teamCardOf is a team card outside a live draft: no turn marker, no empty slots.
-func teamCardOf(t *draftTeam) teamCardData {
-	return teamCardData{Team: *t}
+// teamCardOf is a team card outside a live draft: no turn marker, no empty slots; me's row reads «Та».
+func teamCardOf(t *draftTeam, me uint) teamCardData {
+	return teamCardData{Team: *t, Me: me}
 }
 
 // byTotal orders teams strongest first, then by wheel order; the bracket seeds from it.

@@ -20,7 +20,7 @@
 {{define "flow"}}{{with .}}<div class="flow-wrap"><div class="flow" style="width:{{.Width}}px;height:{{.Height}}px">
   <svg class="flow-lines" viewBox="{{.ViewBox}}" aria-hidden="true">{{range .Paths}}<path d="{{.}}"></path>{{end}}{{range .Drops}}<path class="drop" d="{{.}}"></path>{{end}}</svg>
   {{range .Heads}}<h2 class="fh{{if .Lane}} lane{{end}}" style="left:{{.X}}px;top:{{.Y}}px;width:{{.W}}px">{{.Text}}</h2>{{end}}
-  <span class="fdraw" style="left:{{.DrawX}}px;top:{{.DrawY}}px">Сугалаа</span>
+  <span class="fdraw" style="left:{{.DrawX}}px;top:{{.DrawY}}px">Эрэмбэ</span>
   <div class="fcup" style="left:{{.CupX}}px;top:{{.CupY}}px" aria-hidden="true"></div>
   {{range .Cards}}<div class="fm" style="left:{{.X}}px;top:{{.Y}}px;width:{{.W}}px">{{template "matchcard" .M}}</div>{{end}}
   <div class="frank" style="left:{{.RankX}}px;top:{{.RankY}}px;width:{{.RankW}}px">
@@ -28,13 +28,27 @@
     {{range .Rows}}<div class="m-side{{if eq .Rank 1}} up{{end}}" data-team="{{.Team.ID}}"><b class="rk">{{.Rank}}</b>{{template "mono" .Team}}<span class="tn" data-roll>{{.Team.Short}}</span>{{if .Drawn}}<span class="ftag">сугалаа</span>{{end}}<b class="sc">{{.Rounds}}</b><span class="to">{{.Target}}</span></div>
     {{else}}<p class="dim frank-wait">1-р тойрог дуусахад хожигдсон 5 багийг авсан round-аар нь энд эрэмбэлнэ.</p>{{end}}
   </div>
+  <div class="frank" style="left:{{.WinX}}px;top:{{.WinY}}px;width:{{.WinW}}px">
+    <p class="m-label"><span class="mcode">Эрэмбэ</span><span>1-р тойргийн оноо · зөрүү</span></p>
+    {{range .WinRows}}<div class="m-side" data-team="{{.Team.ID}}"><b class="rk">{{.Rank}}</b>{{template "mono" .Team}}<span class="tn" data-roll>{{.Team.Short}}</span>{{if .Drawn}}<span class="ftag">сугалаа</span>{{end}}<span class="ftag">{{.Score}}</span><b class="sc">{{template "diff" .}}</b><span class="to">{{.Target}}</span></div>
+    {{else}}<p class="dim frank-wait">1-р тойрог дуусахад ялагч 5 багийг зөрүүгээр нь энд эрэмбэлж, шөвгийн 8-ын байрыг нь тогтооно.</p>{{end}}
+  </div>
   {{range .Notes}}<p class="fnote" style="left:{{.X}}px;top:{{.Y}}px">{{.Text}}<br><span>{{.Sub}}</span></p>{{end}}
 </div></div>{{end}}{{end}}
+
+{{/* A round-1 winner's difference: +8, or a dash for a forfeit. */}}
+{{define "diff"}}{{if .Forfeit}}—{{else if gt .Diff 0}}+{{.Diff}}{{else}}{{.Diff}}{{end}}{{end}}
+
+{{/* The second-chance format's round-1 winners, best first; their rank seeds the quarter-finals. */}}
+{{define "winners"}}<div class="scroll"><table class="pool standings losers winners">
+  <tr><th>#</th><th>Баг</th><th class="score" title="1-р тойргийн оноо">Оноо</th><th title="BO1-д round-ын, урт тоглолтод map-ын зөрүү">Зөрүү</th><th title="Шөвгийн 8-ын тоглолт">Ш8</th></tr>
+  {{range .}}<tr data-team="{{.Team.ID}}"><td class="n place">{{.Rank}}</td><td class="name"><span class="team-cell">{{template "mono" .Team}}<span data-roll>{{.Team.Label}}</span></span></td><td class="score">{{.Score}}</td><td>{{template "diff" .}}{{if .Drawn}}<small class="dim drawn">сугалаа</small>{{end}}</td><td class="dim">{{.Code}}</td></tr>{{end}}
+</table></div>{{end}}
 
 {{/* The second-chance format's round-1 losers, by rounds won in their loss; a draw settled a tie. */}}
 {{define "losers"}}<div class="scroll"><table class="pool standings losers">
   <tr><th>#</th><th>Баг</th><th title="1-р тойрогт хожигдсон тоглолтдоо авсан round">Round</th><th>Дараа нь</th></tr>
-  {{range .}}<tr data-team="{{.Team.ID}}"><td class="n place">{{.Rank}}</td><td class="name"><span class="team-cell">{{template "mono" .Team}}<span data-roll>{{.Team.Label}}</span></span></td><td>{{.Rounds}}</td><td class="dim">{{if eq .Rank 1}}Шөвгийн 8{{else}}2-р боломж{{end}}{{if .Drawn}} · сугалаагаар{{end}}</td></tr>{{end}}
+  {{range .}}<tr data-team="{{.Team.ID}}"><td class="n place">{{.Rank}}</td><td class="name"><span class="team-cell">{{template "mono" .Team}}<span data-roll>{{.Team.Label}}</span></span></td><td>{{.Rounds}}{{if .Drawn}}<small class="dim drawn">сугалаа</small>{{end}}</td><td class="dim">{{if eq .Rank 1}}Шөвгийн 8{{else}}2-р боломж{{end}}</td></tr>{{end}}
 </table></div>{{end}}
 
 {{define "results"}}{{with .Champion}}<section class="champ">
@@ -85,6 +99,9 @@
   <section class="chance-stage">
     {{if not (and .OBS $b.Chance)}}<h2>1-р <em>тойрог</em></h2>
     <div class="g-matches">{{range $b.Opening}}{{template "matchcard" .}}{{end}}</div>{{end}}
+    {{if and $b.Winners (not .OBS)}}<h2>Ялагчдын <em>эрэмбэ</em></h2>
+    {{template "winners" $b.Winners}}
+    <p class="dim">1-р тойрогт хожсон зөрүүгээр, тэнцвэл авсан round-аар, тэр нь ч тэнцвэл сугалаагаар эрэмбэлсэн; ирээгүй багийн эсрэг хожсон баг хамгийн сүүлд. Ялагч 1 хамгийн сул буцаж ирсэн багтай, 2 нь дунд, 3 нь хамгийн хүчтэйтэй, 4, 5 хоорондоо тоглоно. Оногдох баг 1-р тойрогт таарсан баг бол түүний оронд дараагийнх нь оногдож, дахин тоглохгүй.</p>{{end}}
     {{if $b.Losers}}<h2>Хожигдогчдын <em>эрэмбэ</em></h2>
     {{template "losers" $b.Losers}}
     <p class="dim">Хожигдсон тоглолтдоо авсан round-аар эрэмбэлсэн, тэнцсэн бол сугалаагаар. 1-р байр шөвгийн 8-д шууд гарна, 2–5-р байр 2-р боломжид тоглоно.</p>{{end}}
@@ -101,7 +118,16 @@
 {{define "bracket"}}{{template "top" "Bracket"}}
 <body{{if .OBS}} class="obs obs-bracket"{{end}}>
 {{if not .OBS}}<header class="bar">{{template "brand"}}<nav>{{template "soundtoggle"}}<a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>{{end}}
-<main class="wide">
+<main class="wide"{{with .MyTeam}} data-my-team="{{.}}"{{end}}>
+  {{if .MyTeam}}<script>
+    // The viewer's team stands out wherever it appears; the board's refreshes are marked again.
+    (() => {
+      const id = document.querySelector('main[data-my-team]').dataset.myTeam;
+      const mark = () => document.querySelectorAll('[data-team="' + id + '"]').forEach(e => e.classList.add('mine'));
+      addEventListener('DOMContentLoaded', mark);
+      document.addEventListener('htmx:afterSettle', mark);
+    })();
+  </script>{{end}}
   {{if not .OBS}}<h1>Тоглолтын <em>оноолт</em></h1>{{end}}
   {{template "bracketboard" .}}
 </main>
@@ -161,6 +187,21 @@
   {{end}}
 </div>{{end}}
 
+{{/* The organizer's lock on team names and logos; .Back is the page to come back to. */}}
+{{define "teamlock"}}<section id="team-lock" class="team-lock">
+  <h2>Багийн нэр, <em>лого</em></h2>
+  <form method="post" action="/admin/teams/lock" class="inline">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="{{.Back}}">
+    {{if .Locked}}<input type="hidden" name="lock" value="0">
+    <p>Түгжээтэй: ахлагчид нэр, логогоо солих боломжгүй. Та өөрөө солих, логог зөвшөөрөх боломжтой.</p>
+    <button class="btn small">Түгжээг нээх</button>
+    {{else}}<input type="hidden" name="lock" value="1">
+    <p class="dim">Нээлттэй: ахлагчид нэрээ сольж, лого оруулж болно. Тэмцээн эхлэхээс өмнө түгжинэ үү.</p>
+    <button class="btn small">Багийн нэр, лого түгжих</button>
+    {{end}}
+  </form>
+</section>{{end}}
+
 {{define "adminbracket"}}{{template "top" "Bracket"}}
 <body>
 <header class="bar">{{template "brand"}}<div class="bar-actions">{{template "soundtoggle"}}{{template "logout" .CSRF}}</div></header>
@@ -168,6 +209,8 @@
   <h1>Тоглолтын <em>оноолт</em></h1>
   {{template "adminnav" "bracket"}}
   {{$csrf := .CSRF}}{{$b := .Bracket}}
+  {{if $b.Draft.Teams}}{{template "teamlock" (teamlock $csrf $b.Tournament.TeamsLockedAt "bracket")}}{{end}}
+  {{with .PendingLogos}}<p class="logo-notice">Хүлээгдэж буй {{.}} лого байна. <a href="/admin/draft#logos">Draft хуудаснаас зөвшөөрнө</a></p>{{end}}
   <datalist id="maps"><option>Ancient</option><option>Anubis</option><option>Dust2</option><option>Inferno</option><option>Mirage</option><option>Nuke</option><option>Overpass</option><option>Train</option></datalist>
 
   {{if not $b.Matches}}
@@ -225,10 +268,11 @@
     {{if and $b.OpeningDone (not $b.Chance)}}
     <form method="post" action="/admin/bracket/chance" class="setup">
       <input type="hidden" name="csrf" value="{{$csrf}}">
-      <p class="dim">Хожигдсон 5 багийг хожигдсон тоглолтдоо авсан round-аар эрэмбэлнэ, тэнцсэн бол сугалаагаар. 1-р байр шөвгийн 8-д шууд гарна, 2-р байр 5-р байртай, 3-р байр 4-р байртай тоглоно.</p>
+      <p class="dim">Хожигдсон 5 багийг хожигдсон тоглолтдоо авсан round-аар эрэмбэлнэ, тэнцсэн бол сугалаагаар. 1-р байр шөвгийн 8-д шууд гарна, 2-р байр 5-р байртай, 3-р байр 4-р байртай тоглоно. Ялагч 5 багийг мөн зөрүүгээр нь эрэмбэлж, шөвгийн 8-ын байрыг нь тогтооно.</p>
       <button class="btn">2-р боломж үүсгэх</button>
     </form>
     {{end}}
+    {{if $b.Winners}}<h2>Ялагчдын <em>эрэмбэ</em></h2>{{template "winners" $b.Winners}}{{end}}
     {{if $b.Losers}}<h2>Хожигдогчдын <em>эрэмбэ</em></h2>{{template "losers" $b.Losers}}{{end}}
     {{if $b.Chance}}
     <h2>2-р <em>боломж</em></h2>
@@ -251,7 +295,7 @@
         <label>3-р байр <select name="third_bo"><option value="3">BO3</option><option value="1">BO1</option><option value="5">BO5</option></select></label>
         <label>Финал <select name="final_bo"><option value="3">BO3</option><option value="1">BO1</option><option value="5">BO5</option></select></label>
       </div>
-      <p class="dim">1-р тойргийн ялагчдыг сугалаагаар 1-р байрын хожигдогч болон 2-р боломжийн хоёр ялагчтай хослуулна. 1-р тойрогт тоглосон баг дахин тулахгүй. Үлдсэн хоёр ялагч хоорондоо тоглоно.</p>
+      <p class="dim">Ялагчдын эрэмбээр хослуулна: ялагч 1 хамгийн сул буцаж ирсэн багтай (A), 2 нь дундтай (C), 3 нь хамгийн хүчтэйтэй (D), 4, 5 хоорондоо (B). Буцаж ирсэн багуудыг хожигдогчдын эрэмбээр жагсаана. Оногдох баг 1-р тойрогт таарсан баг бол түүний оронд дараагийнх нь оногдож, дахин тулахгүй. A, B-ийн ялагчид, C, D-ийн ялагчид хагас шигшээд тулна.</p>
       <button class="btn">Шөвгийн 8 үүсгэх</button>
     </form>
     {{end}}
