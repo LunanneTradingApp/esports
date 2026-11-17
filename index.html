@@ -96,7 +96,8 @@
   .hero-reg span { white-space: nowrap; }
   .hero-reg { margin-top: 14px; font-size: 1.05rem; font-weight: 600; color: #fff; }
   .hero-reg b { font-weight: 900; }
-  .draft-label { margin-top: 30px; color: #fff; font-weight: 700; letter-spacing: .28em; }
+  .cup-label { margin-top: 30px; color: #fff; font-weight: 700; letter-spacing: .28em; }
+  .cup-label.started { margin-bottom: 30px; }
   .countdown { display: flex; gap: clamp(18px, 2.4vw, 34px); margin: 8px 0 30px; }
   .countdown b { display: block; font-size: clamp(2rem, 3.6vw, 3.2rem); font-weight: 900; font-style: italic; line-height: 1.05; font-variant-numeric: tabular-nums; }
   .countdown .label { color: #fff; letter-spacing: .2em; font-weight: 700; font-size: .75rem; }
@@ -113,8 +114,8 @@
     h1 .l2 { animation-delay: .63s; }
     h1 .l3 { animation-delay: .71s; }
     @keyframes slam { from { opacity: 0; transform: scale(1.4) skewX(-8deg); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
-    .chips, .hero-reg, .draft-label, .countdown, .hero .pill { animation: settle .45s var(--ease-out) .9s both; }
-    .draft-label, .countdown { animation-delay: .98s; }
+    .chips, .hero-reg, .cup-label, .countdown, .hero .pill { animation: settle .45s var(--ease-out) .9s both; }
+    .cup-label, .countdown { animation-delay: .98s; }
     .hero .pill { animation-delay: 1.06s; }
     @keyframes settle { from { opacity: 0; transform: translateY(12px); } }
   }
@@ -132,7 +133,8 @@
     .chips { margin-top: 20px; align-items: center; }
     .chip { font-size: clamp(.8rem, 3.6vw, 1rem); }
     .chip-game { font-size: .75rem; }
-    .draft-label { margin-top: 22px; }
+    .cup-label { margin-top: 22px; }
+    .cup-label.started { margin-bottom: 24px; }
     .countdown { justify-content: center; margin-bottom: 24px; }
     @media (prefers-reduced-motion: no-preference) {
       @keyframes cut { from { clip-path: polygon(0 100%, 100% 100%, 100% 100%, 0 100%); } }
@@ -300,14 +302,14 @@
       <h1><span class="l1">LUNANNE</span><span class="l2">CS2 CUP</span><span class="l3">2026</span></h1>
       <p class="chips"><span class="chip chip-game">Counter-Strike 2</span><span class="chip">21–22 Nov · Online · 5v5</span></p>
       <p class="hero-reg"><b>Бүртгэл нээлттэй</b> · <span>%CLOSE_AT% хүртэл</span></p>
-      <p class="label draft-label">Draft хүртэл · 11.16, 19:00</p>
-      <div class="countdown" id="countdown" role="timer" aria-label="Draft хүртэлх хугацаа">
+      <p class="label cup-label">Тэмцээн хүртэл · 11.21, 10:00</p>
+      <div class="countdown" id="countdown" role="timer" aria-label="Тэмцээн эхлэх хүртэлх хугацаа">
         <div><b data-u="d">--</b><span class="label">Өдөр</span></div>
         <div><b data-u="h">--</b><span class="label">Цаг</span></div>
         <div><b data-u="m">--</b><span class="label">Мин</span></div>
         <div><b data-u="s">--</b><span class="label">Сек</span></div>
       </div>
-      <a href="/register" class="pill">Бүртгүүлэх<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a href="/bracket" class="pill">Bracket<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
     </div>
   </div>
 </header>
@@ -419,7 +421,7 @@
 
 <script>
   // Draft: 16 Nov 2026, 19:00 Ulaanbaatar time; fixed offset so players abroad see the same moment
-  const target = new Date('2026-11-16T19:00:00+08:00').getTime();
+  const target = new Date('2026-11-21T10:00:00+08:00').getTime();
   const units = Object.fromEntries([...document.querySelectorAll('[data-u]')].map(el => [el.dataset.u, el]));
   const pad = n => String(n).padStart(2, '0');
   const moves = !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -428,7 +430,10 @@
   function tick() {
     const t = (target - Date.now()) / 1000;
     if (t <= 0) {
-      document.querySelectorAll('.draft-label, .countdown').forEach(el => el.remove());
+      // The cup has started: the label says so and keeps the countdown's room above the button.
+      document.querySelector('.countdown')?.remove();
+      const label = document.querySelector('.cup-label');
+      if (label) { label.textContent = 'Тэмцээн явагдаж байна'; label.classList.add('started'); }
       return clearInterval(timer);
     }
     units.d.textContent = pad(Math.floor(t / 86400));

@@ -455,3 +455,20 @@ func TestFaceitLookupAndLinks(t *testing.T) {
 		t.Fatalf("hand-set nickname %q", missing.FaceitNick)
 	}
 }
+
+// Before the cup, the hero counts down to its first match and leads to the bracket, for guests and players.
+func TestHomeHeroCountsDownToCup(t *testing.T) {
+	ts := newTestServer(t)
+	ts.Now = func() time.Time { return rules.Close }
+	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusCompleted}))
+	for _, page := range []string{body(t, ts.get(t, "/")), body(t, ts.get(t, "/", cookie))} {
+		for _, want := range []string{"Тэмцээн хүртэл · 11.21, 10:00", "2026-11-21T10:00:00+08:00", `href="/bracket" class="pill">Bracket`} {
+			if !strings.Contains(page, want) {
+				t.Errorf("hero lacks %q", want)
+			}
+		}
+		if strings.Contains(page, "Draft хүртэл") {
+			t.Error("hero still counts down to the draft")
+		}
+	}
+}
