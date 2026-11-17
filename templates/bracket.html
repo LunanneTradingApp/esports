@@ -3,6 +3,10 @@
 {{define "side"}}{{if .T}}<div class="m-side{{if .Won}} win{{else if .Lost}} lost{{end}}" data-team="{{.T.ID}}">{{template "mono" .T}}<span class="tn" title="{{.T.Label}}" data-roll>{{if .Short}}{{.T.Short}}{{else}}{{.T.Label}}{{end}}</span>{{with .Tag}}<span class="ftag">{{.}}</span>{{end}}<b class="sc">{{.Score}}</b></div>{{else}}<div class="m-side tbd"><span class="mono empty" aria-hidden="true"></span><span class="tn">{{if .Bye}}Bye{{else if .Hint}}{{.Hint}}{{else}}Тодроогүй{{end}}</span><b class="sc"></b></div>{{end}}{{end}}
 
 {{/* A match: a label line above the card (code, time or format, maps once played), then the two teams. */}}
+{{/* Whether the server a match was loaded on is reporting: its last word with the round and score, or a
+     warning when it never spoke or went quiet. The admin page refreshes these lines as the server reports. */}}
+{{define "livelink"}}{{with .Link}}<p class="srv srv-{{or .State "none"}}" data-livelink="{{$.M.ID}}" role="status">{{if eq .State "live"}}<i></i>Сервер мэдээлэл илгээж байна · <span data-ago="{{.At.UnixMilli}}">саяхан</span> · {{if .Paused}}Пауз{{else if eq .Phase "veto"}}Warmup, тоглогчид бэлтгэж байна{{else if eq .Phase "live"}}R {{.Round}} · <b>{{.Score1}}:{{.Score2}}</b>{{else}}Дууссан{{end}}{{else if eq .State "quiet"}}<i></i>Сервер <span data-ago="{{.At.UnixMilli}}">хэсэг хугацаанд</span> мэдээлэл илгээгээгүй.{{if eq .Phase "veto"}} Warmup бол хэвийн.{{else}} Map явж байгаа бол серверийг шалгана уу.{{end}}{{else if eq .State "loading"}}<i></i>Серверт ачаалсан, мэдээлэл хүлээж байна…{{else if eq .State "waiting"}}<i></i>Серверт ачаалсан ч мэдээлэл ирээгүй. Мөрийг Console-д дахин тавиад, болохгүй бол серверийн Console-оос MatchZy-ийн алдааг харна уу.{{end}}</p>{{end}}{{end}}
+
 {{define "matchcard"}}<div class="m-wrap">
   <p class="m-label">{{if .Live}}<a class="live-tag" href="/matches/{{.ID}}">{{if .Live.Paused}}Пауз{{else if eq .Live.Phase "veto"}}Veto{{else}}Live{{end}}</a>{{else if .Next}}<b>Дараагийн</b>{{end}}{{if and (not .Live) .Veto .Veto.Turn}}<a class="veto-tag" href="/matches/{{.ID}}">Veto</a>{{end}}{{if and .Team1 .Team2}}<a class="mcode" href="/matches/{{.ID}}">{{.Code}}</a>{{else}}<span class="mcode">{{.Code}}</span>{{end}}{{with .ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}{{if .BestOf}}<span>BO{{.BestOf}}</span>{{end}}{{with .Live}}{{if .Map}}<span class="maps">{{.MapName}} {{.Score1}}:{{.Score2}}</span>{{end}}{{end}}{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
   <article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
@@ -242,6 +246,7 @@
     {{range .LiveLoads}}{{$l := .}}<div class="live-load">
       <p class="m-label"><span class="mcode">{{.M.Code}}</span><span>{{.M.Team1.Label}} — {{.M.Team2.Label}}</span><span>BO{{.M.BestOf}}</span>{{if .M.Live}}<a class="live-tag" href="/matches/{{.M.ID}}">Live</a>{{end}}</p>
       <div class="cmd"><code>{{.Command}}</code><button type="button" class="copy" data-command="{{.Command}}" aria-live="polite">Хуулах</button></div>
+      {{template "livelink" .}}
       {{with .Missing}}<p class="warn">Steam ID байхгүй тул MatchZy серверт оруулахгүй: {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
       {{with .M.Veto}}<div class="veto-admin">
         {{if .Done}}<p class="ok">Veto дууссан: {{range $i, $mp := .Plays}}{{if $i}} → {{end}}<b>{{maplabel $mp}}</b>{{end}}{{if .Served}} · серверт ачаалсан{{end}}</p>
@@ -266,6 +271,27 @@
       {{if $b.Tournament.LiveToken}}<span class="dim">Шинэ token үүсгэвэл серверт аль хэдийн ачаалсан тоглолт мэдээлэл илгээхээ болино: тэр тоглолтыг шинэ мөрөөр дахин ачаална.</span>{{end}}
     </form>
     <script>
+      (() => {
+        const ago = ms => {
+          const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+          return s < 60 ? `${s} сек өмнө` : `${Math.floor(s / 60)} мин өмнө`;
+        };
+        const tick = () => document.querySelectorAll('[data-ago]').forEach(el => { el.textContent = ago(+el.dataset.ago); });
+        const reload = async () => {
+          try {
+            const page = new DOMParser().parseFromString(await (await fetch('/admin/bracket', { cache: 'no-store' })).text(), 'text/html');
+            document.querySelectorAll('[data-livelink]').forEach(el => {
+              const fresh = page.querySelector(`[data-livelink="${el.dataset.livelink}"]`);
+              if (fresh) el.replaceWith(fresh);
+            });
+            tick();
+          } catch (e) { /* offline for a moment: the next reload catches up */ }
+        };
+        tick();
+        setInterval(tick, 1000);
+        setInterval(reload, 15000);
+        if (window.EventSource) new EventSource('/live').addEventListener('change', reload);
+      })();
       document.addEventListener('click', e => {
         const b = e.target.closest('[data-command]');
         if (!b) return;

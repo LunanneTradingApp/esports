@@ -317,6 +317,7 @@ type LiveMatch struct {
 	Notes     string `gorm:"not null;default:''"` // JSON: the game log's other lines (bomb, disconnect, restore), newest first
 	BombAt    *time.Time                        // when the bomb went down this round; nil when none is planted
 	BombSite  string `gorm:"not null;default:''"`
+	HeardAt   time.Time // when the server last reported, by the site's clock
 	UpdatedAt time.Time
 }
 

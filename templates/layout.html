@@ -697,7 +697,7 @@
     .wv-side { min-width: 0; flex: 1; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .wv-now::before, .is-going .wv-act, .is-new .wv-card, .sb-bomb.low { animation: none; }
+    .wv-now::before, .is-going .wv-act, .is-new .wv-card, .sb-bomb.low, .srv-live i { animation: none; }
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
     button.wv-card:hover, button.wv-card:focus-visible, .wv-side:hover, .wv-side:focus-visible, button.wv-card:hover .wv-img, button.wv-card:focus-visible .wv-img { transform: none; }
   }
@@ -791,6 +791,15 @@
   .cmd { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
   .cmd code { flex: 1; min-width: 0; padding: 8px 10px; background: var(--ink); box-shadow: inset 0 0 0 1px var(--line); font-size: .78rem; overflow-x: auto; white-space: nowrap; color: var(--muted); }
   .live-load .warn { margin: 8px 0 0; color: var(--red-text); font-size: .85rem; }
+  .srv { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; max-width: none; font-size: .85rem; color: var(--muted); }
+  .srv i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .srv b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .srv-live { color: #6fd08c; }
+  .srv-live i { animation: pulse 1.4s ease-in-out infinite; }
+  .srv-loading { color: var(--muted); }
+  .srv-quiet { color: #f0c05a; }
+  .srv-waiting { color: var(--red-text); font-weight: 700; }
+  .srv-none { display: none; }
   .veto-admin { margin-top: 8px; display: grid; gap: 8px; }
   .veto-admin p { margin: 0; font-size: .85rem; max-width: none; }
   .veto-admin .ok { color: var(--muted); }

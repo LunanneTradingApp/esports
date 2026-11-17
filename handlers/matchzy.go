@@ -509,6 +509,7 @@ func (s *Server) apiMatchzyEvents(c fiber.Ctx) error {
 		if err := s.applyEvent(tx, &m, &live, e); err != nil {
 			return err
 		}
+		live.HeardAt = s.Now()
 		return tx.Save(&live).Error
 	})
 	switch {
@@ -902,6 +903,7 @@ type liveLoad struct {
 	M       matchView
 	Command string
 	Missing []string
+	Link    liveLink // whether the server it was loaded on is reporting
 }
 
 // liveLoads lists the ready matches with the line that loads each on the server.
@@ -926,6 +928,20 @@ func (s *Server) liveLoads(b bracketState) ([]liveLoad, error) {
 		}
 		out = append(out, l)
 	})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint, len(out))
+	for i, l := range out {
+		ids[i] = l.M.ID
+	}
+	links, err := s.liveLinks(ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Link = links[out[i].M.ID]
+	}
 	slices.SortStableFunc(out, func(a, b liveLoad) int {
 		if earlier(a.M.Match, b.M.Match) {
 			return -1
