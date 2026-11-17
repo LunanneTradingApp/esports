@@ -394,3 +394,64 @@ func TestVetoBoardVersion(t *testing.T) {
 		t.Fatalf("after a ban: %d", res.StatusCode)
 	}
 }
+
+func TestVetoAdminActs(t *testing.T) {
+	ts, m, _, cookie, csrf := vetoCup(t, "1")
+	path := fmt.Sprintf("/admin/matches/%d/veto", m.ID)
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"0"}, "choice": {"de_ancient"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer step: %d", res.StatusCode)
+	}
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"0"}, "choice": {"de_anubis"}}, cookie); res.StatusCode != http.StatusConflict {
+		t.Fatalf("stale organizer step: %d", res.StatusCode)
+	}
+	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 1 || v.Steps[0].Side != 1 || v.Steps[0].By != "900" {
+		t.Fatalf("steps %+v", v.Steps)
+	}
+	// Team 2's turn now: the organizer acts for team 2.
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"1"}, "choice": {"de_anubis"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("second organizer step: %d", res.StatusCode)
+	}
+	if v := ts.vetoOf(t, m.ID); v.Steps[1].Side != 2 {
+		t.Fatalf("steps %+v", v.Steps)
+	}
+}
+
+func TestVetoAdminRestart(t *testing.T) {
+	ts, m, token, cookie, csrf := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	ts.config(t, m.ID, token)
+	path := fmt.Sprintf("/admin/matches/%d/veto/reset", m.ID)
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("restart without a note: %d", res.StatusCode)
+	}
+	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 6 {
+		t.Fatalf("steps gone without a note: %d", len(v.Steps))
+	}
+	start := ts.Now()
+	ts.Now = func() time.Time { return start.Add(time.Hour) }
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "note": {"captain asked"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("restart: %d", res.StatusCode)
+	}
+	v := ts.vetoOf(t, m.ID)
+	var row models.MatchVeto
+	ts.DB.Where("match_id = ?", m.ID).First(&row)
+	if len(v.Steps) != 0 || v.Locked || !row.OpenedAt.Equal(start.Add(time.Hour)) {
+		t.Fatalf("after restart %+v %+v", v, row)
+	}
+}
+
+func TestVetoAdminPage(t *testing.T) {
+	ts, m, _, cookie, _ := vetoCup(t, "1")
+	page := body(t, ts.get(t, "/admin/bracket", cookie))
+	if !strings.Contains(page, "Veto дуусаагүй") || !strings.Contains(page, fmt.Sprintf(`action="/admin/matches/%d/veto"`, m.ID)) {
+		t.Fatalf("admin page without veto state:\n%s", page[strings.Index(page, `id="live"`):][:2000])
+	}
+	if pub := body(t, ts.get(t, "/bracket")); !strings.Contains(pub, fmt.Sprintf(`class="veto-tag" href="/matches/%d"`, m.ID)) {
+		t.Fatal("public card has no veto link")
+	}
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	page = body(t, ts.get(t, "/admin/bracket", cookie))
+	if !strings.Contains(page, "Veto дууссан") || !strings.Contains(page, "Nuke") || strings.Contains(page, "Veto дуусаагүй") {
+		t.Fatal("admin page without the finished veto")
+	}
+}

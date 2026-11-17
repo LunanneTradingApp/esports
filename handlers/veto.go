@@ -11,6 +11,7 @@ import (
 	"lunanne-esports/models"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
 
@@ -287,4 +288,50 @@ func (s *Server) captainVeto(c fiber.Ctx) error {
 		return c.Status(fiber.StatusConflict).SendString("Veto өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү.")
 	}
 	return err
+}
+
+// adminVeto makes the current step for the team whose turn it is, for a captain who cannot.
+func (s *Server) adminVeto(c fiber.Ctx) error {
+	n, _ := strconv.Atoi(c.FormValue("n"))
+	return s.bracketResult(c, s.adminVetoDo(c, func(tx *gorm.DB, m *matchView, v *vetoView) error {
+		if v.Turn == nil {
+			return errConflict
+		}
+		return s.vetoMove(tx, m, v.Turn.Side, n, c.FormValue("choice"), organizer(c))
+	}))
+}
+
+// adminVetoRestart deletes a match's veto steps and opens it again; it needs a note, like clearing a result.
+func (s *Server) adminVetoRestart(c fiber.Ctx) error {
+	note := strings.TrimSpace(c.FormValue("note"))
+	if note == "" {
+		return s.bracketResult(c, errNoteRequired)
+	}
+	err := s.adminVetoDo(c, func(tx *gorm.DB, m *matchView, _ *vetoView) error { return s.vetoRestart(tx, m) })
+	if err == nil {
+		log.Info().Str("organizer", organizer(c)).Uint("match", fiber.Params[uint](c, "id")).Str("note", note).Msg("Veto restarted")
+	}
+	return s.bracketResult(c, err)
+}
+
+// adminVetoDo runs act on the form's match and its veto in one transaction.
+func (s *Server) adminVetoDo(c fiber.Ctx, act func(tx *gorm.DB, m *matchView, v *vetoView) error) error {
+	b, err := loadBracket(s.DB)
+	if err != nil {
+		return err
+	}
+	m := b.findMatch(fiber.Params[uint](c, "id"))
+	if m == nil {
+		return gorm.ErrRecordNotFound
+	}
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		v, err := s.loadVeto(tx, m)
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return errConflict
+		}
+		return act(tx, m, v)
+	})
 }
