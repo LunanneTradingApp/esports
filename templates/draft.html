@@ -84,7 +84,7 @@
 
 {{define "admindraft"}}{{template "top" "Draft"}}
 <body>
-<header class="bar">{{template "brand"}}<div class="bar-actions">{{template "soundtoggle"}}{{template "logout" .CSRF}}</div></header>
+<header class="bar">{{template "brand"}}<div class="bar-actions">{{template "logout" .CSRF}}</div></header>
 <main class="wide" id="admin-main">
   <h1>Live <em>draft</em></h1>
   {{template "adminnav" "draft"}}
@@ -257,7 +257,7 @@
 
 {{define "draft"}}{{template "top" "Draft"}}
 <body{{if .OBS}} class="obs"{{end}}>
-{{if not .OBS}}<header class="bar">{{template "brand"}}<nav>{{template "soundtoggle"}}<a href="/players">Тоглогчид</a><a href="/bracket">Bracket</a>{{if .SignedOut}}<a href="/auth/discord?next=/draft">Нэвтрэх</a>{{end}}</nav></header>{{end}}
+{{if not .OBS}}<header class="bar">{{template "brand"}}<nav><a href="/players">Тоглогчид</a><a href="/bracket">Bracket</a>{{if .SignedOut}}<a href="/auth/discord?next=/draft">Нэвтрэх</a>{{end}}</nav></header>{{end}}
 <main class="wide">
   {{if not .OBS}}<h1>Live <em>draft</em></h1>{{end}}
   {{template "draftboard" .}}

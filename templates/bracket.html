@@ -132,7 +132,7 @@
 
 {{define "bracket"}}{{template "top" "Bracket"}}
 <body{{if .OBS}} class="obs obs-bracket"{{end}}>
-{{if not .OBS}}<header class="bar">{{template "brand"}}<nav>{{template "soundtoggle"}}<a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>{{end}}
+{{if not .OBS}}<header class="bar">{{template "brand"}}<nav><a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>{{end}}
 <main class="wide"{{with .MyTeam}} data-my-team="{{.}}"{{end}}>
   {{if .MyTeam}}<script>
     // The viewer's team stands out wherever it appears; the board's refreshes are marked again.
@@ -228,7 +228,7 @@
 
 {{define "adminbracket"}}{{template "top" "Bracket"}}
 <body>
-<header class="bar">{{template "brand"}}<div class="bar-actions">{{template "soundtoggle"}}{{template "logout" .CSRF}}</div></header>
+<header class="bar">{{template "brand"}}<div class="bar-actions">{{template "logout" .CSRF}}</div></header>
 <main class="wide" id="admin-main"{{with .Bracket.Roll}} data-roll-id="{{.}}" data-roll-ms="{{$.Bracket.RollMS}}"{{end}}>
   <h1>Тоглолтын <em>оноолт</em></h1>
   {{template "adminnav" "bracket"}}

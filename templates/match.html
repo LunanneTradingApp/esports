@@ -2,7 +2,7 @@
      veto; once maps are finished, each map's lines. The board polls every 3 s while the match is live. */}}
 {{define "match"}}{{template "top" "Тоглолт"}}
 <body{{if .OBS}} class="obs obs-match"{{end}}>
-{{if not .OBS}}<header class="bar">{{template "brand"}}<div class="mh-bar"><nav><a href="/bracket">Bracket</a><a href="/players">Тоглогчид</a></nav>{{if .M.Veto}}{{template "soundtoggle"}}{{end}}</div></header>{{end}}
+{{if not .OBS}}<header class="bar">{{template "brand"}}<nav><a href="/bracket">Bracket</a><a href="/players">Тоглогчид</a></nav></header>{{end}}
 <main class="wide">
   {{template "matchboard" .}}
 </main>
@@ -34,6 +34,11 @@
       if (board && board.hasAttribute('hx-get')) htmx.trigger(board, 'refresh');
     });
   }
+  // A board swap that starts while another is morphing, or in a background tab, skips its animation (the swap
+  // itself still happens); the browser reports that as a rejected promise nobody needs to see.
+  addEventListener('unhandledrejection', e => {
+    if (e.reason && (e.reason.name === 'AbortError' || e.reason.name === 'InvalidStateError') && /[Tt]ransition/.test(e.reason.message)) e.preventDefault();
+  });
   // The pressed map greys at once while the ban or pick goes to the server.
   document.addEventListener('click', e => {
     const b = e.target.closest('.wv-form button[name=choice]');
