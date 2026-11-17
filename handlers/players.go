@@ -32,7 +32,7 @@ type poolPage struct {
 // A level shows only once organizers marked the player checked; an unchecked or suspect one reads as pending.
 func (s *Server) players(c fiber.Ctx) error {
 	var players []models.Player
-	err := s.DB.Where("status = ?", rules.StatusCompleted).
+	err := s.DB.Where("status = ? AND removed_at IS NULL", rules.StatusCompleted).
 		Order("CASE WHEN review = 'ok' THEN level END DESC NULLS LAST, paid_at, id").
 		Find(&players).Error
 	if err != nil {

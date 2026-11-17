@@ -44,6 +44,8 @@ type registerPage struct {
 	// AfterDraft is set once the draft is over: the page is about the team and its matches, or, for a
 	// player left without a team, about being a reserve.
 	AfterDraft bool
+	// Removed is set for a player an organizer took out of the cup after the draft: no team, and not a reserve.
+	Removed bool
 	// BracketMade, TeamMatches, TeamPlace and TeamOut follow the player's team through the cup: TeamOut once
 	// it can play no more, TeamPlace the place it has or shares when that is known.
 	BracketMade bool
@@ -253,6 +255,7 @@ func (s *Server) register(c fiber.Ctx) error {
 			return err
 		}
 		page.AfterDraft = draft.Done()
+		page.Removed = team == nil && player.RemovedAt != nil
 		if page.AfterDraft && team != nil {
 			b, err := loadBracket(s.DB)
 			if err != nil {

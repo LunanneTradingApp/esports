@@ -308,7 +308,7 @@ func loadDraft(db *gorm.DB) (draftState, error) {
 	}
 
 	var pool []models.Player
-	err = db.Where("status = ? AND review = ? AND level IS NOT NULL", rules.StatusCompleted, rules.ReviewOK).
+	err = db.Where("status = ? AND review = ? AND level IS NOT NULL AND removed_at IS NULL", rules.StatusCompleted, rules.ReviewOK).
 		Where("id NOT IN (?)", db.Model(&models.TeamMember{}).Select("player_id").Where("tournament_id = ?", cup.ID)).
 		Order("level DESC, discord_username").
 		Find(&pool).Error
@@ -464,8 +464,9 @@ type adminDraftPage struct {
 	Locations  []string
 	Level      string
 	Location   string
-	Pool       []draftMember // the pool after the level and location filters
-	Logos      teamLogos     // logos waiting for approval, and the approved ones
+	Pool       []draftMember   // the pool after the level and location filters
+	Logos      teamLogos       // logos waiting for approval, and the approved ones
+	Removed    []removedPlayer // players taken out of the cup after the draft
 }
 
 func (s *Server) adminDraft(c fiber.Ctx) error {
@@ -478,6 +479,9 @@ func (s *Server) adminDraft(c fiber.Ctx) error {
 	state.applySpin(s.Now())
 	page := adminDraftPage{CSRF: csrf, Draft: state, Level: c.Query("lvl"), Location: c.Query("loc")}
 	if page.Logos, err = loadTeamLogos(s.DB, state.Teams); err != nil {
+		return err
+	}
+	if page.Removed, err = loadRemoved(s.DB); err != nil {
 		return err
 	}
 	for level := rules.LevelMax; level >= rules.LevelMin; level-- {
@@ -741,6 +745,9 @@ func (s *Server) adminDraftUndo(c fiber.Ctx) error {
 		if err != nil {
 			return err
 		}
+		if edited, err := rosterEdited(tx, cup.ID); err != nil || edited {
+			return cmp.Or(err, errRosterChanged)
+		}
 		err = tx.Where("tournament_id = ? AND undone_at IS NULL", cup.ID).Order("pick_no DESC").First(&pick).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && pick.PickNo != expect) {
 			return errConflict
@@ -775,6 +782,8 @@ func (s *Server) draftResult(c fiber.Ctx, err error) error {
 		return c.Redirect().Status(fiber.StatusSeeOther).To(back)
 	case errors.Is(err, errConflict):
 		return c.Status(fiber.StatusConflict).SendString("Draft өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү.")
+	case errors.Is(err, errRosterChanged):
+		return c.Status(fiber.StatusConflict).SendString("Draft-ийн дараа багийн бүрэлдэхүүнийг өөрчилсөн тул сонголтыг буцаах боломжгүй.")
 	}
 	return err
 }
