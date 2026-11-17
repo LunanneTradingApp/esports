@@ -268,10 +268,12 @@ type bracketState struct {
 	Matches    int
 	Results    bool // a result has been entered (byes do not count)
 	Next       *matchView
-	NextStage  string // round or group name of the next match
-	Roll       int64  // set while a shuffle draw plays: the pages roll the team names, once for each viewer
-	RollMS     int64  // milliseconds since that draw when the page was made, so every screen's names stop together
-	Version    string // changes whenever anything on the bracket does, so a poll can skip unchanged pages
+	NextStage  string                // round or group name of the next match
+	Roll       int64                 // set while a shuffle draw plays: the pages roll the team names, once for each viewer
+	RollMS     int64                 // milliseconds since that draw when the page was made, so every screen's names stop together
+	Version    string                // changes whenever anything on the bracket does, so a poll can skip unchanged pages
+	Plans      map[slotKey]time.Time // planned start times of matches not made yet (SlotTime)
+	made       map[slotKey]bool      // places in the bracket that have a match
 }
 
 // PlayoffStarted reports whether a playoff match has been played; byes do not count.
@@ -365,6 +367,18 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		}
 	}
 
+	var slots []models.SlotTime
+	if err := db.Where("tournament_id = ?", d.Tournament.ID).Find(&slots).Error; err != nil {
+		return state, err
+	}
+	state.Plans, state.made = map[slotKey]time.Time{}, map[slotKey]bool{}
+	for _, s := range slots {
+		state.Plans[slotKey{s.Stage, s.Round, s.Position}] = s.At
+	}
+	for _, m := range matches {
+		state.made[slotKey{m.Stage, m.Round, m.Position}] = true
+	}
+
 	team := func(id *uint) *bracketTeam {
 		if id == nil {
 			return nil
@@ -390,7 +404,12 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 			newest = t.UpdatedAt
 		}
 	}
-	state.Version = fmt.Sprintf("%d.%d.%d", len(matches), len(games), newest.UnixNano())
+	for _, s := range slots {
+		if s.UpdatedAt.After(newest) {
+			newest = s.UpdatedAt
+		}
+	}
+	state.Version = fmt.Sprintf("%d.%d.%d.%d", len(matches), len(games), len(slots), newest.UnixNano())
 
 	groups := map[int]*groupView{}
 	playoffRounds := 0
@@ -1195,7 +1214,10 @@ func (s *Server) adminBracketPlayoff(c fiber.Ctx) error {
 			if err := buildPlayoff(tx, b.Tournament.ID, seedQuarters(b, winners), bo, semiBo, finalBo); err != nil {
 				return err
 			}
-			return addThirdPlace(tx, b.Tournament.ID, thirdBo)
+			if err := addThirdPlace(tx, b.Tournament.ID, thirdBo); err != nil {
+				return err
+			}
+			return applySlotTimes(tx, b.Tournament.ID)
 		}
 		if !okAdvance {
 			return errBadSettings
@@ -1320,7 +1342,7 @@ func (s *Server) adminBracketChance(c fiber.Ctx) error {
 				return err
 			}
 		}
-		return nil
+		return applySlotTimes(tx, b.Tournament.ID)
 	})
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Msg("Second chance created")

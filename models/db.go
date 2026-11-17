@@ -30,7 +30,7 @@ func Open(path string) (*gorm.DB, error) {
 
 	sqlDB.SetMaxOpenConns(1)
 
-	if err := db.AutoMigrate(&Tournament{}, &Team{}, &TeamLogo{}, &TeamMember{}, &DraftPick{}, &WheelSpin{}, &Match{}, &MatchGame{}, &Player{}, &Payment{}, &Session{}); err != nil {
+	if err := db.AutoMigrate(&Tournament{}, &Team{}, &TeamLogo{}, &TeamMember{}, &DraftPick{}, &WheelSpin{}, &Match{}, &MatchGame{}, &SlotTime{}, &Player{}, &Payment{}, &Session{}); err != nil {
 		return nil, err
 	}
 

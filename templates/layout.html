@@ -376,6 +376,8 @@
   /* The second-chance format as one bracket (flow.go places it): wide screens only; narrower ones get the
      stages one under another. */
   .flow-wrap { overflow-x: auto; margin-top: 8px; }
+  .slot-times .slot-row { display: grid; grid-template-columns: 2.6em minmax(0, 1fr) minmax(0, 15rem); align-items: center; gap: 10px; margin: 8px 0; }
+  .slot-times summary { cursor: pointer; font-weight: 700; margin: 18px 0 6px; }
   .flow { position: relative; }
   .flow > .fm, .flow > .frank, .flow > .fh, .flow > .fnote, .flow > .fdraw, .flow > .fcup { position: absolute; }
   .flow-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }

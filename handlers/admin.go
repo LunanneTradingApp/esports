@@ -105,6 +105,7 @@ func (s *Server) adminRoutes(app *fiber.App) {
 	admin.Post("/bracket/chance", s.adminBracketChance)
 	admin.Post("/bracket/chance/reset", s.adminBracketChanceReset)
 	admin.Post("/bracket/reset", s.adminBracketReset)
+	admin.Post("/bracket/slots", s.adminSlotTimes)
 	admin.Post("/matches/:id/result", s.adminMatchResult)
 	admin.Post("/matches/:id/clear", s.adminMatchClear)
 	admin.Post("/matches/:id/schedule", s.adminMatchSchedule)
