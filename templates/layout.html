@@ -882,10 +882,12 @@
     .sbot { padding: 0 6px 8px; }
     .sbot .sb-score { font-size: 1.6rem; }
     .mz-stats.live { min-width: 0; }
-    .mz-stats.live th.who { width: 40%; }
-    .mz-stats.live th, .mz-stats.live td { padding: 4px 6px; }
+    .mz-stats.live th.who { width: 32%; }
+    .mz-stats.live th:last-child { width: 52px; }
+    .mz-stats.live th, .mz-stats.live td { padding: 4px; }
     .mz-stats.live .ign { display: none; }
-    .gl-box .gl-over { white-space: normal; }
+    /* Round results and notes wrap as text; kill lines keep their icons on one line. */
+    .gl-box li:not(.gl-kill) { display: block; flex: none; white-space: normal; padding-block: 2px; line-height: 1.45; }
     .hud-team { gap: 6px; padding: 8px; }
     .hud-team b { display: none; }
   }
