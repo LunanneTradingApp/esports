@@ -349,6 +349,9 @@
   body.obs { width: 1920px; height: 1080px; overflow: hidden; background: var(--ink); }
   body.obs main { width: 1280px; margin: 0; padding: 22px 28px; zoom: 1.5; }
   body.obs .board > h2, body.obs .board > .chips { display: none; }
+  /* The match overlay is the scoreboard: the stream shows the game itself, so no game log, and the score once. */
+  body.obs .gamelog, body.obs .sb-score { display: none; }
+  body.obs .sb { margin-top: 14px; }
   /* a full bracket is taller than the draft board, so its overlay scales up less */
   body.obs-bracket main { width: 1477px; zoom: 1.3; }
   body.obs .ticker { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
