@@ -540,3 +540,20 @@ func TestVetoCards(t *testing.T) {
 		}
 	}
 }
+
+// The time left on the veto, as the page shows it before its clock script ticks.
+func TestVetoRemain(t *testing.T) {
+	ts, m, _, _, _ := vetoCup(t, "1")
+	now := ts.Now()
+	for _, c := range []struct {
+		in   time.Duration
+		want string
+	}{{12*time.Minute + 5*time.Second, "12:05"}, {2*time.Hour + 3*time.Minute + 4*time.Second, "2:03:04"}, {27 * time.Hour, "1 өдөр 3 цаг"}} {
+		ts.Now = func() time.Time { return now }
+		ts.DB.Model(&models.MatchVeto{}).Where("match_id = ?", m.ID).Delete(&models.MatchVeto{})
+		ts.DB.Model(&models.Match{}).Where("id = ?", m.ID).Update("scheduled_at", now.Add(c.in+vetoGrace))
+		if got := ts.vetoOf(t, m.ID).Remain(); got != c.want {
+			t.Fatalf("%v: %q, want %q", c.in, got, c.want)
+		}
+	}
+}

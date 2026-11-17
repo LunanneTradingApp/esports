@@ -47,6 +47,25 @@ type vetoView struct {
 	Served   bool // the server loaded the match
 	Deadline *time.Time
 	order    []vetoTurn
+	now      time.Time
+}
+
+// Remain is the time left before the deadline, written as the page's clock writes it: 12:05, 2:03:04, or
+// 1 өдөр 3 цаг; "" without a deadline.
+func (v *vetoView) Remain() string {
+	if v.Deadline == nil {
+		return ""
+	}
+	s := max(int(v.Deadline.Sub(v.now).Round(time.Second)/time.Second), 0)
+	d, h, m := s/86400, s%86400/3600, s%3600/60
+	s %= 60
+	switch {
+	case d > 0:
+		return fmt.Sprintf("%d өдөр %d цаг", d, h)
+	case h > 0:
+		return fmt.Sprintf("%d:%02d:%02d", h, m, s)
+	}
+	return fmt.Sprintf("%d:%02d", m, s)
 }
 
 // MatchZy is the finished veto as MatchZy takes it: the maps in play order and each map's sides.
@@ -126,7 +145,7 @@ func (s *Server) loadVeto(tx *gorm.DB, m *matchView) (*vetoView, error) {
 	default:
 		row = rows[0]
 	}
-	v := &vetoView{order: order, Served: row.ServedAt != nil}
+	v := &vetoView{order: order, Served: row.ServedAt != nil, now: now}
 	v.Locked = v.Served || m.Status == models.MatchDone
 	if err := tx.Where("match_id = ?", m.ID).Order("n").Find(&v.Steps).Error; err != nil {
 		return nil, err

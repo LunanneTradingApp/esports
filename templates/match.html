@@ -35,7 +35,7 @@
     <div class="wv-mid">
       <h2 id="wv-title">Map <em>veto</em> <span>BO{{$m.BestOf}}</span></h2>
       <p class="wv-state">{{if $v.Done}}Veto дууссан{{else if $v.Served}}Тоглоом дотор үргэлжилнэ{{else if $v.Locked}}Veto хаагдсан{{else}}{{with $v.Turn}}{{if $mine}}Таны ээлж: {{else}}Одоогийн ээлж: <b>{{$p.Name .Side}}</b> {{end}}{{if eq .Action "ban"}}map хасна{{else if eq .Action "pick"}}map сонгоно{{else}}тал сонгоно{{end}}{{end}}{{end}}</p>
-      {{if and $v.Turn $v.Deadline}}{{with $v.Deadline}}<p class="wv-clock"><span data-deadline="{{.UnixMilli}}">{{(ub .).Format "01.02 15:04"}}</span> <i>хүртэл, дараа нь санамсаргүй</i></p>{{end}}{{end}}
+      {{if and $v.Turn $v.Deadline}}<p class="wv-clock"><i>Үлдсэн хугацаа</i><span data-deadline="{{$v.Deadline.UnixMilli}}" title="{{(ub $v.Deadline).Format "01.02 15:04"}} хүртэл">{{$v.Remain}}</span><i>Хугацаа дуусвал сайт санамсаргүй сонгоно</i></p>{{end}}
     </div>
     <div class="wv-team r{{if and $v.Turn (eq $v.Turn.Side 2)}} on{{end}}">{{if and $v.Turn (eq $v.Turn.Side 2)}}<span class="wv-now">Ээлж</span>{{end}}<b>{{$m.Team2.Label}}</b>{{template "mono" $m.Team2}}</div>
   </header>
@@ -50,6 +50,7 @@
   {{end}}
   <ol class="wv-grid">{{range $c := $v.Cards}}<li class="wv-map is-{{.State}}" style="--hue: {{maphue .Map}}">
     {{if and $mine (eq .State "open") (ne $v.Turn.Action "side")}}<button name="choice" value="{{.Map}}" class="wv-card" aria-label="{{maplabel .Map}} {{if eq $v.Turn.Action "ban"}}хасах{{else}}сонгох{{end}}">{{else}}<div class="wv-card">{{end}}
+      <img class="wv-img" src="/media/map-{{.Map}}.webp" alt="" loading="lazy" decoding="async">
       {{if .N}}<span class="wv-n">{{.N}}</span>{{end}}
       <span class="wv-name">{{maplabel .Map}}</span>
       {{if eq .State "ban"}}<span class="wv-tag">Хассан</span><span class="wv-by">{{$p.Name .Side}}{{if .Random}} · санамсаргүй{{end}}</span>

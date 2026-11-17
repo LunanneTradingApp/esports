@@ -645,15 +645,18 @@
   .wv-state { margin: 4px auto 0; max-width: none; color: var(--muted); font-size: .9rem; }
   .wv-state b { color: var(--text); }
   .webveto.mine .wv-state { color: #fff; font-weight: 800; }
-  .wv-clock { margin: 6px auto 0; max-width: none; color: var(--muted); font-size: .78rem; }
-  .wv-clock span { display: block; color: var(--text); font-size: 1.5rem; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .wv-clock { display: grid; justify-items: center; gap: 2px; margin: 10px auto 0; max-width: none; color: var(--muted); font-size: .76rem; }
+  .wv-clock span { color: var(--text); font-size: 1.6rem; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; line-height: 1.05; }
   .wv-clock i { font-style: normal; }
+  .wv-clock i:first-child { font-size: .64rem; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; }
   .webveto ol.wv-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
   .webveto li.wv-map { display: block; padding: 0; background: none; font-size: 1rem; }
   .wv-card { --tint: hsl(var(--hue) 55% 34%); position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 6px; width: 100%; min-height: 200px; padding: 14px 14px 16px; overflow: hidden; border: 0; color: var(--text); text-align: left; font: inherit; background: linear-gradient(165deg, var(--tint) 0%, hsl(var(--hue) 35% 14%) 52%, #141417 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); transition: transform .35s var(--ease-out), box-shadow .25s, filter .3s, opacity .3s; }
-  .wv-card::before { content: ""; position: absolute; inset: 0; background: url("/media/stripes-ink.svg") center / cover; opacity: .35; mix-blend-mode: overlay; pointer-events: none; }
-  .wv-card > * { position: relative; }
-  .wv-n { position: absolute; top: 12px; left: 14px; color: rgba(255,255,255,.55); font-size: .72rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .wv-card > * { position: relative; z-index: 2; }
+  .wv-card > .wv-img { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--ease-out); }
+  .wv-card::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(12,12,14,.05) 0%, rgba(12,12,14,.35) 40%, rgba(12,12,14,.92) 100%); pointer-events: none; }
+  button.wv-card:hover .wv-img, button.wv-card:focus-visible .wv-img { transform: scale(1.06); }
+  .wv-card > .wv-n { position: absolute; top: 10px; left: 12px; padding: 0 6px; background: rgba(0,0,0,.55); line-height: 18px; color: rgba(255,255,255,.55); font-size: .72rem; font-weight: 900; font-variant-numeric: tabular-nums; }
   .wv-name { font-size: 1.3rem; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .01em; line-height: 1; text-shadow: 0 2px 10px rgba(0,0,0,.45); }
   .wv-tag { padding: 0 7px; background: rgba(0,0,0,.45); color: #c9c9cf; font-size: .64rem; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; line-height: 20px; }
   .wv-by, .wv-sidepick { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.78); font-size: .76rem; font-weight: 600; }
@@ -662,7 +665,7 @@
   .wv-sidepick.t { color: #f3cd75; }
   .wv-act { padding: 0 9px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); font-size: .66rem; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; line-height: 22px; transition: background .2s, box-shadow .2s; }
   .is-ban .wv-card { filter: grayscale(1) brightness(.6); }
-  .is-ban .wv-card::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(-45deg, transparent 0 11px, rgba(0,0,0,.28) 11px 13px); pointer-events: none; }
+  .is-ban .wv-card::after { content: ""; position: absolute; inset: 0; z-index: 1; background: repeating-linear-gradient(-45deg, rgba(0,0,0,.25) 0 11px, rgba(0,0,0,.45) 11px 13px); pointer-events: none; }
   .is-ban .wv-name { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 3px; }
   .is-pick .wv-card { box-shadow: inset 0 0 0 2px var(--red), 0 16px 32px -18px rgba(233,2,50,.7); }
   .is-pick .wv-tag { background: var(--red); color: #fff; }
@@ -692,7 +695,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .wv-now::before { animation: none; }
-    button.wv-card:hover, button.wv-card:focus-visible, .wv-side:hover, .wv-side:focus-visible { transform: none; }
+    button.wv-card:hover, button.wv-card:focus-visible, .wv-side:hover, .wv-side:focus-visible, button.wv-card:hover .wv-img, button.wv-card:focus-visible .wv-img { transform: none; }
   }
 
   .live-admin h2 { margin-top: 0; }
