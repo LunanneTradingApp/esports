@@ -153,10 +153,11 @@
     </div>{{end}}
   </section>{{end}}
   <div class="mz-side">
-    {{with .Log}}<section class="gamelog"><h2>Game <em>log</em></h2>{{range .}}<div class="gl-round">
-      {{with .Over}}<p class="gl-over {{.Side}}"><b>{{.N}}-р round</b> {{$p.Name .Team}} ({{if eq .Side "ct"}}CT{{else}}T{{end}}) хожлоо · {{.KindLabel}} <em>{{.Score1}}:{{.Score2}}</em></p>{{else}}<p class="gl-now"><b>{{.N}}-р round</b> явагдаж байна</p>{{end}}
-      <ol>{{range .Kills}}<li><span class="kf-{{.KillerSide}}">{{or .Killer "—"}}</span><span class="kf-wpn">{{.Weapon}}{{if .Headshot}}<abbr title="Headshot">HS</abbr>{{end}}</span><span class="kf-{{.VictimSide}}">{{.Victim}}</span></li>{{end}}</ol>
-    </div>{{end}}</section>{{end}}
+    {{with .Log}}<section class="gamelog"><h2>Game <em>log</em></h2><ol class="gl-box">{{range .}}
+      {{with .Over}}<li class="gl-over {{.Side}}">Round {{.N}} дууслаа · Хожсон: <b>{{if eq .Side "ct"}}CT{{else}}T{{end}}</b> ({{.Score1}} - {{.Score2}}) · {{.KindLabel}}</li>{{end}}
+      {{range .Kills}}<li class="gl-kill"><b class="{{.KillerSide}}">{{or .Killer "—"}}</b><span class="gl-wpn">{{.Weapon}}</span>{{if .Headshot}}<svg class="gl-hs" viewBox="0 0 16 16" width="13" height="13" aria-label="Headshot" role="img" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="4.5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg>{{end}}<b class="{{.VictimSide}}">{{.Victim}}</b></li>{{end}}
+      <li class="gl-start">Round {{.N}} эхэллээ</li>
+    {{end}}</ol></section>{{end}}
     {{if .Veto}}<section class="veto"><h2>Map <em>veto</em></h2><ol>{{range .Veto}}<li class="v-{{.Action}}"><span>{{or ($p.Name .Side) "Үлдсэн map"}}</span><b>{{.Action}}</b><span>{{.Map}}</span></li>{{end}}</ol></section>{{end}}
   </div>
   {{end}}
