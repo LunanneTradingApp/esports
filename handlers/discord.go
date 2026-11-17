@@ -36,11 +36,12 @@ type discordUser struct {
 	Avatar     *string `json:"avatar"`
 }
 
-// Profile reads a member with the bot: their Discord display name, else username, and the avatar image
+// Profile reads a member with the bot: their name in the server (nickname, display name, username), and the avatar image
 // (the server one if set). Someone not in the server is read as a plain user, with their account avatar.
 // A member on Discord's default picture has no avatar, so "" comes back.
 func (d *DiscordClient) Profile(userID string) (string, string, error) {
 	var member struct {
+		Nick   *string     `json:"nick"`
 		Avatar *string     `json:"avatar"`
 		User   discordUser `json:"user"`
 	}
@@ -49,7 +50,7 @@ func (d *DiscordClient) Profile(userID string) (string, string, error) {
 		return "", "", err
 	}
 	if found {
-		return memberName(member.User.GlobalName, member.User.Username), memberAvatar(d.guildID, userID, member.Avatar, member.User.Avatar), nil
+		return memberName(member.Nick, member.User.GlobalName, member.User.Username), memberAvatar(d.guildID, userID, member.Avatar, member.User.Avatar), nil
 	}
 
 	var user discordUser
@@ -60,7 +61,7 @@ func (d *DiscordClient) Profile(userID string) (string, string, error) {
 	if !found {
 		return "", "", errNotMember
 	}
-	return memberName(user.GlobalName, user.Username), memberAvatar(d.guildID, userID, nil, user.Avatar), nil
+	return memberName(nil, user.GlobalName, user.Username), memberAvatar(d.guildID, userID, nil, user.Avatar), nil
 }
 
 // botGet reads path with the bot into out; false means Discord answered 404.
@@ -81,9 +82,13 @@ func (d *DiscordClient) botGet(path string, out any) (bool, error) {
 	return true, decode(res, out)
 }
 
-func memberName(global *string, username string) string {
-	if global != nil && strings.TrimSpace(*global) != "" {
-		return strings.TrimSpace(*global)
+// memberName is the name a member goes by in the LUNANNE server: their server nickname, else their Discord
+// display name, else their username.
+func memberName(nick, global *string, username string) string {
+	for _, n := range []*string{nick, global} {
+		if n != nil && strings.TrimSpace(*n) != "" {
+			return strings.TrimSpace(*n)
+		}
 	}
 	return username
 }

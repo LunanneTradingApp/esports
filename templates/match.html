@@ -80,7 +80,7 @@
 
 {{define "statteam"}}<div class="scroll"><table class="mz-stats">
   <thead><tr><th class="who">{{with .T}}<span class="who-h">{{template "mono" .}}<span>{{.Label}}</span></span>{{end}}</th><th title="Kills">K</th><th title="Deaths">D</th><th title="Assists">A</th><th title="Kills − deaths">+/−</th><th title="Нэг round-д учруулсан дундаж damage">ADR</th><th title="Headshot-оор алсан хувь">HS</th><th title="Kill, assist, амьд үлдсэн эсвэл trade хийгдсэн round-ын хувь">KAST</th><th title="HLTV rating 1.0">Rating</th></tr></thead>
-  <tbody>{{$dead := .Dead}}{{range .Lines}}<tr{{if index $dead .Steam}} class="dead"{{end}}><td class="who">{{.Name}}</td><td>{{.Kills}}</td><td>{{.Deaths}}</td><td>{{.Assists}}</td><td class="diff">{{.Diff}}</td><td>{{.ADR}}</td><td>{{.HS}}</td><td>{{.KASTPct}}</td><td class="rt{{if .Good}} good{{end}}">{{.Rating}}</td></tr>{{else}}<tr><td class="who dim" colspan="9">Тоглогч ороогүй байна</td></tr>{{end}}</tbody>
+  <tbody>{{$dead := .Dead}}{{range .Lines}}<tr{{if index $dead .Steam}} class="dead"{{end}}><td class="who">{{.Name}}{{with .Game}}<small class="ign">{{.}}</small>{{end}}</td><td>{{.Kills}}</td><td>{{.Deaths}}</td><td>{{.Assists}}</td><td class="diff">{{.Diff}}</td><td>{{.ADR}}</td><td>{{.HS}}</td><td>{{.KASTPct}}</td><td class="rt{{if .Good}} good{{end}}">{{.Rating}}</td></tr>{{else}}<tr><td class="who dim" colspan="9">Тоглогч ороогүй байна</td></tr>{{end}}</tbody>
 </table></div>{{end}}
 
 {{/* The web veto board: both teams with whose turn it is and the time left, then every pool map as a card that

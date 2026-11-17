@@ -366,7 +366,7 @@ func TestProfilesShowOnBoards(t *testing.T) {
 		t.Fatal("admin table lacks Discord avatars and names")
 	}
 	// Dorj has no Discord avatar of his own, so nothing shows for him but his initial.
-	if memberName(nil, "u") != "u" || memberName(strPtr(" G "), "u") != "G" || shownAvatar("", "steam.jpg") != "steam.jpg" || shownAvatar("d.png", "steam.jpg") != "d.png" {
+	if memberName(nil, nil, "u") != "u" || memberName(nil, strPtr(" G "), "u") != "G" || shownAvatar("", "steam.jpg") != "steam.jpg" || shownAvatar("d.png", "steam.jpg") != "d.png" {
 		t.Fatal("name and avatar order")
 	}
 	if initial("_bat") != "B" || initial("") != "?" {

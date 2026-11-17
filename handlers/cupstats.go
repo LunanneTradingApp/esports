@@ -68,9 +68,15 @@ func (s *Server) cupStats() ([]statRow, error) {
 			row.Team = map[int]*bracketTeam{1: m.Team1, 2: m.Team2}[r.Side]
 		}
 	}
+	names, err := s.siteNames()
+	if err != nil {
+		return nil, err
+	}
 	out := make([]statRow, 0, len(order))
 	for _, steam := range order {
-		out = append(out, *by[steam])
+		row := *by[steam]
+		renameLine(&row.Line, names)
+		out = append(out, row)
 	}
 	slices.SortStableFunc(out, func(a, b statRow) int {
 		return cmp.Or(cmp.Compare(b.Line.rating(), a.Line.rating()), cmp.Compare(b.Line.Kills, a.Line.Kills))

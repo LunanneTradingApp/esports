@@ -321,6 +321,7 @@ type liveLine struct {
 	FirstKills  int    `json:"fk"`
 	FirstDeaths int    `json:"fd"`
 	Multi       [5]int `json:"multi"` // rounds with 1…5 kills
+	Game        string `json:"-"`     // the in-game (Steam) name, when the site shows another
 }
 
 func lineOf(steam, name string, side int, st mzStats) liveLine {
@@ -392,6 +393,7 @@ type liveKill struct {
 	Blind      bool   `json:"bl,omitempty"`
 	Wall       bool   `json:"wb,omitempty"`
 	Assister   string `json:"as,omitempty"`
+	AsSteam    string `json:"ast,omitempty"`
 	AssistSide string `json:"ass,omitempty"`
 	Flash      bool   `json:"fa,omitempty"` // the assist was a flash
 	At         int64  `json:"at,omitempty"` // when the site heard of it, for the game log's order
@@ -620,7 +622,7 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		}
 		k.NoScope, k.Smoke, k.Blind, k.Wall, k.At = e.NoScope, e.ThruSmoke, e.Blind, e.Penetrated, s.logTick()
 		if e.Assist != nil && e.Assist.Player != nil {
-			k.Assister, k.AssistSide, k.Flash = e.Assist.Player.Name, e.Assist.Player.Side, e.Assist.Flash
+			k.Assister, k.AssistSide, k.Flash, k.AsSteam = e.Assist.Player.Name, e.Assist.Player.Side, e.Assist.Flash, e.Assist.Player.Steam
 		}
 		kills = append([]liveKill{k}, kills...)
 		kills = kills[:min(len(kills), killFeedSize)]
@@ -735,6 +737,10 @@ func (s *Server) attachLive(b *bracketState) error {
 	if err := s.DB.Find(&rows).Error; err != nil {
 		return err
 	}
+	names, err := s.siteNames()
+	if err != nil {
+		return err
+	}
 	byMatch := map[uint]models.LiveMatch{}
 	for _, r := range rows {
 		byMatch[r.MatchID] = r
@@ -748,6 +754,7 @@ func (s *Server) attachLive(b *bracketState) error {
 		}
 		m.Live = newLiveView(r)
 		m.Live.now = now
+		m.Live.rename(names)
 		fmt.Fprintf(&stamp, ".%d:%d", m.ID, r.UpdatedAt.UnixNano())
 	})
 	b.Version += stamp.String()
@@ -849,6 +856,10 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 	if err := s.DB.Where("match_id = ?", id).Order("map_number").Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	names, err := s.siteNames()
+	if err != nil {
+		return nil, err
+	}
 	page := &matchPage{M: *m}
 	for _, r := range rows {
 		if len(page.Maps) == 0 || page.Maps[len(page.Maps)-1].N != r.MapNumber+1 {
@@ -856,6 +867,7 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 		}
 		last := &page.Maps[len(page.Maps)-1]
 		last.Lines = append(last.Lines, statLine(r))
+		renameLine(&last.Lines[len(last.Lines)-1], names)
 	}
 	for i := range page.Maps {
 		g := gameAt(m.Games, page.Maps[i].N)

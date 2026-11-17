@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"strings"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -129,12 +130,15 @@ func shownName(discordName, username string) string {
 }
 
 // shownAvatar prefers the Discord avatar, as the community knows players by it; someone on Discord's
-// default picture shows their Steam avatar instead.
+// default picture shows their Steam avatar instead. Discord's default picture never counts as one, in either
+// field (old rows stored it as the Steam picture too).
 func shownAvatar(discordAvatar, steamAvatar string) string {
-	if discordAvatar != "" {
-		return discordAvatar
+	for _, a := range []string{discordAvatar, steamAvatar} {
+		if a != "" && !strings.Contains(a, "/embed/avatars/") {
+			return a
+		}
 	}
-	return steamAvatar
+	return ""
 }
 
 // faceitURL is a FACEIT profile link, or "" without a nickname.

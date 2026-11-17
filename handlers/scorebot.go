@@ -103,6 +103,7 @@ type bombView struct {
 // bomb planted or defused, a player who left the server, a round restored.
 type liveNote struct {
 	Kind  string `json:"kind"` // "start", "plant", "defuse", "disconnect" or "restore"
+	Steam string `json:"st,omitempty"`
 	Round int    `json:"round"`
 	Name  string `json:"name,omitempty"`
 	Side  string `json:"side,omitempty"`
@@ -122,7 +123,7 @@ func (s *Server) applyNote(live *models.LiveMatch, e mzEvent) error {
 	n := liveNote{Kind: map[string]string{"round_start": "start", "bomb_planted": "plant", "bomb_defused": "defuse",
 		"player_disconnect": "disconnect", "backup_loaded": "restore"}[e.Event], Round: cmp.Or(e.Round, live.Round+1), Site: e.Site, At: s.logTick()}
 	if e.Player != nil {
-		n.Name, n.Side = e.Player.Name, e.Player.Side
+		n.Name, n.Side, n.Steam = e.Player.Name, e.Player.Side, e.Player.Steam
 	}
 	switch e.Event {
 	case "round_start":
@@ -360,4 +361,44 @@ func (v liveView) TechOver(team int) bool { return v.TechUsed(team) >= techBudge
 // clock writes seconds as m:ss.
 func clock(sec int) string {
 	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
+}
+
+// siteNames are the names the site shows players by (nickname, display name, username), by Steam ID.
+func (s *Server) siteNames() (map[string]string, error) {
+	var players []models.Player
+	if err := s.DB.Select("steam_id", "discord_name", "discord_username").Where("steam_id <> ''").Find(&players).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(players))
+	for _, p := range players {
+		out[p.SteamID] = shownName(p.DiscordName, p.DiscordUsername)
+	}
+	return out, nil
+}
+
+// renameLine shows a player by the site's name, keeping the in-game one beside it when it differs.
+func renameLine(l *liveLine, names map[string]string) {
+	if n, ok := names[l.Steam]; ok && n != "" && n != l.Name {
+		l.Game, l.Name = l.Name, n
+	}
+}
+
+// rename shows the live state's players by the site's names: the scoreboard, the kills and the notes.
+func (v *liveView) rename(names map[string]string) {
+	pick := func(steam, name string) string {
+		if n, ok := names[steam]; ok && steam != "" && n != "" {
+			return n
+		}
+		return name
+	}
+	for i := range v.Lines {
+		renameLine(&v.Lines[i], names)
+	}
+	for i := range v.Kills {
+		k := &v.Kills[i]
+		k.Killer, k.Victim, k.Assister = pick(k.KSteam, k.Killer), pick(k.VSteam, k.Victim), pick(k.AsSteam, k.Assister)
+	}
+	for i := range v.Notes {
+		v.Notes[i].Name = pick(v.Notes[i].Steam, v.Notes[i].Name)
+	}
 }
