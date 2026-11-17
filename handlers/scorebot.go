@@ -1,9 +1,12 @@
 package handlers
 
 import (
+	"cmp"
+	"encoding/json"
 	"io/fs"
 	"slices"
 	"strings"
+	"time"
 
 	"lunanne-esports/models"
 
@@ -86,19 +89,94 @@ func (v liveView) SideOf(team int) string {
 	return ""
 }
 
-// logRound is one round in the game log: its kills, newest first, and its result once it is over.
+// bombTimer is how long the planted bomb ticks (the cup's mp_c4timer).
+const bombTimer = 40 * time.Second
+
+// bombView is the bomb planted this round: its site and when it goes off.
+type bombView struct {
+	Site string
+	Ends time.Time
+}
+
+// liveNote is a game log line other than a kill: a round's start (which only opens its round in the log), the
+// bomb planted or defused, a player who left the server, a round restored.
+type liveNote struct {
+	Kind  string `json:"kind"` // "start", "plant", "defuse", "disconnect" or "restore"
+	Round int    `json:"round"`
+	Name  string `json:"name,omitempty"`
+	Side  string `json:"side,omitempty"`
+	Site  string `json:"site,omitempty"`
+	Left  int    `json:"left,omitempty"` // defuse: whole seconds left on the bomb
+	At    int64  `json:"at"`
+}
+
+// notesKept is how many notes the live state keeps.
+const notesKept = 40
+
+// applyNote takes the events that make game log notes, and the bomb and restores they change.
+func (s *Server) applyNote(live *models.LiveMatch, e mzEvent) error {
+	var notes []liveNote
+	_ = json.Unmarshal([]byte(cmp.Or(live.Notes, "[]")), &notes)
+	now := s.Now()
+	n := liveNote{Kind: map[string]string{"round_start": "start", "bomb_planted": "plant", "bomb_defused": "defuse",
+		"player_disconnect": "disconnect", "backup_loaded": "restore"}[e.Event], Round: cmp.Or(e.Round, live.Round+1), Site: e.Site, At: s.logTick()}
+	if e.Player != nil {
+		n.Name, n.Side = e.Player.Name, e.Player.Side
+	}
+	switch e.Event {
+	case "round_start":
+		live.BombAt, live.BombSite = nil, ""
+	case "bomb_planted":
+		live.BombAt, live.BombSite = &now, e.Site
+	case "bomb_defused":
+		live.BombAt, live.BombSite = nil, ""
+		n.Left = e.BombLeft / 1000
+	case "backup_loaded":
+		// The restored round is played again: its result, and every round after it, go.
+		var rounds []roundMark
+		var kills []liveKill
+		_ = json.Unmarshal([]byte(cmp.Or(live.Rounds, "[]")), &rounds)
+		_ = json.Unmarshal([]byte(cmp.Or(live.Kills, "[]")), &kills)
+		rounds = slices.DeleteFunc(rounds, func(r roundMark) bool { return r.N >= e.Round })
+		kills = slices.DeleteFunc(kills, func(k liveKill) bool { return k.Round >= e.Round })
+		notes = slices.DeleteFunc(notes, func(o liveNote) bool { return o.Round >= e.Round })
+		r, _ := json.Marshal(rounds)
+		k, _ := json.Marshal(kills)
+		live.Rounds, live.Kills = string(r), string(k)
+		live.Round, live.BombAt, live.BombSite = e.Round-1, nil, ""
+		if len(rounds) > 0 {
+			last := rounds[len(rounds)-1]
+			live.Score1, live.Score2 = last.Score1, last.Score2
+		} else {
+			live.Score1, live.Score2 = 0, 0
+		}
+	}
+	notes = append([]liveNote{n}, notes...)
+	out, _ := json.Marshal(notes[:min(len(notes), notesKept)])
+	live.Notes = string(out)
+	return nil
+}
+
+// logItem is one line of a round in the game log: a kill or a note.
+type logItem struct {
+	Kill *liveKill
+	Note *liveNote
+}
+
+// logRound is one round in the game log: its lines, newest first, and its result once it is over.
 type logRound struct {
 	N     int
-	Kills []liveKill
+	Items []logItem
 	Over  *roundMark
 }
 
 // gameLogRounds is how many rounds the game log shows.
 const gameLogRounds = 5
 
-// Log is the game log, newest round first.
+// Log is the game log, newest round first. A round's start only opens it; the page writes that line itself.
 func (v liveView) Log() []logRound {
 	by := map[int]*logRound{}
+	at := map[*logRound][]int64{}
 	var ns []int
 	get := func(n int) *logRound {
 		if r, ok := by[n]; ok {
@@ -108,12 +186,40 @@ func (v liveView) Log() []logRound {
 		ns = append(ns, n)
 		return by[n]
 	}
-	for _, k := range v.Kills {
-		r := get(k.Round)
-		r.Kills = append(r.Kills, k)
+	for i := range v.Kills {
+		r := get(v.Kills[i].Round)
+		r.Items = append(r.Items, logItem{Kill: &v.Kills[i]})
+		at[r] = append(at[r], v.Kills[i].At)
+	}
+	for i := range v.Notes {
+		r := get(v.Notes[i].Round)
+		if v.Notes[i].Kind == "start" {
+			continue
+		}
+		r.Items = append(r.Items, logItem{Note: &v.Notes[i]})
+		at[r] = append(at[r], v.Notes[i].At)
 	}
 	for i := range v.Rounds {
 		get(v.Rounds[i].N).Over = &v.Rounds[i]
+	}
+	for _, r := range by {
+		// Newest first by when the site heard each line; lines kept before times were kept stay in their order.
+		times := at[r]
+		idx := make([]int, len(r.Items))
+		for i := range idx {
+			idx[i] = i
+		}
+		slices.SortStableFunc(idx, func(a, b int) int {
+			if times[a] == 0 || times[b] == 0 {
+				return 0
+			}
+			return cmp.Compare(times[b], times[a])
+		})
+		items := make([]logItem, len(idx))
+		for i, j := range idx {
+			items[i] = r.Items[j]
+		}
+		r.Items = items
 	}
 	slices.SortFunc(ns, func(a, b int) int { return b - a })
 	var out []logRound
@@ -201,4 +307,16 @@ func (s *Server) weaponIcon(name string) string {
 		return ""
 	}
 	return "/media/wpn-" + name + ".svg"
+}
+
+// logTick is the time of a game log line in milliseconds, one past the last line's when two would tie, so the
+// log keeps the order the events came in.
+func (s *Server) logTick() int64 {
+	for {
+		last, now := s.logClock.Load(), s.Now().UnixMilli()
+		next := max(now, last+1)
+		if s.logClock.CompareAndSwap(last, next) {
+			return next
+		}
+	}
 }

@@ -85,7 +85,7 @@ func TestScorebotRoundsSidesDead(t *testing.T) {
 	}
 	// The game log: newest round first, its kills newest first, each finished round closed by its result.
 	log := v.Log()
-	if len(log) != 3 || log[0].N != 3 || log[0].Over != nil || len(log[0].Kills) != 1 || log[1].Over == nil || log[1].Over.Kind != "bomb" {
+	if len(log) != 3 || log[0].N != 3 || log[0].Over != nil || len(log[0].Items) != 1 || log[0].Items[0].Kill == nil || log[1].Over == nil || log[1].Over.Kind != "bomb" {
 		t.Fatalf("log %+v", log)
 	}
 }

@@ -276,6 +276,17 @@ type mzEvent struct {
 	} `json:"weapon"`
 	Headshot bool `json:"headshot"`
 	Reason   int  `json:"reason"` // round_end: the game's round end reason
+	// player_death extras, as the game's kill feed marks them
+	NoScope    bool `json:"no_scope"`
+	ThruSmoke  bool `json:"thru_smoke"`
+	Blind      bool `json:"attacker_blind"`
+	Penetrated bool `json:"penetrated"`
+	Assist     *struct {
+		Player *mzPlayer `json:"player"`
+		Flash  bool      `json:"flash_assist"`
+	} `json:"assist"`
+	Site     string `json:"site"`                // bomb_planted, bomb_defused: "A" or "B"
+	BombLeft int    `json:"bomb_time_remaining"` // bomb_defused: milliseconds left on the bomb
 	Winner   *struct {
 		Side string `json:"side"`
 		Team string `json:"team"`
@@ -370,6 +381,14 @@ type liveKill struct {
 	Headshot   bool   `json:"hs"`
 	Round      int    `json:"round"`
 	WeaponID   string `json:"wid,omitempty"` // the game's name, for the icon: ak47, m4a1_silencer
+	NoScope    bool   `json:"ns,omitempty"`
+	Smoke      bool   `json:"sm,omitempty"`
+	Blind      bool   `json:"bl,omitempty"`
+	Wall       bool   `json:"wb,omitempty"`
+	Assister   string `json:"as,omitempty"`
+	AssistSide string `json:"ass,omitempty"`
+	Flash      bool   `json:"fa,omitempty"` // the assist was a flash
+	At         int64  `json:"at,omitempty"` // when the site heard of it, for the game log's order
 	KSteam     string `json:"kst,omitempty"`
 	VSteam     string `json:"vst,omitempty"`
 }
@@ -392,6 +411,8 @@ type liveView struct {
 	Kills                 []liveKill
 	Veto                  []vetoStep
 	Rounds                []roundMark
+	Notes                 []liveNote
+	Bomb                  *bombView       // the bomb planted this round; nil when none is
 	Dead                  map[string]bool // Steam IDs of the players who died in the round being played
 	At                    time.Time
 }
@@ -402,6 +423,10 @@ func newLiveView(l models.LiveMatch) *liveView {
 	_ = json.Unmarshal([]byte(cmp.Or(l.Kills, "[]")), &v.Kills)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Veto, "[]")), &v.Veto)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Rounds, "[]")), &v.Rounds)
+	_ = json.Unmarshal([]byte(cmp.Or(l.Notes, "[]")), &v.Notes)
+	if l.BombAt != nil {
+		v.Bomb = &bombView{Site: l.BombSite, Ends: l.BombAt.Add(bombTimer)}
+	}
 	v.Dead = map[string]bool{}
 	for _, k := range v.Kills {
 		if k.Round == v.Now() && k.VSteam != "" {
@@ -549,7 +574,8 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		}
 	case "going_live":
 		live.Phase, live.MapNumber, live.Round, live.Score1, live.Score2, live.Paused = "live", e.MapNumber, 0, 0, 0, false
-		live.Map, live.Kills, live.Players, live.Rounds = cmp.Or(maps[e.MapNumber], live.Map), "", "", ""
+		live.Map, live.Kills, live.Players, live.Rounds, live.Notes = cmp.Or(maps[e.MapNumber], live.Map), "", "", "", ""
+		live.BombAt, live.BombSite = nil, ""
 	case "round_end":
 		if e.Team1 == nil || e.Team2 == nil {
 			return nil
@@ -557,6 +583,7 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		live.Phase, live.MapNumber, live.Round, live.Paused = "live", e.MapNumber, e.Round, false
 		live.Map = cmp.Or(maps[e.MapNumber], live.Map)
 		live.Score1, live.Score2 = e.Team1.Score, e.Team2.Score
+		live.BombAt, live.BombSite = nil, ""
 		lines, _ := json.Marshal(eventLines(e))
 		live.Players = string(lines)
 		if e.Winner != nil && sideOf(e.Winner.Team) != 0 {
@@ -577,10 +604,16 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		if e.Attacker != nil {
 			k.Killer, k.KillerSide, k.KSteam = e.Attacker.Name, e.Attacker.Side, e.Attacker.Steam
 		}
+		k.NoScope, k.Smoke, k.Blind, k.Wall, k.At = e.NoScope, e.ThruSmoke, e.Blind, e.Penetrated, s.logTick()
+		if e.Assist != nil && e.Assist.Player != nil {
+			k.Assister, k.AssistSide, k.Flash = e.Assist.Player.Name, e.Assist.Player.Side, e.Assist.Flash
+		}
 		kills = append([]liveKill{k}, kills...)
 		kills = kills[:min(len(kills), killFeedSize)]
 		out, _ := json.Marshal(kills)
 		live.Kills = string(out)
+	case "round_start", "bomb_planted", "bomb_defused", "player_disconnect", "backup_loaded":
+		return s.applyNote(live, e)
 	case "game_paused":
 		live.Paused = true
 	case "game_unpaused":
