@@ -393,3 +393,110 @@ func (v *liveView) rename(names map[string]string) {
 		renameLine(&v.Lines[i], names)
 	}
 }
+
+// histCell is one place in the round history: the round, whether this team won it, on which side and how.
+// Sep starts a new half.
+type histCell struct {
+	N         int
+	Win       bool
+	Side      string
+	Kind      string
+	KindLabel string
+	Sep       bool
+}
+
+type histRow struct {
+	T     *bracketTeam
+	Cells []histCell
+}
+
+// histView is a map's round history as HLTV draws it: a row per team over the regulation's 24 places (and
+// overtime's to the end of its half of three), and each half's score.
+type histView struct {
+	Rows   []histRow
+	Halves [][2]int
+	Played int // the last round played; 0 before the first
+}
+
+// HalfName names half i under the history: the two halves, then each overtime half.
+func (h histView) HalfName(i int) string {
+	switch i {
+	case 0:
+		return "1-р хагас"
+	case 1:
+		return "2-р хагас"
+	}
+	return fmt.Sprintf("OT %d", i-1)
+}
+
+// histHalf is the half a round belongs to: 0 and 1 in regulation, then one per overtime half of three.
+func histHalf(n int) int {
+	if n <= 24 {
+		return (n - 1) / 12
+	}
+	return 2 + (n-25)/3
+}
+
+func roundHist(t1, t2 *bracketTeam, v *liveView) histView {
+	last := 24
+	for _, r := range v.Rounds {
+		last = max(last, r.N)
+	}
+	if last > 24 {
+		last = 24 + (last-24+2)/3*3
+	}
+	won := map[int]roundMark{}
+	for _, r := range v.Rounds {
+		won[r.N] = r
+	}
+	h := histView{Rows: []histRow{{T: t1}, {T: t2}}, Halves: make([][2]int, histHalf(last)+1)}
+	for n := 1; n <= last; n++ {
+		r, played := won[n]
+		if played && (r.Team == 1 || r.Team == 2) {
+			h.Halves[histHalf(n)][r.Team-1]++
+		}
+		for i := range h.Rows {
+			c := histCell{N: n, Sep: n > 1 && histHalf(n) != histHalf(n-1)}
+			if played && r.Team == i+1 {
+				c.Win, c.Side, c.Kind, c.KindLabel = true, r.Side, r.Kind, r.KindLabel()
+			}
+			h.Rows[i].Cells = append(h.Rows[i].Cells, c)
+		}
+	}
+	// Halves not started yet show no score.
+	h.Halves = h.Halves[:histHalf(max(lastPlayed(v), 1))+1]
+	h.Played = lastPlayed(v)
+	return h
+}
+
+func lastPlayed(v *liveView) int {
+	n := 0
+	for _, r := range v.Rounds {
+		n = max(n, r.N)
+	}
+	return n
+}
+
+// toneOf is how a rating reads beside par, as HLTV colours it: "hi" from 1.10, "lo" under 0.90.
+func toneOf(r float64) string {
+	switch {
+	case r >= 1.10:
+		return "hi"
+	case r < 0.90:
+		return "lo"
+	}
+	return ""
+}
+
+// RatingTone and DiffTone colour a scoreboard line.
+func (l liveLine) RatingTone() string { return toneOf(l.rating()) }
+
+func (l liveLine) DiffTone() string {
+	switch {
+	case l.Kills > l.Deaths:
+		return "pos"
+	case l.Kills < l.Deaths:
+		return "neg"
+	}
+	return ""
+}

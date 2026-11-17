@@ -221,3 +221,40 @@ func TestFinishedMapKeepsLog(t *testing.T) {
 		t.Fatalf("map logs: %d", n)
 	}
 }
+
+// The round history as HLTV draws it: both teams over 24 places, a break at the half and at each overtime
+// half, and each half's score.
+func TestRoundHistoryHalves(t *testing.T) {
+	v := &liveView{Rounds: []roundMark{
+		{N: 1, Team: 1, Side: "ct", Kind: "kill"}, {N: 2, Team: 1, Side: "ct", Kind: "defuse"}, {N: 13, Team: 2, Side: "ct", Kind: "bomb"},
+	}}
+	h := roundHist(nil, nil, v)
+	if len(h.Rows) != 2 || len(h.Rows[0].Cells) != 24 || len(h.Rows[1].Cells) != 24 {
+		t.Fatalf("rows %+v", h.Rows)
+	}
+	if c := h.Rows[0].Cells[0]; !c.Win || c.Side != "ct" || c.Kind != "kill" || c.N != 1 {
+		t.Fatalf("round 1 %+v", c)
+	}
+	if h.Rows[1].Cells[0].Win || !h.Rows[1].Cells[12].Win || !h.Rows[0].Cells[12].Sep || h.Rows[0].Cells[11].Sep {
+		t.Fatal("the half")
+	}
+	if len(h.Halves) != 2 || h.Halves[0] != [2]int{2, 0} || h.Halves[1] != [2]int{0, 1} {
+		t.Fatalf("halves %v", h.Halves)
+	}
+	// Overtime: places to the end of its half of three, a break before each.
+	v.Rounds = append(v.Rounds, roundMark{N: 26, Team: 2, Side: "t", Kind: "time"})
+	h = roundHist(nil, nil, v)
+	if n := len(h.Rows[0].Cells); n != 27 || !h.Rows[0].Cells[24].Sep || len(h.Halves) != 3 || h.Halves[2] != [2]int{0, 1} {
+		t.Fatalf("overtime: %d places, halves %v", n, h.Halves)
+	}
+}
+
+// The scoreboard's colours, as HLTV's: +/− and rating above or below par.
+func TestScoreTones(t *testing.T) {
+	if (liveLine{Kills: 20, Deaths: 10}).DiffTone() != "pos" || (liveLine{Kills: 5, Deaths: 10}).DiffTone() != "neg" || (liveLine{Kills: 5, Deaths: 5}).DiffTone() != "" {
+		t.Fatal("diff tone")
+	}
+	if toneOf(1.25) != "hi" || toneOf(0.75) != "lo" || toneOf(1.0) != "" {
+		t.Fatal("rating tone")
+	}
+}

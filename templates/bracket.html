@@ -88,7 +88,7 @@
 {{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board"{{with $b.Roll}} data-roll-id="{{.}}" data-roll-ms="{{$b.RollMS}}"{{end}} hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="refresh, every {{if $b.Matches}}20s{{else if $b.Draft.Done}}1s{{else}}3s{{end}}" hx-swap="outerHTML">
   {{if .OBS}}<header class="obs-band"><img src="/logo-full-white.svg" width="192" height="32" alt="LUNANNE"><span>CS2 Cup 2026 · {{if $b.Champion}}Аварга{{else}}Тоглолтын оноолт{{end}}</span></header>{{end}}
   {{if not $b.Matches}}
-  <section class="clock idle"><p class="clock-now"><span>Тэмцээн</span> <strong>11.20 – 11.22</strong> <small>Bracket draft дууссаны дараа гарна</small></p></section>
+  <section class="clock idle"><p class="clock-now"><span>Тэмцээн</span> <strong>11.21 – 11.22</strong> <small>Bracket draft дууссаны дараа гарна</small></p></section>
   <p>Draft дууссаны дараа багуудыг хослуулж, тоглолтын оноолт энд гарна.</p>
   {{else}}
   {{/* The overlay is one screen high: the champion takes a line instead of a card and the placings, and
