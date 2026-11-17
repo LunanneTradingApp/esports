@@ -183,7 +183,7 @@ func TestMatchzyBestOfOne(t *testing.T) {
 	id := m.ID
 
 	ts.event(t, token, map[string]any{"event": "series_start", "matchid": id, "num_maps": 1, "team1": map[string]any{"name": "a"}, "team2": map[string]any{"name": "b"}})
-	for i, mp := range []string{"de_ancient", "de_anubis", "de_dust2", "de_inferno", "de_nuke", "de_train"} {
+	for i, mp := range []string{"de_ancient", "de_anubis", "de_dust2", "de_inferno", "de_nuke", "de_cache"} {
 		ts.event(t, token, map[string]any{"event": "map_vetoed", "matchid": id, "team": fmt.Sprintf("team%d", i%2+1), "map_name": mp})
 	}
 	ts.event(t, token, map[string]any{"event": "map_picked", "matchid": id, "team": "decider", "map_name": "de_mirage", "map_number": 0})

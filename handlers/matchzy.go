@@ -25,7 +25,7 @@ import (
 // the kills as they happen, and a finished map is saved as a result on its own.
 
 // mapPool is the Active Duty pool MatchZy vetoes from, in the order it lists them.
-var mapPool = []string{"de_ancient", "de_anubis", "de_dust2", "de_inferno", "de_mirage", "de_nuke", "de_train"}
+var mapPool = []string{"de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage", "de_nuke"}
 
 // liveFresh is how long a match stays live on the pages after MatchZy last said something about it: warmups,
 // vetoes and pauses can go quiet for minutes.
