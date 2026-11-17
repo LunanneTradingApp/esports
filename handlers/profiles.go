@@ -161,3 +161,12 @@ func initial(name string) string {
 	}
 	return "?"
 }
+
+// steamAlt is the Steam name to show small under a player's name, or "" when it is the same name.
+func steamAlt(name, steam string) string {
+	steam = strings.TrimSpace(steam)
+	if steam == "" || strings.EqualFold(steam, strings.TrimSpace(name)) {
+		return ""
+	}
+	return steam
+}

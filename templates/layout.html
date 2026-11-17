@@ -517,6 +517,10 @@
   .ava.none { display: inline-grid; place-items: center; color: #c9c9cf; font-size: .75rem; font-weight: 900; }
   .who-cell { position: relative; display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; outline-offset: 2px; cursor: default; }
   .who-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The Steam name, small under a player's name when it differs. */
+  .steam-alt { display: block; color: var(--muted); font-size: .72em; font-weight: 600; font-style: normal; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pk-p .steam-alt { font-size: .7rem; }
+  body.obs .steam-alt { display: none; }
   .who-card { position: absolute; left: -6px; top: calc(100% + 8px); z-index: 20; display: none; align-items: center; gap: 12px; min-width: 220px; padding: 12px 14px; background: #0c0c0e; box-shadow: inset 0 0 0 1px #3a3a42, 0 16px 34px -12px rgba(0,0,0,.9); white-space: nowrap; font-size: .8rem; font-weight: 600; color: var(--muted); }
   .who-card .ava { width: 44px; height: 44px; }
   .who-card > span { display: grid; gap: 2px; }

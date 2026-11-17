@@ -83,7 +83,7 @@ func (s *Server) Routes(app *fiber.App) {
 
 func (s *Server) render(c fiber.Ctx, name string, data any) error {
 	s.parseOnce.Do(func() {
-		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID, "teamCard": teamCard, "teamCardOf": teamCardOf, "seq": seq, "gameAt": gameAt, "ub": ub, "madmin": madmin, "stattab": statTab, "livetab": liveTab, "maplabel": mapLabel, "wpnicon": s.weaponIcon, "clock": clock, "dayclock": dayClock, "evhead": evHead, "list": func(s ...string) []string { return s }, "maphue": mapHue, "teamlock": teamLock, "band": levelBand, "arc": levelArc, "lvltext": levelText, "pairs": pairs, "side": side, "initial": initial}).ParseFS(s.Templates, "templates/*.html"))
+		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID, "teamCard": teamCard, "teamCardOf": teamCardOf, "seq": seq, "gameAt": gameAt, "ub": ub, "madmin": madmin, "stattab": statTab, "livetab": liveTab, "maplabel": mapLabel, "wpnicon": s.weaponIcon, "clock": clock, "steamalt": steamAlt, "dayclock": dayClock, "evhead": evHead, "list": func(s ...string) []string { return s }, "maphue": mapHue, "teamlock": teamLock, "band": levelBand, "arc": levelArc, "lvltext": levelText, "pairs": pairs, "side": side, "initial": initial}).ParseFS(s.Templates, "templates/*.html"))
 	})
 	var page bytes.Buffer
 	if err := s.templates.ExecuteTemplate(&page, name, data); err != nil {

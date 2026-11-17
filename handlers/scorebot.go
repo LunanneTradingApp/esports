@@ -383,22 +383,10 @@ func renameLine(l *liveLine, names map[string]string) {
 	}
 }
 
-// rename shows the live state's players by the site's names: the scoreboard, the kills and the notes.
+// rename shows the scoreboard's players by the site's names, the in-game name under each. The game log keeps
+// the in-game names: two names in a kill line would make it too long.
 func (v *liveView) rename(names map[string]string) {
-	pick := func(steam, name string) string {
-		if n, ok := names[steam]; ok && steam != "" && n != "" {
-			return n
-		}
-		return name
-	}
 	for i := range v.Lines {
 		renameLine(&v.Lines[i], names)
-	}
-	for i := range v.Kills {
-		k := &v.Kills[i]
-		k.Killer, k.Victim, k.Assister = pick(k.KSteam, k.Killer), pick(k.VSteam, k.Victim), pick(k.AsSteam, k.Assister)
-	}
-	for i := range v.Notes {
-		v.Notes[i].Name = pick(v.Notes[i].Steam, v.Notes[i].Name)
 	}
 }

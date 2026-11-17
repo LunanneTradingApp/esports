@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"lunanne-esports/models"
@@ -52,7 +54,29 @@ func TestLiveNamesFromSite(t *testing.T) {
 	if line.Name != "Site Name" || line.Game != "A-0" {
 		t.Fatalf("line %+v", line)
 	}
-	if k := v.Kills[0]; k.Killer != "Site Name" || k.Victim != "B-0" {
+	// The game log keeps the in-game names: two names would make its lines too long.
+	if k := v.Kills[0]; k.Killer != "A-0" || k.Victim != "B-0" {
 		t.Fatalf("kill %+v", k)
+	}
+}
+
+// The Steam name shows small under the site's name in the hover card and the overview's rosters, unless it is
+// the same name. The draft's chips leave it to their pop-up card.
+func TestSteamNameUnderName(t *testing.T) {
+	ts, m, _, _, _ := vetoCup(t, "1")
+	ts.DB.Model(&models.Player{}).Where("id = ?", m.Team1.Members[0].PlayerID).Update("steam_name", "s1mple_mgl")
+	ts.DB.Model(&models.Player{}).Where("id = ?", m.Team1.Members[1].PlayerID).Update("steam_name", m.Team1.Members[1].Name)
+	want := `<small class="steam-alt">s1mple_mgl</small>`
+	if strings.Contains(body(t, ts.get(t, "/draft")), want) {
+		t.Fatal("draft chips show the Steam name; their pop-up card has it")
+	}
+	for _, path := range []string{"/bracket", fmt.Sprintf("/matches/%d/peek", m.ID)} {
+		page := body(t, ts.get(t, path))
+		if !strings.Contains(page, want) {
+			t.Fatalf("%s has no Steam name under the name", path)
+		}
+		if strings.Contains(page, `<small class="steam-alt">`+m.Team1.Members[1].Name+`</small>`) {
+			t.Fatalf("%s repeats a Steam name equal to the name", path)
+		}
 	}
 }

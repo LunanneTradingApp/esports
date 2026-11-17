@@ -172,6 +172,7 @@ func evHead(tab string, b bracketState) eventHead { return eventHead{Tab: tab, B
 // peekPlayer is one player in a match's hover card: the cup rating once they played a map, else the draft level.
 type peekPlayer struct {
 	Name, Avatar string
+	Steam        string // the Steam name, small under the name
 	Captain      bool
 	Rating       string // "" before a map
 	Good         bool
@@ -219,7 +220,7 @@ func (s *Server) matchPeek(c fiber.Ctx) error {
 	lineup := func(t *bracketTeam) []*peekPlayer {
 		var out []*peekPlayer
 		for _, mb := range t.Members {
-			p := &peekPlayer{Name: mb.Name, Avatar: mb.Avatar, Captain: mb.Round == 0, Level: mb.Level}
+			p := &peekPlayer{Name: mb.Name, Avatar: mb.Avatar, Steam: mb.Steam, Captain: mb.Round == 0, Level: mb.Level}
 			if l, ok := rating[steam[mb.PlayerID]]; ok && steam[mb.PlayerID] != "" && l.Rounds > 0 {
 				p.Rating, p.Good = l.Rating(), l.Good()
 			}
