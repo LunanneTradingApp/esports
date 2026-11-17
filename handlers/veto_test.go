@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -298,5 +299,98 @@ func TestVetoBracketVersion(t *testing.T) {
 	}
 	if before.Version == after.Version || after.findMatch(m.ID).Veto.N != 1 {
 		t.Fatalf("version %q → %q", before.Version, after.Version)
+	}
+}
+
+// captain logs in the captain of the match's team on side 1 or 2.
+func (ts *testServer) captain(t *testing.T, m matchView, side int) (*models.Player, *http.Cookie, string) {
+	t.Helper()
+	id := m.Team1.ID
+	if side == 2 {
+		id = m.Team2.ID
+	}
+	var team models.Team
+	var p models.Player
+	if err := ts.DB.First(&team, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := ts.DB.First(&p, team.CaptainPlayerID).Error; err != nil {
+		t.Fatal(err)
+	}
+	cookie, csrf := ts.login(t, &p)
+	return &p, cookie, csrf
+}
+
+func (ts *testServer) ban(t *testing.T, id uint, cookie *http.Cookie, csrf string, n int, choice string) *http.Response {
+	t.Helper()
+	return ts.post(t, fmt.Sprintf("/matches/%d/veto", id), url.Values{"csrf": {csrf}, "n": {fmt.Sprint(n)}, "choice": {choice}}, cookie)
+}
+
+func TestVetoCaptainPost(t *testing.T) {
+	ts, m, _, _, _ := vetoCup(t, "1")
+	c1, cookie1, csrf1 := ts.captain(t, m, 1)
+	_, cookie2, csrf2 := ts.captain(t, m, 2)
+	if res := ts.ban(t, m.ID, cookie2, csrf2, 0, "de_ancient"); res.StatusCode != http.StatusForbidden || !strings.Contains(body(t, res), "ээлж") {
+		t.Fatalf("team 2 on team 1's turn: %d", res.StatusCode)
+	}
+	var member models.TeamMember
+	ts.DB.Where("team_id = ? AND player_id <> ?", m.Team1.ID, c1.ID).First(&member)
+	var mate models.Player
+	ts.DB.First(&mate, member.PlayerID)
+	mateCookie, mateCSRF := ts.login(t, &mate)
+	if res := ts.ban(t, m.ID, mateCookie, mateCSRF, 0, "de_ancient"); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("teammate: %d", res.StatusCode)
+	}
+	if res := ts.ban(t, m.ID, nil, "", 0, "de_ancient"); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("logged out: %d", res.StatusCode)
+	}
+	if res := ts.ban(t, m.ID, cookie1, "wrong", 0, "de_ancient"); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("bad csrf: %d", res.StatusCode)
+	}
+	res := ts.ban(t, m.ID, cookie1, csrf1, 0, "de_ancient")
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != fmt.Sprintf("/matches/%d", m.ID) {
+		t.Fatalf("ban: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 1 || v.Steps[0].By != c1.DiscordID {
+		t.Fatalf("steps %+v", v.Steps)
+	}
+	if res := ts.ban(t, m.ID, cookie1, csrf1, 0, "de_anubis"); res.StatusCode != http.StatusConflict {
+		t.Fatalf("stale step: %d", res.StatusCode)
+	}
+}
+
+func TestVetoMatchPage(t *testing.T) {
+	ts, m, _, _, _ := vetoCup(t, "1")
+	_, cookie1, _ := ts.captain(t, m, 1)
+	_, cookie2, _ := ts.captain(t, m, 2)
+	path := fmt.Sprintf("/matches/%d", m.ID)
+	page := body(t, ts.get(t, path, cookie1))
+	if strings.Count(page, `name="choice"`) != 7 || !strings.Contains(page, `name="n" value="0"`) {
+		t.Fatalf("captain on turn sees no buttons:\n%s", page)
+	}
+	page = body(t, ts.get(t, path, cookie2))
+	if strings.Contains(page, `name="choice"`) || !strings.Contains(page, "ээлж") {
+		t.Fatal("other captain sees buttons")
+	}
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	page = body(t, ts.get(t, path))
+	if strings.Contains(page, `name="choice"`) || !strings.Contains(page, "Nuke") || !strings.Contains(page, "Knife") || !strings.Contains(page, "Ancient") {
+		t.Fatalf("finished veto page:\n%s", page)
+	}
+}
+
+func TestVetoBoardVersion(t *testing.T) {
+	ts, m, _, _, _ := vetoCup(t, "1")
+	page, err := ts.loadMatchPage(m.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	board := fmt.Sprintf("/matches/%d/board?v=%s", m.ID, url.QueryEscape(page.Version))
+	if res := ts.get(t, board); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("unchanged: %d", res.StatusCode)
+	}
+	ts.moves(t, m.ID, 0, bo1Bans[0])
+	if res := ts.get(t, board); res.StatusCode != http.StatusOK {
+		t.Fatalf("after a ban: %d", res.StatusCode)
 	}
 }

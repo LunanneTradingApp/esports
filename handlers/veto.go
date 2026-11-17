@@ -1,13 +1,16 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
 	"slices"
 	"strings"
 	"time"
 
 	"lunanne-esports/models"
 
+	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
 )
 
@@ -56,6 +59,12 @@ func (v *vetoView) MatchZy() (maps, sides []string) {
 		}
 	}
 	return append(maps, v.Left...), append(sides, "knife")
+}
+
+// Plays is the finished veto's maps in play order.
+func (v *vetoView) Plays() []string {
+	maps, _ := v.MatchZy()
+	return maps
 }
 
 // fill works out what is left and whose turn it is from the steps.
@@ -221,5 +230,61 @@ func (s *Server) attachVeto(b *bracketState) error {
 		}
 	})
 	b.Version += stamp.String()
+	return err
+}
+
+// captainSide is 1 or 2 when player captains that team of the match; 0 otherwise.
+func (s *Server) captainSide(m *matchView, player uint) (int, error) {
+	if m.Team1 == nil || m.Team2 == nil {
+		return 0, nil
+	}
+	var teams []models.Team
+	if err := s.DB.Where("id IN ?", []uint{m.Team1.ID, m.Team2.ID}).Find(&teams).Error; err != nil {
+		return 0, err
+	}
+	for _, t := range teams {
+		if t.CaptainPlayerID == player {
+			if t.ID == m.Team1.ID {
+				return 1, nil
+			}
+			return 2, nil
+		}
+	}
+	return 0, nil
+}
+
+// captainVeto makes the step the form names for the signed-in captain whose turn it is.
+func (s *Server) captainVeto(c fiber.Ctx) error {
+	me, session := s.Current(c)
+	if me == nil || !s.checkCSRF(c, session) {
+		return c.SendStatus(fiber.StatusForbidden)
+	}
+	b, err := loadBracket(s.DB)
+	if err != nil {
+		return err
+	}
+	m := b.findMatch(fiber.Params[uint](c, "id"))
+	if m == nil {
+		return c.SendStatus(fiber.StatusNotFound)
+	}
+	side, err := s.captainSide(m, me.ID)
+	if err != nil {
+		return err
+	}
+	if side == 0 {
+		return c.Status(fiber.StatusForbidden).SendString("Та энэ тоглолтын ахлагч биш.")
+	}
+	n, _ := strconv.Atoi(c.FormValue("n"))
+	err = s.DB.Transaction(func(tx *gorm.DB) error {
+		return s.vetoMove(tx, m, side, n, c.FormValue("choice"), me.DiscordID)
+	})
+	switch {
+	case err == nil:
+		return c.Redirect().Status(fiber.StatusSeeOther).To(fmt.Sprintf("/matches/%d", m.ID))
+	case errors.Is(err, errNotYourTurn):
+		return c.Status(fiber.StatusForbidden).SendString("Одоо таны ээлж биш байна.")
+	case errors.Is(err, errConflict):
+		return c.Status(fiber.StatusConflict).SendString("Veto өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү.")
+	}
 	return err
 }

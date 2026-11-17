@@ -693,6 +693,8 @@ type matchPage struct {
 	Maps    []mapStats
 	OBS     bool
 	Version string
+	MySide  int    // 1 or 2 when the viewer captains that team of the match, for the veto; 0 otherwise
+	CSRF    string // the viewer's form token
 }
 
 // Name is the label of the match's team 1 or 2; "" for a step neither team took, like the decider.
@@ -733,8 +735,9 @@ type statTabView struct {
 
 func statTab(t *bracketTeam, lines []liveLine) statTabView { return statTabView{t, lines} }
 
-// loadMatchPage is a match with its live state and its finished maps' lines.
-func (s *Server) loadMatchPage(id uint) (*matchPage, error) {
+// loadMatchPage is a match with its live state, its veto and its finished maps' lines, as viewer (nil when
+// logged out) sees it.
+func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, error) {
 	b, err := s.liveBracket()
 	if err != nil {
 		return nil, err
@@ -766,13 +769,24 @@ func (s *Server) loadMatchPage(id uint) (*matchPage, error) {
 	if m.Live != nil {
 		page.Version += fmt.Sprintf(".%d", m.Live.At.UnixNano())
 	}
+	if m.Veto != nil {
+		page.Version += fmt.Sprintf(".v%d.%t", m.Veto.N, m.Veto.Served)
+		if viewer != nil {
+			side, err := s.captainSide(m, viewer.ID)
+			if err != nil {
+				return nil, err
+			}
+			page.MySide = side
+		}
+	}
 	return page, nil
 }
 
 // matchPageHandler is a match's page: the score, the live scoreboard and kill feed while it is played, the
 // veto, and each finished map's lines.
 func (s *Server) matchPageHandler(c fiber.Ctx) error {
-	page, err := s.loadMatchPage(fiber.Params[uint](c, "id"))
+	me, session := s.Current(c)
+	page, err := s.loadMatchPage(fiber.Params[uint](c, "id"), me)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
@@ -781,12 +795,16 @@ func (s *Server) matchPageHandler(c fiber.Ctx) error {
 	}
 	c.Set("Cache-Control", "no-cache")
 	page.OBS = c.Query("obs") == "1"
+	if session != nil {
+		page.CSRF = session.CSRFToken
+	}
 	return s.render(c, "match", page)
 }
 
 // matchBoard is the part of the match page that polls.
 func (s *Server) matchBoard(c fiber.Ctx) error {
-	page, err := s.loadMatchPage(fiber.Params[uint](c, "id"))
+	me, session := s.Current(c)
+	page, err := s.loadMatchPage(fiber.Params[uint](c, "id"), me)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
@@ -798,6 +816,9 @@ func (s *Server) matchBoard(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusNoContent)
 	}
 	page.OBS = c.Query("obs") == "1"
+	if session != nil {
+		page.CSRF = session.CSRFToken
+	}
 	return s.render(c, "matchboard", page)
 }
 

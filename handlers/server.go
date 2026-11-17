@@ -64,6 +64,7 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Get("/bracket/board", s.bracketBoard)
 	app.Get("/matches/:id", s.matchPageHandler)
 	app.Get("/matches/:id/board", s.matchBoard)
+	app.Post("/matches/:id/veto", s.captainVeto)
 	app.Get("/api/matchzy/match/:id", s.matchzyConfig)
 	app.Post("/api/matchzy/events", s.apiMatchzyEvents)
 	app.Post("/payments/sms", s.sms)
@@ -73,7 +74,7 @@ func (s *Server) Routes(app *fiber.App) {
 
 func (s *Server) render(c fiber.Ctx, name string, data any) error {
 	s.parseOnce.Do(func() {
-		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID, "teamCard": teamCard, "teamCardOf": teamCardOf, "seq": seq, "gameAt": gameAt, "ub": ub, "madmin": madmin, "stattab": statTab,"teamlock": teamLock, "band": levelBand, "arc": levelArc, "lvltext": levelText, "pairs": pairs, "side": side, "initial": initial}).ParseFS(s.Templates, "templates/*.html"))
+		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID, "teamCard": teamCard, "teamCardOf": teamCardOf, "seq": seq, "gameAt": gameAt, "ub": ub, "madmin": madmin, "stattab": statTab, "maplabel": mapLabel,"teamlock": teamLock, "band": levelBand, "arc": levelArc, "lvltext": levelText, "pairs": pairs, "side": side, "initial": initial}).ParseFS(s.Templates, "templates/*.html"))
 	})
 	var page bytes.Buffer
 	if err := s.templates.ExecuteTemplate(&page, name, data); err != nil {
