@@ -118,10 +118,13 @@ func TestMatchzyConfig(t *testing.T) {
 			Name    string            `json:"name"`
 			Players map[string]string `json:"players"`
 		} `json:"team2"`
-		NumMaps  int               `json:"num_maps"`
-		Maplist  []string          `json:"maplist"`
-		SkipVeto bool              `json:"skip_veto"`
-		Cvars    map[string]string `json:"cvars"`
+		NumMaps    int               `json:"num_maps"`
+		Maplist    []string          `json:"maplist"`
+		SkipVeto   bool              `json:"skip_veto"`
+		Cvars      map[string]string `json:"cvars"`
+		Spectators *struct {
+			Players map[string]string `json:"players"`
+		} `json:"spectators"`
 	}
 	if err := json.Unmarshal([]byte(body(t, res)), &cfg); err != nil {
 		t.Fatal(err)
@@ -135,6 +138,35 @@ func TestMatchzyConfig(t *testing.T) {
 	}
 	if cfg.Cvars["matchzy_remote_log_url"] != "http://localhost/api/matchzy/events" || cfg.Cvars["matchzy_remote_log_header_value"] != "Bearer "+token {
 		t.Fatalf("cvars %v", cfg.Cvars)
+	}
+	if cfg.Spectators != nil {
+		t.Fatalf("spectators without an organizer Steam ID: %v", cfg.Spectators)
+	}
+
+	// An organizer with a Steam ID watches as a spectator, so MatchZy does not kick them; a playing one does not.
+	if err := ts.DB.Model(&models.Player{}).Where("discord_id = ?", "900").Update("steam_id", "76561198000000900").Error; err != nil {
+		t.Fatal(err)
+	}
+	cfg.Spectators = nil
+	if err := json.Unmarshal([]byte(body(t, ts.bearer(t, http.MethodGet, fmt.Sprintf("/api/matchzy/match/%d", m.ID), token, ""))), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Spectators == nil || len(cfg.Spectators.Players) != 1 || cfg.Spectators.Players["76561198000000900"] == "" {
+		t.Fatalf("spectators %+v", cfg.Spectators)
+	}
+	var playing string
+	for id := range cfg.Team1.Players {
+		playing = id
+	}
+	if err := ts.DB.Model(&models.Player{}).Where("discord_id = ?", "900").Update("steam_id", playing).Error; err != nil {
+		t.Fatal(err)
+	}
+	cfg.Spectators = nil
+	if err := json.Unmarshal([]byte(body(t, ts.bearer(t, http.MethodGet, fmt.Sprintf("/api/matchzy/match/%d", m.ID), token, ""))), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Spectators != nil {
+		t.Fatalf("a playing organizer is also a spectator: %+v", cfg.Spectators)
 	}
 
 	// The organizer's page gives the console line and names the player MatchZy will not know.
@@ -159,9 +191,9 @@ func TestMatchzyBestOfOne(t *testing.T) {
 	ts.event(t, token, map[string]any{"event": "round_end", "matchid": id, "map_number": 0, "round_number": 9, "round_time": 50000, "reason": 8,
 		"winner": map[string]any{"side": "t", "team": "team1"}, "team1": statsTeam("A", 6, 9, 100), "team2": statsTeam("B", 3, 9, 200)})
 	ts.event(t, token, map[string]any{"event": "player_death", "matchid": id, "map_number": 0, "round_number": 10, "round_time": 3000,
-		"player": map[string]any{"steamid": "200", "name": "B-0", "user_id": 3, "side": "ct", "is_bot": false},
+		"player":   map[string]any{"steamid": "200", "name": "B-0", "user_id": 3, "side": "ct", "is_bot": false},
 		"attacker": map[string]any{"steamid": "100", "name": "A-0", "user_id": 2, "side": "t", "is_bot": false},
-		"weapon": map[string]any{"name": "ak47", "id": 7}, "headshot": true})
+		"weapon":   map[string]any{"name": "ak47", "id": 7}, "headshot": true})
 	ts.event(t, token, map[string]any{"event": "game_paused", "matchid": id, "map_number": 0, "team": "team2", "pause_type": "technical"})
 	ts.event(t, token, map[string]any{"event": "some_future_event", "matchid": id})
 

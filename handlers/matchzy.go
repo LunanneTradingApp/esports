@@ -151,7 +151,11 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(map[string]any{
+	spectators, err := s.spectators(team1["players"].(map[string]string), team2["players"].(map[string]string))
+	if err != nil {
+		return err
+	}
+	cfg := map[string]any{
 		"matchid":              m.ID,
 		"team1":                team1,
 		"team2":                team2,
@@ -168,7 +172,37 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 			"matchzy_remote_log_header_key":   "Authorization",
 			"matchzy_remote_log_header_value": "Bearer " + cup.LiveToken,
 		},
-	})
+	}
+	if len(spectators) > 0 {
+		cfg["spectators"] = map[string]any{"players": spectators}
+	}
+	return c.JSON(cfg)
+}
+
+// spectators are the organizers with a Steam ID who are not playing in the match. MatchZy kicks anyone the match
+// does not name; as spectators they stay on the server to watch, pause and restore rounds.
+func (s *Server) spectators(playing ...map[string]string) (map[string]string, error) {
+	ids := make([]string, 0, len(s.Admins))
+	for id, ok := range s.Admins {
+		if ok {
+			ids = append(ids, id)
+		}
+	}
+	var admins []models.Player
+	if err := s.DB.Where("discord_id IN ? AND steam_id <> ''", ids).Find(&admins).Error; err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+next:
+	for _, p := range admins {
+		for _, team := range playing {
+			if _, ok := team[p.SteamID]; ok {
+				continue next
+			}
+		}
+		out[p.SteamID] = cmp.Or(p.DiscordName, p.DiscordUsername, "Organizer")
+	}
+	return out, nil
 }
 
 // mzPlayer is a player as MatchZy names one in an event.
