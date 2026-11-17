@@ -96,7 +96,7 @@ func TestMatchPeek(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("peek: %d", res.StatusCode)
 	}
-	for _, want := range []string{m.Team1.Label, m.Team2.Label, m.Team1.Members[0].Name, m.Team2.Members[4].Name, fmt.Sprintf(`href="/matches/%d"`, m.ID), `class="pk-rt good"`} {
+	for _, want := range []string{m.Team1.Label, m.Team2.Label, m.Team1.Members[0].Name, m.Team2.Members[4].Name, fmt.Sprintf(`href="/matches/%d"`, m.ID), `class="pk-rt good"`, `class="lvl-ring`} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("peek has no %q:\n%s", want, page)
 		}

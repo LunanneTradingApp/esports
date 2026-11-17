@@ -131,4 +131,4 @@
 </div>{{end}}
 
 {{define "peekface"}}{{if .Avatar}}<img class="pk-av" src="{{.Avatar}}" alt="" width="28" height="28" loading="lazy">{{else}}<span class="pk-av">{{initial .Name}}</span>{{end}}{{end}}
-{{define "peekrt"}}{{if .Rating}}<b class="pk-rt{{if .Good}} good{{end}}">{{.Rating}}</b>{{else}}<b class="pk-rt lvl" title="Draft-ын түвшин">{{with lvltext .Level}}Lvl {{.}}{{else}}—{{end}}</b>{{end}}{{end}}
+{{define "peekrt"}}{{if .Rating}}<b class="pk-rt{{if .Good}} good{{end}}">{{.Rating}}</b>{{else}}<span class="pk-rt pk-lvl" title="Draft-ын түвшин">{{template "lvl" .Level}}</span>{{end}}{{end}}
