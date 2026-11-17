@@ -86,6 +86,7 @@ type matchView struct {
 	Tag1, Tag2   string // where each side's team came from, shown in the second-chance flow
 	Hint1, Hint2 string // where a side's team will come from while it is empty
 	Short        bool   // show team names without «-ийн баг», in the narrow flow columns
+	Live         *liveView // what MatchZy last said while the match is being played; nil otherwise
 }
 
 // stageOrder is the order stages are played in: the second-chance format's round 1 and second chance, the
@@ -1439,39 +1440,45 @@ func (s *Server) adminMatchResult(c fiber.Ctx) error {
 		if err != nil {
 			return err
 		}
-		winner := match.Team1ID
-		if side == 2 {
-			winner = match.Team2ID
-		}
-		if err := tx.Where("match_id = ?", match.ID).Delete(&models.MatchGame{}).Error; err != nil {
-			return err
-		}
-		for i := range games {
-			games[i].MatchID = match.ID
-			if err := tx.Create(&games[i]).Error; err != nil {
-				return err
-			}
-		}
-		match.WinnerTeamID, match.Status, match.ReportedBy = winner, models.MatchDone, organizer(c)
 		if note != "" {
 			match.Note = note
 		}
-		if err := tx.Save(&match).Error; err != nil {
-			return err
-		}
-		if err := setSlot(tx, match, winner); err != nil {
-			return err
-		}
-		loser := match.Team1ID
-		if *winner == *match.Team1ID {
-			loser = match.Team2ID
-		}
-		return setLoserSlot(tx, match, loser)
+		return saveResult(tx, &match, games, side, organizer(c))
 	})
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("match", id).Uint("winner", *match.WinnerTeamID).Str("note", note).Msg("Match result saved")
 	}
 	return s.bracketResult(c, err)
+}
+
+// saveResult stores a match's maps in place of any it had, gives the match to side 1 or 2 and moves the
+// winner (and a semi-final's loser) on. by is who reported it: an organizer, or MatchZy.
+func saveResult(tx *gorm.DB, match *models.Match, games []models.MatchGame, side int, by string) error {
+	winner := match.Team1ID
+	if side == 2 {
+		winner = match.Team2ID
+	}
+	if err := tx.Where("match_id = ?", match.ID).Delete(&models.MatchGame{}).Error; err != nil {
+		return err
+	}
+	for i := range games {
+		games[i].ID, games[i].MatchID = 0, match.ID
+		if err := tx.Create(&games[i]).Error; err != nil {
+			return err
+		}
+	}
+	match.WinnerTeamID, match.Status, match.ReportedBy = winner, models.MatchDone, by
+	if err := tx.Save(match).Error; err != nil {
+		return err
+	}
+	if err := setSlot(tx, *match, winner); err != nil {
+		return err
+	}
+	loser := match.Team1ID
+	if *winner == *match.Team1ID {
+		loser = match.Team2ID
+	}
+	return setLoserSlot(tx, *match, loser)
 }
 
 // lockedByLater refuses to change a match whose winner (or loser) already played on, or whose stage the next
@@ -1616,6 +1623,8 @@ type bracketPage struct {
 	MyTeam  uint // the signed-in viewer's team, marked on the public bracket; 0 for none
 	// PendingLogos counts captains' logos waiting for an organizer, pointed at from the organizer's page.
 	PendingLogos int64
+	// LiveLoads are the ready matches with the console line that loads each on the MatchZy server.
+	LiveLoads []liveLoad
 }
 
 func (s *Server) adminBracket(c fiber.Ctx) error {
@@ -1626,6 +1635,9 @@ func (s *Server) adminBracket(c fiber.Ctx) error {
 	}
 	page := bracketPage{CSRF: csrf, Bracket: b}
 	if err := s.DB.Model(&models.TeamLogo{}).Where("status = ?", models.LogoPending).Count(&page.PendingLogos).Error; err != nil {
+		return err
+	}
+	if page.LiveLoads, err = s.liveLoads(b); err != nil {
 		return err
 	}
 	return s.render(c, "adminbracket", page)
@@ -1663,6 +1675,9 @@ func (s *Server) liveBracket() (bracketState, error) {
 		if gone := s.Now().Sub(*at); gone < rollWindow {
 			b.Roll, b.RollMS = at.UnixNano(), max(gone, 0).Milliseconds()
 		}
+	}
+	if err == nil {
+		err = s.attachLive(&b)
 	}
 	return b, err
 }

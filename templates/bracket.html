@@ -4,7 +4,7 @@
 
 {{/* A match: a label line above the card (code, time or format, maps once played), then the two teams. */}}
 {{define "matchcard"}}<div class="m-wrap">
-  <p class="m-label">{{if .Next}}<b>Дараагийн</b>{{end}}<span class="mcode">{{.Code}}</span>{{with .ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}{{if .BestOf}}<span>BO{{.BestOf}}</span>{{end}}{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
+  <p class="m-label">{{if .Live}}<a class="live-tag" href="/matches/{{.ID}}">{{if .Live.Paused}}Пауз{{else if eq .Live.Phase "veto"}}Veto{{else}}Live{{end}}</a>{{else if .Next}}<b>Дараагийн</b>{{end}}{{if and .Team1 .Team2}}<a class="mcode" href="/matches/{{.ID}}">{{.Code}}</a>{{else}}<span class="mcode">{{.Code}}</span>{{end}}{{with .ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}{{if .BestOf}}<span>BO{{.BestOf}}</span>{{end}}{{with .Live}}{{if .Map}}<span class="maps">{{.MapName}} {{.Score1}}:{{.Score2}}</span>{{end}}{{end}}{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
   <article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
     {{template "side" (side . 1)}}
     {{template "side" (side . 2)}}
@@ -72,6 +72,15 @@
   {{if eq .Round $last}}{{range $.ThirdPlace}}<div class="t-third"><h3>3-р <em>байр</em></h3>{{template "matchcard" .}}</div>{{end}}{{end}}
 </section>{{end}}</div>{{end}}
 
+{{/* A match being played, over the bracket: both teams, the live map score and where the map stands. */}}
+{{define "livecard"}}<a class="live-card" href="/matches/{{.ID}}">
+  <span class="live-tag">{{if .Live.Paused}}Пауз{{else if eq .Live.Phase "veto"}}Veto{{else}}Live{{end}}</span>
+  <span class="lc-team">{{template "mono" .Team1}}<b>{{.Team1.Label}}</b></span>
+  <span class="lc-score">{{.Live.Score1}}<i>:</i>{{.Live.Score2}}</span>
+  <span class="lc-team r"><b>{{.Team2.Label}}</b>{{template "mono" .Team2}}</span>
+  <small>{{.Code}}{{with .Live.MapName}} · {{.}}{{end}}{{if .Live.Round}} · {{.Live.Round}} round{{end}}{{if gt .BestOf 1}} · map {{.Wins1}}:{{.Wins2}}{{end}}</small>
+</a>{{end}}
+
 {{define "bracketboard"}}{{$b := .Bracket}}<div id="board" class="board bracket-board"{{with $b.Roll}} data-roll-id="{{.}}" data-roll-ms="{{$b.RollMS}}"{{end}} hx-get="/bracket/board?v={{$b.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $b.Matches}}10s{{else if $b.Draft.Done}}1s{{else}}3s{{end}}" hx-swap="outerHTML">
   {{if .OBS}}<header class="obs-band"><img src="/logo-full-white.svg" width="192" height="32" alt="LUNANNE"><span>CS2 Cup 2026 · {{if $b.Champion}}Аварга{{else}}Тоглолтын оноолт{{end}}</span></header>{{end}}
   {{if not $b.Matches}}
@@ -82,6 +91,7 @@
        only the stage being played shows: the groups side by side, or the playoff once it exists. */}}
   {{if .OBS}}{{with $b.Champion}}<section class="clock champ-plate"><p class="clock-now"><span>Аварга</span> <strong>{{.Label}}</strong> <small>LUNANNE CS2 Cup 2026</small></p></section>{{end}}{{else}}{{template "results" $b}}{{end}}
   {{template "nextplate" $b}}
+  {{if not .OBS}}{{with $b.LiveMatches}}<section class="live-strip" aria-label="Явагдаж буй тоглолтууд">{{range .}}{{template "livecard" .}}{{end}}</section>{{end}}{{end}}
   {{if and $b.Groups (not (and .OBS $b.Playoff))}}
   <div class="groups" style="--groups: {{len $b.Groups}}">
   {{range $b.Groups}}
@@ -216,6 +226,29 @@
   {{$csrf := .CSRF}}{{$b := .Bracket}}
   {{if $b.Draft.Teams}}{{template "teamlock" (teamlock $csrf $b.Tournament.TeamsLockedAt "bracket")}}{{end}}
   {{with .PendingLogos}}<p class="logo-notice">Хүлээгдэж буй {{.}} лого байна. <a href="/admin/draft#logos">Draft хуудаснаас зөвшөөрнө</a></p>{{end}}
+  {{if $b.Matches}}<section id="live" class="panel live-admin">
+    <h2>Live <em>холболт</em></h2>
+    <p>DatHost сервер дээрх MatchZy тоглолтыг эндээс ачаалж, оноо, тоглогчдын stats, kill feed-ийг сайт руу шууд илгээнэ. Тоглолт эхлэхээс өмнө доорх мөрийг DatHost-ийн Console-д, эсвэл тоглоом дотор <code>.rcon</code>-ий ард хуулж тавина. Map дуусахад оноо нь bracket-д өөрөө орно; буруу орвол доорх маягтаар засна.</p>
+    {{if $b.Tournament.LiveToken}}
+    {{range .LiveLoads}}<div class="live-load">
+      <p class="m-label"><span class="mcode">{{.M.Code}}</span><span>{{.M.Team1.Label}} — {{.M.Team2.Label}}</span><span>BO{{.M.BestOf}}</span>{{if .M.Live}}<a class="live-tag" href="/matches/{{.M.ID}}">Live</a>{{end}}</p>
+      <div class="cmd"><code>{{.Command}}</code><button type="button" class="copy" data-command="{{.Command}}" aria-live="polite">Хуулах</button></div>
+      {{with .Missing}}<p class="warn">Steam ID байхгүй тул MatchZy серверт оруулахгүй: {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
+    </div>{{else}}<p class="dim">Одоогоор тоглоход бэлэн (хоёр баг нь тодорсон) тоглолт алга.</p>{{end}}
+    {{else}}<p class="dim">Эхлээд token үүсгэнэ. Token нь серверээс ирэх мэдээллийг баталгаажуулна.</p>{{end}}
+    <form method="post" action="/admin/live/token" class="token-form">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <button class="copy">{{if $b.Tournament.LiveToken}}Шинэ token үүсгэх{{else}}Token үүсгэх{{end}}</button>
+      {{if $b.Tournament.LiveToken}}<span class="dim">Шинэ token үүсгэвэл серверт аль хэдийн ачаалсан тоглолт мэдээлэл илгээхээ болино: тэр тоглолтыг шинэ мөрөөр дахин ачаална.</span>{{end}}
+    </form>
+    <script>
+      document.addEventListener('click', e => {
+        const b = e.target.closest('[data-command]');
+        if (!b) return;
+        navigator.clipboard.writeText(b.dataset.command).then(() => { b.textContent = 'Хуулсан'; setTimeout(() => { b.textContent = 'Хуулах'; }, 1500); });
+      });
+    </script>
+  </section>{{end}}
   <datalist id="maps"><option>Ancient</option><option>Anubis</option><option>Dust2</option><option>Inferno</option><option>Mirage</option><option>Nuke</option><option>Overpass</option><option>Train</option></datalist>
 
   {{if not $b.Matches}}
