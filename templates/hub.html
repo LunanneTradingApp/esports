@@ -110,3 +110,25 @@
     window.__hubReload = setTimeout(() => location.reload(), 1500);
   });
 </script>{{end}}
+
+{{/* A bracket card's hover card, as HLTV's: both teams, their lineups side by side with each player's cup rating
+     (the draft level before a map is played), and the way to the match page. */}}
+{{define "matchpeek"}}{{$m := .M}}<div class="pk">
+  <header class="pk-head">
+    <div class="pk-team">{{with $m.Team1}}{{if .Logo}}<img src="{{.Logo}}" alt="" width="40" height="40">{{else}}<span class="pk-mono" style="--h: {{.Hue}}">{{.Mono}}</span>{{end}}<b>{{.Label}}</b>{{with .Seed}}<small>#{{.}}</small>{{end}}{{end}}</div>
+    <span class="pk-vs">vs</span>
+    <div class="pk-team">{{with $m.Team2}}{{if .Logo}}<img src="{{.Logo}}" alt="" width="40" height="40">{{else}}<span class="pk-mono" style="--h: {{.Hue}}">{{.Mono}}</span>{{end}}<b>{{.Label}}</b>{{with .Seed}}<small>#{{.}}</small>{{end}}{{end}}</div>
+  </header>
+  <div class="pk-body">
+    <h3>Бүрэлдэхүүн</h3>
+    <p class="pk-note">Rating: энэ тэмцээнд тоглосон map-ууд; тоглоогүй бол draft-ын түвшин</p>
+    <ol class="pk-rows">{{range .Rows}}<li>
+      {{with index . 0}}<span class="pk-p">{{template "peekface" .}}<span>{{.Name}}{{if .Captain}} <i title="Ахлагч">C</i>{{end}}</span></span>{{template "peekrt" .}}{{else}}<span></span><span></span>{{end}}
+      {{with index . 1}}{{template "peekrt" .}}<span class="pk-p r"><span>{{if .Captain}}<i title="Ахлагч">C</i> {{end}}{{.Name}}</span>{{template "peekface" .}}</span>{{else}}<span></span><span></span>{{end}}
+    </li>{{end}}</ol>
+    <a class="pk-go" href="/matches/{{$m.ID}}">Тоглолт руу орох</a>
+  </div>
+</div>{{end}}
+
+{{define "peekface"}}{{if .Avatar}}<img class="pk-av" src="{{.Avatar}}" alt="" width="28" height="28" loading="lazy">{{else}}<span class="pk-av">{{initial .Name}}</span>{{end}}{{end}}
+{{define "peekrt"}}{{if .Rating}}<b class="pk-rt{{if .Good}} good{{end}}">{{.Rating}}</b>{{else}}<b class="pk-rt lvl" title="Draft-ын түвшин">{{with lvltext .Level}}Lvl {{.}}{{else}}—{{end}}</b>{{end}}{{end}}

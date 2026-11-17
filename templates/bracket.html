@@ -152,7 +152,47 @@
   {{if not .OBS}}{{template "eventinfo" .Bracket}}{{end}}
 </main>
 <script src="/static/htmx.min.js"></script>
+<div id="peek" class="peek" role="tooltip" hidden></div>
 <script>
+  // Hovering a match card shows its teams and lineups beside it, as HLTV's bracket does; touch screens just open
+  // the match.
+  (() => {
+    if (!matchMedia('(hover: hover)').matches) return;
+    const peek = document.getElementById('peek'), cache = new Map();
+    let showT = 0, hideT = 0, current = null;
+    const place = link => {
+      const r = link.getBoundingClientRect(), w = peek.offsetWidth, h = peek.offsetHeight;
+      let x = r.right + 12;
+      if (x + w > innerWidth - 12) x = Math.max(12, r.left - w - 12);
+      const y = Math.min(Math.max(12, r.top + r.height / 2 - h / 2), innerHeight - h - 12);
+      peek.style.left = `${x + scrollX}px`;
+      peek.style.top = `${y + scrollY}px`;
+    };
+    const show = async link => {
+      const url = link.getAttribute('href') + '/peek';
+      current = link;
+      let html = cache.get(url);
+      if (!html) {
+        try { html = await (await fetch(url)).text(); } catch (e) { return; }
+        cache.set(url, html);
+      }
+      if (current !== link) return;
+      peek.innerHTML = html;
+      peek.hidden = false;
+      place(link);
+    };
+    const hide = () => { current = null; peek.hidden = true; };
+    document.addEventListener('mouseover', e => {
+      const link = e.target.closest('a.m-link');
+      if (link) { clearTimeout(hideT); clearTimeout(showT); if (link !== current) showT = setTimeout(() => show(link), 220); }
+      else if (e.target.closest('#peek')) clearTimeout(hideT);
+    });
+    document.addEventListener('mouseout', e => {
+      if (e.target.closest('a.m-link, #peek')) { clearTimeout(showT); clearTimeout(hideT); hideT = setTimeout(hide, 180); }
+    });
+    addEventListener('scroll', () => { if (!peek.hidden) hide(); }, { passive: true });
+    document.addEventListener('htmx:afterSettle', () => { cache.clear(); hide(); });
+  })();
   // The server says when anything on the bracket changes; the board fetches itself at once.
   if (window.EventSource) {
     new EventSource('/live').addEventListener('change', () => {

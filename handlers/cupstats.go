@@ -162,3 +162,77 @@ type eventHead struct {
 }
 
 func evHead(tab string, b bracketState) eventHead { return eventHead{Tab: tab, B: b} }
+
+// peekPlayer is one player in a match's hover card: the cup rating once they played a map, else the draft level.
+type peekPlayer struct {
+	Name, Avatar string
+	Captain      bool
+	Rating       string // "" before a map
+	Good         bool
+	Level        *int
+}
+
+// peekView is a bracket card's hover card: both teams and their lineups side by side.
+type peekView struct {
+	M    matchView
+	Rows [][2]*peekPlayer
+}
+
+// matchPeek is GET /matches/:id/peek, the hover card's content.
+func (s *Server) matchPeek(c fiber.Ctx) error {
+	b, err := s.liveBracket()
+	if err != nil {
+		return err
+	}
+	m := b.findMatch(fiber.Params[uint](c, "id"))
+	if m == nil || m.Team1 == nil || m.Team2 == nil {
+		return c.SendStatus(fiber.StatusNotFound)
+	}
+	stats, err := s.cupStats()
+	if err != nil {
+		return err
+	}
+	rating := map[string]liveLine{}
+	for _, r := range stats {
+		rating[r.Line.Steam] = r.Line
+	}
+	var ids []uint
+	for _, t := range []*bracketTeam{m.Team1, m.Team2} {
+		for _, mb := range t.Members {
+			ids = append(ids, mb.PlayerID)
+		}
+	}
+	var players []models.Player
+	if err := s.DB.Where("id IN ?", ids).Find(&players).Error; err != nil {
+		return err
+	}
+	steam := map[uint]string{}
+	for _, p := range players {
+		steam[p.ID] = p.SteamID
+	}
+	lineup := func(t *bracketTeam) []*peekPlayer {
+		var out []*peekPlayer
+		for _, mb := range t.Members {
+			p := &peekPlayer{Name: mb.Name, Avatar: mb.Avatar, Captain: mb.Round == 0, Level: mb.Level}
+			if l, ok := rating[steam[mb.PlayerID]]; ok && steam[mb.PlayerID] != "" && l.Rounds > 0 {
+				p.Rating, p.Good = l.Rating(), l.Good()
+			}
+			out = append(out, p)
+		}
+		return out
+	}
+	left, right := lineup(m.Team1), lineup(m.Team2)
+	page := peekView{M: *m}
+	for i := range max(len(left), len(right)) {
+		var row [2]*peekPlayer
+		if i < len(left) {
+			row[0] = left[i]
+		}
+		if i < len(right) {
+			row[1] = right[i]
+		}
+		page.Rows = append(page.Rows, row)
+	}
+	c.Set("Cache-Control", "no-cache")
+	return s.render(c, "matchpeek", page)
+}

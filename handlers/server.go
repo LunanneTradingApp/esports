@@ -71,6 +71,7 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Get("/stats", s.cupStatsPage)
 	app.Get("/matches/:id", s.matchPageHandler)
 	app.Get("/matches/:id/board", s.matchBoard)
+	app.Get("/matches/:id/peek", s.matchPeek)
 	app.Post("/matches/:id/veto", s.captainVeto)
 	app.Get("/live", s.liveStream)
 	app.Get("/api/matchzy/match/:id", s.matchzyConfig)

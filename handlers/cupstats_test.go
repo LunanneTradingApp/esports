@@ -2,8 +2,11 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
+
+	"lunanne-esports/models"
 )
 
 // The cup's player stats sum every map MatchZy reported: one line a player, best rating first.
@@ -78,5 +81,27 @@ func TestNextPlateSkipsLive(t *testing.T) {
 	ts, _, _ := scoreCup(t)
 	if page := body(t, ts.get(t, "/bracket")); strings.Contains(page, "Дараагийн тоглолт") {
 		t.Fatal("the live match is shown as next")
+	}
+}
+
+// The bracket card's hover card: both teams, their lineups with each player's cup rating (or draft level
+// before they played a map), and the way to the match page.
+func TestMatchPeek(t *testing.T) {
+	ts, m, _, _, _ := vetoCup(t, "1")
+	var p models.Player
+	ts.DB.First(&p, m.Team1.Members[0].PlayerID)
+	ts.DB.Create(&models.MapStat{MatchID: m.ID, MapNumber: 0, Map: "de_nuke", Side: 1, Steam: p.SteamID, Name: "x", Rounds: 20, Kills: 30, Deaths: 10, Damage: 2600, KAST: 18, K1: 6, K2: 5, K3: 3, K4: 1})
+	res := ts.get(t, fmt.Sprintf("/matches/%d/peek", m.ID))
+	page := body(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("peek: %d", res.StatusCode)
+	}
+	for _, want := range []string{m.Team1.Label, m.Team2.Label, m.Team1.Members[0].Name, m.Team2.Members[4].Name, fmt.Sprintf(`href="/matches/%d"`, m.ID), `class="pk-rt good"`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("peek has no %q:\n%s", want, page)
+		}
+	}
+	if res := ts.get(t, "/matches/99999/peek"); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown match: %d", res.StatusCode)
 	}
 }

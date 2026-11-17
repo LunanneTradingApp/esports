@@ -882,6 +882,33 @@
   .cs-table td.who small { display: block; color: var(--muted); font-size: .72rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
   .cs-table tbody tr:nth-child(-n+3) td.n { color: #f0c05a; font-weight: 900; }
 
+  /* A bracket card's hover card. */
+  .peek { position: absolute; z-index: 50; width: 440px; max-width: calc(100vw - 24px); background: #1b1b1f; box-shadow: inset 0 0 0 1px #3a3a42, 0 24px 48px -16px rgba(0,0,0,.85); animation: peek-in .18s var(--ease-out); }
+  @keyframes peek-in { from { opacity: 0; transform: translateY(4px); } }
+  .pk-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 16px; box-shadow: inset 0 -1px 0 var(--line); }
+  .pk-team { display: grid; justify-items: center; gap: 6px; min-width: 0; text-align: center; }
+  .pk-team img { width: 40px; height: 40px; object-fit: contain; }
+  .pk-mono { --h: 0; display: grid; place-items: center; width: 40px; height: 40px; background: hsl(var(--h) 65% 48%); color: #fff; font-weight: 900; font-style: italic; clip-path: polygon(18% 0, 100% 0, 82% 100%, 0 100%); }
+  .pk-team b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 900; }
+  .pk-team small { padding: 0 6px; background: var(--red); color: #fff; font-size: .7rem; font-weight: 900; line-height: 18px; }
+  .pk-vs { color: var(--muted); font-size: 1.3rem; font-weight: 900; font-style: italic; }
+  .pk-body { padding: 12px 16px 16px; background: #17171b; }
+  .pk-body h3 { margin: 0; text-align: center; font-size: 1rem; font-weight: 900; font-style: italic; text-transform: uppercase; }
+  .pk-note { margin: 2px 0 10px; max-width: none; text-align: center; color: var(--muted); font-size: .72rem; }
+  .pk-rows { list-style: none; display: grid; gap: 4px; }
+  .pk-rows li { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px minmax(0, 1fr); align-items: center; gap: 6px; min-height: 34px; }
+  .pk-p { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: .86rem; font-weight: 700; }
+  .pk-p.r { justify-content: flex-end; text-align: right; }
+  .pk-p > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pk-p i { padding: 0 4px; background: #33333a; color: #f0c05a; font-size: .62rem; font-style: normal; font-weight: 900; }
+  .pk-av { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: #2a2a31; color: var(--muted); font-size: .75rem; font-weight: 900; }
+  .pk-rt { text-align: center; font-size: .9rem; font-weight: 900; font-variant-numeric: tabular-nums; color: #d6d6db; }
+  .pk-rt.good { color: #4fd17f; }
+  .pk-rt.lvl { color: var(--muted); font-size: .76rem; }
+  .pk-go { display: grid; place-items: center; min-height: 42px; margin-top: 12px; background: var(--red); color: #fff; font-weight: 900; font-style: italic; text-transform: uppercase; text-decoration: none; transition: background .2s; }
+  .pk-go:hover { background: var(--red-hi); }
+  @media (prefers-reduced-motion: reduce) { .peek { animation: none; } }
+
   /* HLTV-style cards: winner and loser bars, the live map score up or down. */
   .m-side.win { box-shadow: inset 3px 0 0 #3fbf6f; }
   .m-side.lost { box-shadow: inset 3px 0 0 #c43b4e; }
