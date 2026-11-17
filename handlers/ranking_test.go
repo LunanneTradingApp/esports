@@ -294,7 +294,7 @@ func TestHomeAfterClose(t *testing.T) {
 
 	ts.Now = func() time.Time { return rules.Close }
 	page := body(t, ts.get(t, "/"))
-	if !strings.Contains(page, "<b>Бүртгэл хаагдсан</b> · <span>2 тоглогч бүртгүүлсэн</span>") || strings.Contains(page, "нээлттэй") {
+	if !strings.Contains(page, `<p class="hero-reg"><b>Бүртгэл хаагдсан</b></p>`) || strings.Contains(page, "тоглогч бүртгүүлсэн") || strings.Contains(page, "нээлттэй") {
 		t.Fatal("hero still open")
 	}
 	if strings.Contains(page, "Бүртгүүлэх<") || !strings.Contains(page, `href="/players" class="pill">Тоглогчид`) || !strings.Contains(page, `class="pill pill-line">Нэвтрэх`) || !strings.Contains(page, "Draft-д <em>бэлэн үү?</em>") {

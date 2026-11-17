@@ -3,7 +3,6 @@ package handlers
 
 import (
 	"bytes"
-	"fmt"
 	"html/template"
 	"io/fs"
 	"strconv"
@@ -12,7 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"lunanne-esports/models"
 	"lunanne-esports/rules"
 
 	"github.com/gofiber/fiber/v3"
@@ -141,7 +139,7 @@ var noMemberCopy = strings.NewReplacer(
 	"LUNANNE Discord серверийн гишүүн хүн бүр оролцоно.", "Discord хаягтай хүн бүр оролцоно.",
 )
 
-// heroOpen is the hero's registration line; once registration closes it becomes the player count.
+// heroOpen is the hero's registration line; once registration closes it just says so.
 // It and closedCopy match index.html before %CLOSE_AT% is filled in.
 const heroOpen = `<b>Бүртгэл нээлттэй</b> · <span>%CLOSE_AT% хүртэл</span>`
 
@@ -181,11 +179,7 @@ func (s *Server) home(c fiber.Ctx) error {
 	player, _ := s.Current(c)
 	closeAt := s.closeAt()
 	if !s.Now().Before(closeAt) {
-		var registered int64
-		if err := s.DB.Model(&models.Player{}).Where("status = ?", rules.StatusCompleted).Count(&registered).Error; err != nil {
-			return err
-		}
-		page = strings.Replace(page, heroOpen, fmt.Sprintf(`<b>Бүртгэл хаагдсан</b> · <span>%d тоглогч бүртгүүлсэн</span>`, registered), 1)
+		page = strings.Replace(page, heroOpen, `<b>Бүртгэл хаагдсан</b>`, 1)
 		page = closedCopy.Replace(page)
 		if player == nil {
 			page = closedLinks.Replace(page)
