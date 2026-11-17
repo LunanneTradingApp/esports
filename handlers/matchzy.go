@@ -369,6 +369,7 @@ type liveKill struct {
 	Weapon     string `json:"weapon"`
 	Headshot   bool   `json:"hs"`
 	Round      int    `json:"round"`
+	WeaponID   string `json:"wid,omitempty"` // the game's name, for the icon: ak47, m4a1_silencer
 	KSteam     string `json:"kst,omitempty"`
 	VSteam     string `json:"vst,omitempty"`
 }
@@ -572,7 +573,7 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		}
 		var kills []liveKill
 		_ = json.Unmarshal([]byte(cmp.Or(live.Kills, "[]")), &kills)
-		k := liveKill{Victim: e.Player.Name, VictimSide: e.Player.Side, VSteam: e.Player.Steam, Weapon: weaponLabel(e.Weapon.Name), Headshot: e.Headshot, Round: e.Round}
+		k := liveKill{Victim: e.Player.Name, VictimSide: e.Player.Side, VSteam: e.Player.Steam, Weapon: weaponLabel(e.Weapon.Name), WeaponID: strings.TrimPrefix(strings.ToLower(e.Weapon.Name), "weapon_"), Headshot: e.Headshot, Round: e.Round}
 		if e.Attacker != nil {
 			k.Killer, k.KillerSide, k.KSteam = e.Attacker.Name, e.Attacker.Side, e.Attacker.Steam
 		}

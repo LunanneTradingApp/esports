@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"io/fs"
 	"slices"
+	"strings"
 
 	"lunanne-esports/models"
 
@@ -179,4 +181,24 @@ func webPlays(tx *gorm.DB, m *models.Match) ([]string, error) {
 		return nil, nil
 	}
 	return v.Plays(), nil
+}
+
+// weaponIcon is the address of the weapon's kill feed icon in media/, after the game's name for it; "" for a
+// weapon without one, which the game log writes out instead.
+func (s *Server) weaponIcon(name string) string {
+	name = strings.TrimPrefix(strings.ToLower(name), "weapon_")
+	switch {
+	case strings.HasPrefix(name, "knife") || name == "bayonet":
+		name = "knife"
+	case name == "inferno":
+		name = "molotov"
+	}
+	name = strings.TrimSuffix(name, "_off")
+	if name == "" || strings.ContainsAny(name, "./\\") {
+		return ""
+	}
+	if _, err := fs.Stat(s.Templates, "media/wpn-"+name+".svg"); err != nil {
+		return ""
+	}
+	return "/media/wpn-" + name + ".svg"
 }

@@ -156,3 +156,21 @@ func (ts *testServer) organizerSession(t *testing.T) (*http.Cookie, string) {
 	}
 	return ts.login(t, &p)
 }
+
+// Kills keep the game's weapon name for its icon; knives of any kind share one, fire takes the molotov's,
+// and a weapon without an icon falls back to its name.
+func TestScorebotWeaponIcons(t *testing.T) {
+	ts, m, _ := scoreCup(t)
+	if v := ts.liveOf(t, m.ID); v.Kills[0].WeaponID != "ak47" {
+		t.Fatalf("weapon id %q", v.Kills[0].WeaponID)
+	}
+	for in, want := range map[string]string{"ak47": "/media/wpn-ak47.svg", "weapon_awp": "/media/wpn-awp.svg", "knife_karambit": "/media/wpn-knife.svg",
+		"bayonet": "/media/wpn-knife.svg", "inferno": "/media/wpn-molotov.svg", "usp_silencer_off": "/media/wpn-usp_silencer.svg", "mp5sd": "", "": "", "../x": ""} {
+		if got := ts.weaponIcon(in); got != want {
+			t.Fatalf("%q: %q, want %q", in, got, want)
+		}
+	}
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID))); !strings.Contains(page, `src="/media/wpn-ak47.svg"`) {
+		t.Fatal("game log without the weapon icon")
+	}
+}
