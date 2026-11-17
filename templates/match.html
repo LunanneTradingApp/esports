@@ -16,7 +16,20 @@
   <tbody>{{range .Lines}}<tr><td class="who">{{.Name}}</td><td>{{.Kills}}</td><td>{{.Deaths}}</td><td>{{.Assists}}</td><td class="diff">{{.Diff}}</td><td>{{.ADR}}</td><td>{{.HS}}</td><td>{{.KASTPct}}</td><td class="rt{{if .Good}} good{{end}}">{{.Rating}}</td></tr>{{else}}<tr><td class="who dim" colspan="9">Тоглогч ороогүй байна</td></tr>{{end}}</tbody>
 </table></div>{{end}}
 
-{{define "matchboard"}}{{$p := .}}{{$m := .M}}<div id="mboard" class="mboard"{{if eq $m.Status "ready"}} hx-get="/matches/{{$m.ID}}/board?v={{.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $m.Live}}3s{{else}}15s{{end}}" hx-swap="outerHTML"{{end}}>
+{{/* The web veto: the steps so far, whose turn it is and until when; the captain on turn gets a button per map
+     (or CT / T). Once the server loaded the match unfinished, MatchZy's own veto takes over. */}}
+{{define "webveto"}}{{$p := .}}{{$m := .M}}{{$v := .M.Veto}}<section class="veto webveto">
+  <h2>Map <em>veto</em></h2>
+  <p class="wv-state">{{if $v.Done}}Veto дууссан. Тоглох map: {{range $i, $mp := $v.Plays}}{{if $i}} → {{end}}<b>{{maplabel $mp}}</b>{{end}}. {{if gt $m.BestOf 1}}Сүүлийн map-ын{{else}}Map-ын{{end}} талыг Knife round шийднэ.{{else if $v.Served}}Серверт ачаалагдсан: veto тоглоом дотор үргэлжилнэ.{{else if $v.Locked}}Veto хаагдсан.{{else}}{{with $v.Turn}}Одоогийн ээлж: <b>{{$p.Name .Side}}</b> {{if eq .Action "ban"}}map хасна{{else if eq .Action "pick"}}map сонгоно{{else}}сонгосон map дээр тал сонгоно{{end}}{{end}}{{with $v.Deadline}}. {{(ub .).Format "01.02 15:04"}} хүртэл, дараа нь санамсаргүй{{end}}.{{end}}</p>
+  {{if $v.Steps}}<ol>{{range $v.Steps}}<li class="v-{{.Action}}"><span>{{$p.Name .Side}}{{if eq .By "random"}} <i class="dim">(санамсаргүй)</i>{{end}}</span><b>{{.Action}}</b><span>{{maplabel .Map}}{{if .Choice}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}</span></li>{{end}}</ol>{{end}}
+  {{with $v.Turn}}{{if eq .Side $p.MySide}}<form method="post" action="/matches/{{$m.ID}}/veto" class="wv-pick">
+    <input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="n" value="{{$v.N}}">
+    <p class="wv-you">Таны ээлж: {{if eq .Action "ban"}}хасах map-аа сонгоно уу{{else if eq .Action "pick"}}тоглох map-аа сонгоно уу{{else}}{{maplabel (index $v.Steps (add $v.N -1)).Map}} дээр эхлэх талаа сонгоно уу{{end}}.</p>
+    <div class="wv-buttons">{{if eq .Action "side"}}<button name="choice" value="ct">CT</button><button name="choice" value="t">T</button>{{else}}{{range $v.Left}}<button name="choice" value="{{.}}">{{maplabel .}}</button>{{end}}{{end}}</div>
+  </form>{{end}}{{end}}
+</section>{{end}}
+
+{{define "matchboard"}}{{$p := .}}{{$m := .M}}<div id="mboard" class="mboard"{{if eq $m.Status "ready"}} hx-get="/matches/{{$m.ID}}/board?v={{.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $m.Live}}3s{{else if and $m.Veto $m.Veto.Turn}}5s{{else}}15s{{end}}" hx-swap="outerHTML"{{end}}>
   <section class="mhead">
     <p class="m-label">{{with $m.Live}}<span class="live-tag">{{if .Paused}}Пауз{{else if eq .Phase "veto"}}Veto{{else}}Live{{end}}</span>{{end}}<a class="mcode" href="/bracket#m{{$m.ID}}">{{$m.Code}}</a><span>BO{{$m.BestOf}}</span>{{with $m.ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}</p>
     <div class="mh-row">
@@ -27,6 +40,10 @@
     <p class="mh-sub">{{with $m.Live}}{{with .MapName}}<b>{{.}}</b> · {{end}}{{if .Paused}}Тоглолт түр зогссон{{else if eq .Phase "veto"}}Map veto явагдаж байна{{else if .Round}}{{.Round}} round тоглосон{{else}}Warmup{{end}}{{if gt $m.BestOf 1}} · map {{$m.Wins1}}:{{$m.Wins2}}{{end}}{{else}}{{if eq $m.Status "done"}}Дууссан{{else if eq $m.Status "bye"}}Bye{{else}}Эхлээгүй{{end}}{{end}}</p>
     {{with $m.Games}}<p class="mh-maps">{{range .}}<span>{{with .Map}}{{.}} {{end}}<b>{{.Score1}}:{{.Score2}}</b></span>{{end}}</p>{{end}}
   </section>
+
+  {{/* Not on the overlay (its frame is for the scoreboard), and not once MatchZy took over an unfinished veto
+       or the match was decided without one. */}}
+  {{with $m.Veto}}{{if and (not $p.OBS) (or .Done (not .Locked))}}{{template "webveto" $p}}{{end}}{{end}}
 
   {{with $m.Live}}
   {{if .Lines}}<section class="mz-live">

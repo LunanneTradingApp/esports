@@ -25,7 +25,7 @@ import (
 // the kills as they happen, and a finished map is saved as a result on its own.
 
 // mapPool is the Active Duty pool MatchZy vetoes from, in the order it lists them.
-var mapPool = []string{"de_ancient", "de_anubis", "de_dust2", "de_inferno", "de_mirage", "de_nuke", "de_train"}
+var mapPool = []string{"de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage", "de_nuke"}
 
 // liveFresh is how long a match stays live on the pages after MatchZy last said something about it: warmups,
 // vetoes and pauses can go quiet for minutes.
@@ -155,6 +155,17 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	// The web veto, locked from now on: finished, MatchZy plays its maps; unfinished, MatchZy runs its own.
+	var veto *vetoView
+	if err := s.DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		if veto, err = s.loadVeto(tx, m); err != nil || veto == nil || veto.Served {
+			return err
+		}
+		return tx.Model(&models.MatchVeto{}).Where("match_id = ?", m.ID).Update("served_at", s.Now()).Error
+	}); err != nil {
+		return err
+	}
 	cfg := map[string]any{
 		"matchid":              m.ID,
 		"team1":                team1,
@@ -172,6 +183,10 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 			"matchzy_remote_log_header_key":   "Authorization",
 			"matchzy_remote_log_header_value": "Bearer " + cup.LiveToken,
 		},
+	}
+	if veto != nil && veto.Done {
+		maps, sides := veto.MatchZy()
+		cfg["skip_veto"], cfg["maplist"], cfg["map_sides"] = true, maps, sides
 	}
 	if len(spectators) > 0 {
 		cfg["spectators"] = map[string]any{"players": spectators}
@@ -678,6 +693,8 @@ type matchPage struct {
 	Maps    []mapStats
 	OBS     bool
 	Version string
+	MySide  int    // 1 or 2 when the viewer captains that team of the match, for the veto; 0 otherwise
+	CSRF    string // the viewer's form token
 }
 
 // Name is the label of the match's team 1 or 2; "" for a step neither team took, like the decider.
@@ -718,8 +735,9 @@ type statTabView struct {
 
 func statTab(t *bracketTeam, lines []liveLine) statTabView { return statTabView{t, lines} }
 
-// loadMatchPage is a match with its live state and its finished maps' lines.
-func (s *Server) loadMatchPage(id uint) (*matchPage, error) {
+// loadMatchPage is a match with its live state, its veto and its finished maps' lines, as viewer (nil when
+// logged out) sees it.
+func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, error) {
 	b, err := s.liveBracket()
 	if err != nil {
 		return nil, err
@@ -751,13 +769,24 @@ func (s *Server) loadMatchPage(id uint) (*matchPage, error) {
 	if m.Live != nil {
 		page.Version += fmt.Sprintf(".%d", m.Live.At.UnixNano())
 	}
+	if m.Veto != nil {
+		page.Version += fmt.Sprintf(".v%d.%t", m.Veto.N, m.Veto.Served)
+		if viewer != nil {
+			side, err := s.captainSide(m, viewer.ID)
+			if err != nil {
+				return nil, err
+			}
+			page.MySide = side
+		}
+	}
 	return page, nil
 }
 
 // matchPageHandler is a match's page: the score, the live scoreboard and kill feed while it is played, the
 // veto, and each finished map's lines.
 func (s *Server) matchPageHandler(c fiber.Ctx) error {
-	page, err := s.loadMatchPage(fiber.Params[uint](c, "id"))
+	me, session := s.Current(c)
+	page, err := s.loadMatchPage(fiber.Params[uint](c, "id"), me)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
@@ -766,12 +795,16 @@ func (s *Server) matchPageHandler(c fiber.Ctx) error {
 	}
 	c.Set("Cache-Control", "no-cache")
 	page.OBS = c.Query("obs") == "1"
+	if session != nil {
+		page.CSRF = session.CSRFToken
+	}
 	return s.render(c, "match", page)
 }
 
 // matchBoard is the part of the match page that polls.
 func (s *Server) matchBoard(c fiber.Ctx) error {
-	page, err := s.loadMatchPage(fiber.Params[uint](c, "id"))
+	me, session := s.Current(c)
+	page, err := s.loadMatchPage(fiber.Params[uint](c, "id"), me)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
@@ -783,6 +816,9 @@ func (s *Server) matchBoard(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusNoContent)
 	}
 	page.OBS = c.Query("obs") == "1"
+	if session != nil {
+		page.CSRF = session.CSRFToken
+	}
 	return s.render(c, "matchboard", page)
 }
 

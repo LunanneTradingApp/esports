@@ -87,6 +87,7 @@ type matchView struct {
 	Hint1, Hint2 string // where a side's team will come from while it is empty
 	Short        bool   // show team names without «-ийн баг», in the narrow flow columns
 	Live         *liveView // what MatchZy last said while the match is being played; nil otherwise
+	Veto         *vetoView // the web map veto; nil for a match without one
 }
 
 // stageOrder is the order stages are played in: the second-chance format's round 1 and second chance, the
@@ -1555,6 +1556,18 @@ func (s *Server) adminMatchClear(c fiber.Ctx) error {
 		if err := tx.Save(&match).Error; err != nil {
 			return err
 		}
+		// A replay loads the match on the server again. A finished web veto unlocks, so the replay uses its maps;
+		// an unfinished one stays locked, so MatchZy runs its own veto again instead of the deadline finishing
+		// the web one at random.
+		var steps int64
+		if err := tx.Model(&models.VetoStep{}).Where("match_id = ?", match.ID).Count(&steps).Error; err != nil {
+			return err
+		}
+		if order := vetoOrder[match.BestOf]; len(order) > 0 && int(steps) >= len(order) {
+			if err := tx.Model(&models.MatchVeto{}).Where("match_id = ?", match.ID).Update("served_at", nil).Error; err != nil {
+				return err
+			}
+		}
 		if err := setSlot(tx, match, nil); err != nil {
 			return err
 		}
@@ -1678,6 +1691,9 @@ func (s *Server) liveBracket() (bracketState, error) {
 	}
 	if err == nil {
 		err = s.attachLive(&b)
+	}
+	if err == nil {
+		err = s.attachVeto(&b)
 	}
 	return b, err
 }

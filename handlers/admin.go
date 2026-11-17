@@ -110,6 +110,8 @@ func (s *Server) adminRoutes(app *fiber.App) {
 	admin.Post("/matches/:id/result", s.adminMatchResult)
 	admin.Post("/matches/:id/clear", s.adminMatchClear)
 	admin.Post("/matches/:id/schedule", s.adminMatchSchedule)
+	admin.Post("/matches/:id/veto", s.adminVeto)
+	admin.Post("/matches/:id/veto/reset", s.adminVetoRestart)
 }
 
 func (s *Server) requireAdmin(c fiber.Ctx) error {

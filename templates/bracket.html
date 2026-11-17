@@ -4,7 +4,7 @@
 
 {{/* A match: a label line above the card (code, time or format, maps once played), then the two teams. */}}
 {{define "matchcard"}}<div class="m-wrap">
-  <p class="m-label">{{if .Live}}<a class="live-tag" href="/matches/{{.ID}}">{{if .Live.Paused}}Пауз{{else if eq .Live.Phase "veto"}}Veto{{else}}Live{{end}}</a>{{else if .Next}}<b>Дараагийн</b>{{end}}{{if and .Team1 .Team2}}<a class="mcode" href="/matches/{{.ID}}">{{.Code}}</a>{{else}}<span class="mcode">{{.Code}}</span>{{end}}{{with .ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}{{if .BestOf}}<span>BO{{.BestOf}}</span>{{end}}{{with .Live}}{{if .Map}}<span class="maps">{{.MapName}} {{.Score1}}:{{.Score2}}</span>{{end}}{{end}}{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
+  <p class="m-label">{{if .Live}}<a class="live-tag" href="/matches/{{.ID}}">{{if .Live.Paused}}Пауз{{else if eq .Live.Phase "veto"}}Veto{{else}}Live{{end}}</a>{{else if .Next}}<b>Дараагийн</b>{{end}}{{if and (not .Live) .Veto .Veto.Turn}}<a class="veto-tag" href="/matches/{{.ID}}">Veto</a>{{end}}{{if and .Team1 .Team2}}<a class="mcode" href="/matches/{{.ID}}">{{.Code}}</a>{{else}}<span class="mcode">{{.Code}}</span>{{end}}{{with .ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}{{if .BestOf}}<span>BO{{.BestOf}}</span>{{end}}{{with .Live}}{{if .Map}}<span class="maps">{{.MapName}} {{.Score1}}:{{.Score2}}</span>{{end}}{{end}}{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
   <article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
     {{template "side" (side . 1)}}
     {{template "side" (side . 2)}}
@@ -230,10 +230,25 @@
     <h2>Live <em>холболт</em></h2>
     <p>DatHost сервер дээрх MatchZy тоглолтыг эндээс ачаалж, оноо, тоглогчдын stats, kill feed-ийг сайт руу шууд илгээнэ. Тоглолт эхлэхээс өмнө доорх мөрийг DatHost-ийн Console-д, эсвэл тоглоом дотор <code>.rcon</code>-ий ард хуулж тавина. Map дуусахад оноо нь bracket-д өөрөө орно; буруу орвол доорх маягтаар засна.</p>
     {{if $b.Tournament.LiveToken}}
-    {{range .LiveLoads}}<div class="live-load">
+    {{range .LiveLoads}}{{$l := .}}<div class="live-load">
       <p class="m-label"><span class="mcode">{{.M.Code}}</span><span>{{.M.Team1.Label}} — {{.M.Team2.Label}}</span><span>BO{{.M.BestOf}}</span>{{if .M.Live}}<a class="live-tag" href="/matches/{{.M.ID}}">Live</a>{{end}}</p>
       <div class="cmd"><code>{{.Command}}</code><button type="button" class="copy" data-command="{{.Command}}" aria-live="polite">Хуулах</button></div>
       {{with .Missing}}<p class="warn">Steam ID байхгүй тул MatchZy серверт оруулахгүй: {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
+      {{with .M.Veto}}<div class="veto-admin">
+        {{if .Done}}<p class="ok">Veto дууссан: {{range $i, $mp := .Plays}}{{if $i}} → {{end}}<b>{{maplabel $mp}}</b>{{end}}{{if .Served}} · серверт ачаалсан{{end}}</p>
+        {{else if .Served}}<p class="warn">Veto бүрэн хийгдээгүй үед серверт ачаалсан тул MatchZy тоглоом дотор veto хийнэ.</p>
+        {{else}}<p class="warn">Veto дуусаагүй ({{len .Steps}} алхам хийсэн): одоо ачаалбал MatchZy тоглоом дотор veto хийнэ.{{with .Deadline}} {{(ub .).Format "15:04"}}-д үлдсэн алхмыг сайт санамсаргүй хийнэ.{{end}}</p>
+        {{with .Turn}}<form method="post" action="/admin/matches/{{$l.M.ID}}/veto" class="veto-act">
+          <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="n" value="{{$l.M.Veto.N}}">
+          <select name="choice" aria-label="Сонголт">{{if eq .Action "side"}}<option value="ct">CT</option><option value="t">T</option>{{else}}{{range $l.M.Veto.Left}}<option value="{{.}}">{{maplabel .}}</option>{{end}}{{end}}</select>
+          <button class="copy">{{if eq .Action "ban"}}Хасах{{else if eq .Action "pick"}}Сонгох{{else}}Тал сонгох{{end}}: {{if eq .Side 1}}{{$l.M.Team1.Label}}{{else}}{{$l.M.Team2.Label}}{{end}}</button>
+        </form>{{end}}{{end}}
+        {{if or .Steps .Served}}<form method="post" action="/admin/matches/{{$l.M.ID}}/veto/reset" class="veto-act">
+          <input type="hidden" name="csrf" value="{{$csrf}}"><input name="note" placeholder="Шалтгаан" aria-label="Дахин эхлүүлэх шалтгаан" required>
+          <button class="copy">Veto-г дахин эхлүүлэх</button>
+          <span class="dim">Дахин эхлүүлсний дараа Console-д мөрийг дахин тавина.</span>
+        </form>{{end}}
+      </div>{{end}}
     </div>{{else}}<p class="dim">Одоогоор тоглоход бэлэн (хоёр баг нь тодорсон) тоглолт алга.</p>{{end}}
     {{else}}<p class="dim">Эхлээд token үүсгэнэ. Token нь серверээс ирэх мэдээллийг баталгаажуулна.</p>{{end}}
     <form method="post" action="/admin/live/token" class="token-form">
@@ -249,7 +264,7 @@
       });
     </script>
   </section>{{end}}
-  <datalist id="maps"><option>Ancient</option><option>Anubis</option><option>Dust2</option><option>Inferno</option><option>Mirage</option><option>Nuke</option><option>Overpass</option><option>Train</option></datalist>
+  <datalist id="maps"><option>Ancient</option><option>Anubis</option><option>Cache</option><option>Dust2</option><option>Inferno</option><option>Mirage</option><option>Nuke</option></datalist>
 
   {{if not $b.Matches}}
     {{if not $b.Draft.Done}}

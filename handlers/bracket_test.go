@@ -418,11 +418,16 @@ func TestBracketNextMatchAndPolling(t *testing.T) {
 		t.Fatal("next match not shown")
 	}
 
-	if res := ts.get(t, "/bracket/board?v="+b.Version); res.StatusCode != http.StatusNoContent {
+	// The page polls with the version it was made with, live state and veto included.
+	live, err := ts.liveBracket()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := ts.get(t, "/bracket/board?v="+live.Version); res.StatusCode != http.StatusNoContent {
 		t.Fatalf("unchanged bracket: %d", res.StatusCode)
 	}
 	ts.result(t, cookie, csrf, semis[1].ID, url.Values{"a1": {"13"}, "b1": {"4"}})
-	if res := ts.get(t, "/bracket/board?v="+b.Version); res.StatusCode != http.StatusOK {
+	if res := ts.get(t, "/bracket/board?v="+live.Version); res.StatusCode != http.StatusOK {
 		t.Fatalf("changed bracket: %d", res.StatusCode)
 	}
 	if fmt.Sprint(len(pairs(semis)), len(pairs(b.Playoff[1].Matches))) != "1 1" {

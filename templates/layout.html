@@ -631,6 +631,15 @@
   .veto li.v-pick b { color: #fff; }
   .veto li.v-ban span:last-child { color: var(--muted); text-decoration: line-through; }
   .veto li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .webveto { margin-top: 24px; }
+  .webveto h2 { margin: 0 0 8px; }
+  .wv-state { margin: 0 0 12px; max-width: none; color: var(--muted); }
+  .wv-state b { color: var(--text); }
+  .wv-pick { margin-top: 16px; padding: 16px; background: var(--panel); box-shadow: inset 3px 0 0 var(--red); }
+  .wv-you { margin: 0 0 12px; max-width: none; font-weight: 700; }
+  .wv-buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .wv-buttons button { min-height: 48px; padding: 0 12px; background: var(--ink); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); font: inherit; font-weight: 800; cursor: pointer; transition: background .2s, color .2s; }
+  .wv-buttons button:hover, .wv-buttons button:focus-visible { background: var(--red); color: #fff; }
 
   .live-admin h2 { margin-top: 0; }
   .live-load { padding: 12px 0; border-top: 1px solid var(--line); }
@@ -638,6 +647,13 @@
   .cmd { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
   .cmd code { flex: 1; min-width: 0; padding: 8px 10px; background: var(--ink); box-shadow: inset 0 0 0 1px var(--line); font-size: .78rem; overflow-x: auto; white-space: nowrap; color: var(--muted); }
   .live-load .warn { margin: 8px 0 0; color: var(--red-text); font-size: .85rem; }
+  .veto-admin { margin-top: 8px; display: grid; gap: 8px; }
+  .veto-admin p { margin: 0; font-size: .85rem; max-width: none; }
+  .veto-admin .ok { color: var(--muted); }
+  .veto-admin .ok b { color: var(--text); }
+  .veto-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .veto-act select, .veto-act input { min-height: 40px; padding: 0 10px; background: var(--ink); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); font: inherit; }
+  .veto-tag { align-self: center; padding: 0 8px; box-shadow: inset 0 0 0 1px var(--red); color: var(--red-text); font-size: .68rem; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; line-height: 20px; text-decoration: none; }
   .token-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; }
   @media (prefers-reduced-motion: reduce) { .live-tag::before { animation: none; } }
 </style>

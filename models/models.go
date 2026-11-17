@@ -316,6 +316,31 @@ type LiveMatch struct {
 	UpdatedAt time.Time
 }
 
+// MatchVeto is the web map veto of one match: the two teams it was opened for (steps made for other teams
+// do not count), when it opened, and when the MatchZy server loaded the match, which locks it.
+type MatchVeto struct {
+	ID        uint      `gorm:"primaryKey"`
+	MatchID   uint      `gorm:"uniqueIndex;not null"`
+	Team1ID   uint      `gorm:"not null"`
+	Team2ID   uint      `gorm:"not null"`
+	OpenedAt  time.Time `gorm:"not null"`
+	ServedAt  *time.Time
+	UpdatedAt time.Time
+}
+
+// VetoStep is one step of a web veto: a ban, a pick, or a side chosen on the map picked just before.
+type VetoStep struct {
+	ID        uint   `gorm:"primaryKey"`
+	MatchID   uint   `gorm:"not null;uniqueIndex:idx_veto_step"`
+	N         int    `gorm:"not null;uniqueIndex:idx_veto_step"` // from 0
+	Side      int    `gorm:"not null"`                           // the team that made it: 1 or 2
+	Action    string `gorm:"not null"`                           // "ban", "pick" or "side"
+	Map       string `gorm:"not null"`                           // de_mirage
+	Choice    string `gorm:"not null;default:''"`                // "ct" or "t" on a side step
+	By        string `gorm:"not null"`                           // the captain's or organizer's Discord ID, or "random"
+	CreatedAt time.Time
+}
+
 // MapStat is one player's line over one finished map, as MatchZy counted it.
 type MapStat struct {
 	ID          uint   `gorm:"primaryKey"`

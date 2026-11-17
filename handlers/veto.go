@@ -1,0 +1,338 @@
+package handlers
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"slices"
+	"strings"
+	"time"
+
+	"lunanne-esports/models"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
+)
+
+// The web map veto: the two captains ban and pick maps on the match page before the match, each on their
+// own turn. When the server loads the match, MatchZy gets the maps and sides and runs no veto of its own.
+
+// vetoTurn is one step of a veto order: which team acts and how.
+type vetoTurn struct {
+	Side   int    // 1 or 2: the match's team 1 or team 2
+	Action string // "ban", "pick", or "side": choose CT or T on the map picked just before
+}
+
+// vetoOrder is the veto for each best-of the cup plays. BO1 bans down to one map; BO3 bans two, picks two
+// (the other team choosing its side on each), bans two more and leaves the decider. Sides on the last map
+// go to a knife round.
+var vetoOrder = map[int][]vetoTurn{
+	1: {{1, "ban"}, {2, "ban"}, {1, "ban"}, {2, "ban"}, {1, "ban"}, {2, "ban"}},
+	3: {{1, "ban"}, {2, "ban"}, {1, "pick"}, {2, "side"}, {2, "pick"}, {1, "side"}, {1, "ban"}, {2, "ban"}},
+}
+
+// vetoGrace is how long before the start the veto has to be finished, and the least time captains get after
+// it opens, before the site makes the remaining steps at random.
+const vetoGrace = 10 * time.Minute
+
+// vetoView is a match's web veto as the pages and the MatchZy config use it.
+type vetoView struct {
+	Steps    []models.VetoStep
+	Turn     *vetoTurn // the step to make; nil when the veto is done or locked
+	N        int       // the next step's number
+	Left     []string  // the pool's maps not banned or picked yet, in pool order
+	Done     bool
+	Locked   bool // the server loaded the match, or it is over: no more steps
+	Served   bool // the server loaded the match
+	Deadline *time.Time
+	order    []vetoTurn
+}
+
+// MatchZy is the finished veto as MatchZy takes it: the maps in play order and each map's sides.
+func (v *vetoView) MatchZy() (maps, sides []string) {
+	for _, s := range v.Steps {
+		switch s.Action {
+		case "pick":
+			maps = append(maps, s.Map)
+		case "side":
+			sides = append(sides, fmt.Sprintf("team%d_%s", s.Side, s.Choice))
+		}
+	}
+	return append(maps, v.Left...), append(sides, "knife")
+}
+
+// Plays is the finished veto's maps in play order.
+func (v *vetoView) Plays() []string {
+	maps, _ := v.MatchZy()
+	return maps
+}
+
+// fill works out what is left and whose turn it is from the steps.
+func (v *vetoView) fill() {
+	used := map[string]bool{}
+	for _, s := range v.Steps {
+		if s.Action != "side" {
+			used[s.Map] = true
+		}
+	}
+	v.Left = nil
+	for _, m := range mapPool {
+		if !used[m] {
+			v.Left = append(v.Left, m)
+		}
+	}
+	v.N = len(v.Steps)
+	v.Done = v.N >= len(v.order)
+	v.Turn = nil
+	if !v.Done && !v.Locked {
+		t := v.order[v.N]
+		v.Turn = &t
+	}
+}
+
+// loadVeto is the match's web veto; nil when the match has none (not best of 1 or 3, or a team missing).
+// It opens the veto the first time it sees the match with both teams, starts it over when the teams changed,
+// and past the deadline makes the remaining steps at random.
+func (s *Server) loadVeto(tx *gorm.DB, m *matchView) (*vetoView, error) {
+	if m == nil || m.Team1 == nil || m.Team2 == nil || (m.Status != models.MatchReady && m.Status != models.MatchDone) {
+		return nil, nil
+	}
+	order, ok := vetoOrder[m.BestOf]
+	if !ok {
+		return nil, nil
+	}
+	now := s.Now()
+	var rows []models.MatchVeto
+	if err := tx.Where("match_id = ?", m.ID).Limit(1).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	var row models.MatchVeto
+	switch {
+	case len(rows) == 0:
+		row = models.MatchVeto{MatchID: m.ID, Team1ID: m.Team1.ID, Team2ID: m.Team2.ID, OpenedAt: now}
+		if err := tx.Create(&row).Error; err != nil {
+			return nil, err
+		}
+	case rows[0].Team1ID != m.Team1.ID || rows[0].Team2ID != m.Team2.ID:
+		row = rows[0]
+		if err := tx.Where("match_id = ?", m.ID).Delete(&models.VetoStep{}).Error; err != nil {
+			return nil, err
+		}
+		row.Team1ID, row.Team2ID, row.OpenedAt, row.ServedAt = m.Team1.ID, m.Team2.ID, now, nil
+		if err := tx.Select("*").Save(&row).Error; err != nil {
+			return nil, err
+		}
+	default:
+		row = rows[0]
+	}
+	v := &vetoView{order: order, Served: row.ServedAt != nil}
+	v.Locked = v.Served || m.Status == models.MatchDone
+	if err := tx.Where("match_id = ?", m.ID).Order("n").Find(&v.Steps).Error; err != nil {
+		return nil, err
+	}
+	if m.ScheduledAt != nil {
+		d := m.ScheduledAt.Add(-vetoGrace)
+		if open := row.OpenedAt.Add(vetoGrace); open.After(d) {
+			d = open
+		}
+		v.Deadline = &d
+	}
+	v.fill()
+	if v.Locked || v.Done || v.Deadline == nil || !now.After(*v.Deadline) {
+		return v, nil
+	}
+	for !v.Done {
+		turn := v.order[v.N]
+		step := models.VetoStep{MatchID: m.ID, N: v.N, Side: turn.Side, Action: turn.Action, By: "random"}
+		if turn.Action == "side" {
+			step.Map, step.Choice = v.Steps[v.N-1].Map, []string{"ct", "t"}[s.random(2)]
+		} else {
+			step.Map = v.Left[s.random(len(v.Left))]
+		}
+		if err := tx.Create(&step).Error; err != nil {
+			return nil, stepConflict(err)
+		}
+		v.Steps = append(v.Steps, step)
+		v.fill()
+	}
+	return v, nil
+}
+
+// vetoMove makes step n for side: a map to ban or pick, or "ct" / "t" on a side step. A stale or locked
+// veto, or a choice the step cannot take, is errConflict; the other team's turn is errNotYourTurn.
+func (s *Server) vetoMove(tx *gorm.DB, m *matchView, side, n int, choice, by string) error {
+	v, err := s.loadVeto(tx, m)
+	if err != nil {
+		return err
+	}
+	if v == nil || v.Turn == nil || n != v.N {
+		return errConflict
+	}
+	if side != v.Turn.Side {
+		return errNotYourTurn
+	}
+	step := models.VetoStep{MatchID: m.ID, N: n, Side: side, Action: v.Turn.Action, By: by}
+	if v.Turn.Action == "side" {
+		if choice != "ct" && choice != "t" {
+			return errConflict
+		}
+		step.Map, step.Choice = v.Steps[n-1].Map, choice
+	} else {
+		if !slices.Contains(v.Left, choice) {
+			return errConflict
+		}
+		step.Map = choice
+	}
+	return stepConflict(tx.Create(&step).Error)
+}
+
+// vetoRestart deletes the match's steps and opens its veto again, unlocked; the server has to load the match
+// again to get the new veto.
+func (s *Server) vetoRestart(tx *gorm.DB, m *matchView) error {
+	v, err := s.loadVeto(tx, m)
+	if err != nil {
+		return err
+	}
+	if v == nil || m.Status == models.MatchDone {
+		return errConflict
+	}
+	if err := tx.Where("match_id = ?", m.ID).Delete(&models.VetoStep{}).Error; err != nil {
+		return err
+	}
+	return tx.Model(&models.MatchVeto{}).Where("match_id = ?", m.ID).
+		Updates(map[string]any{"opened_at": s.Now(), "served_at": nil}).Error
+}
+
+// stepConflict turns a second step with the same number, made by a racing request, into errConflict.
+func stepConflict(err error) error {
+	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
+		return errConflict
+	}
+	return err
+}
+
+// attachVeto puts each match's web veto on the bracket; reading it opens a new veto and makes any random
+// steps that are due. The version changes with every step, so the polling pages refresh.
+func (s *Server) attachVeto(b *bracketState) error {
+	var err error
+	var stamp strings.Builder
+	b.eachMatch(func(m *matchView) {
+		if err != nil || m.Team1 == nil || m.Team2 == nil {
+			return
+		}
+		err = s.DB.Transaction(func(tx *gorm.DB) error {
+			v, err := s.loadVeto(tx, m)
+			m.Veto = v
+			return err
+		})
+		if m.Veto != nil {
+			fmt.Fprintf(&stamp, ".v%d:%d:%t", m.ID, m.Veto.N, m.Veto.Served)
+		}
+	})
+	b.Version += stamp.String()
+	return err
+}
+
+// captainSide is 1 or 2 when player captains that team of the match; 0 otherwise.
+func (s *Server) captainSide(m *matchView, player uint) (int, error) {
+	if m.Team1 == nil || m.Team2 == nil {
+		return 0, nil
+	}
+	var teams []models.Team
+	if err := s.DB.Where("id IN ?", []uint{m.Team1.ID, m.Team2.ID}).Find(&teams).Error; err != nil {
+		return 0, err
+	}
+	for _, t := range teams {
+		if t.CaptainPlayerID == player {
+			if t.ID == m.Team1.ID {
+				return 1, nil
+			}
+			return 2, nil
+		}
+	}
+	return 0, nil
+}
+
+// captainVeto makes the step the form names for the signed-in captain whose turn it is.
+func (s *Server) captainVeto(c fiber.Ctx) error {
+	me, session := s.Current(c)
+	if me == nil || !s.checkCSRF(c, session) {
+		return c.SendStatus(fiber.StatusForbidden)
+	}
+	b, err := loadBracket(s.DB)
+	if err != nil {
+		return err
+	}
+	m := b.findMatch(fiber.Params[uint](c, "id"))
+	if m == nil {
+		return c.SendStatus(fiber.StatusNotFound)
+	}
+	side, err := s.captainSide(m, me.ID)
+	if err != nil {
+		return err
+	}
+	if side == 0 {
+		return c.Status(fiber.StatusForbidden).SendString("Та энэ тоглолтын ахлагч биш.")
+	}
+	n, _ := strconv.Atoi(c.FormValue("n"))
+	err = s.DB.Transaction(func(tx *gorm.DB) error {
+		return s.vetoMove(tx, m, side, n, c.FormValue("choice"), me.DiscordID)
+	})
+	switch {
+	case err == nil:
+		return c.Redirect().Status(fiber.StatusSeeOther).To(fmt.Sprintf("/matches/%d", m.ID))
+	case errors.Is(err, errNotYourTurn):
+		return c.Status(fiber.StatusForbidden).SendString("Одоо таны ээлж биш байна.")
+	case errors.Is(err, errConflict):
+		// A double click or a stale page: the step is made or the veto moved on; the page shows where it is.
+		return c.Redirect().Status(fiber.StatusSeeOther).To(fmt.Sprintf("/matches/%d", m.ID))
+	}
+	return err
+}
+
+// adminVeto makes the current step for the team whose turn it is, for a captain who cannot.
+func (s *Server) adminVeto(c fiber.Ctx) error {
+	n, _ := strconv.Atoi(c.FormValue("n"))
+	return s.bracketResult(c, s.adminVetoDo(c, func(tx *gorm.DB, m *matchView, v *vetoView) error {
+		if v.Turn == nil {
+			return errConflict
+		}
+		return s.vetoMove(tx, m, v.Turn.Side, n, c.FormValue("choice"), organizer(c))
+	}))
+}
+
+// adminVetoRestart deletes a match's veto steps and opens it again; it needs a note, like clearing a result.
+func (s *Server) adminVetoRestart(c fiber.Ctx) error {
+	note := strings.TrimSpace(c.FormValue("note"))
+	if note == "" {
+		return s.bracketResult(c, errNoteRequired)
+	}
+	err := s.adminVetoDo(c, func(tx *gorm.DB, m *matchView, _ *vetoView) error { return s.vetoRestart(tx, m) })
+	if err == nil {
+		log.Info().Str("organizer", organizer(c)).Uint("match", fiber.Params[uint](c, "id")).Str("note", note).Msg("Veto restarted")
+	}
+	return s.bracketResult(c, err)
+}
+
+// adminVetoDo runs act on the form's match and its veto in one transaction.
+func (s *Server) adminVetoDo(c fiber.Ctx, act func(tx *gorm.DB, m *matchView, v *vetoView) error) error {
+	b, err := loadBracket(s.DB)
+	if err != nil {
+		return err
+	}
+	m := b.findMatch(fiber.Params[uint](c, "id"))
+	if m == nil {
+		return gorm.ErrRecordNotFound
+	}
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		v, err := s.loadVeto(tx, m)
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return errConflict
+		}
+		return act(tx, m, v)
+	})
+}
