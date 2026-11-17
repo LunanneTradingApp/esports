@@ -17,6 +17,7 @@ type poolRow struct {
 	Faceit   string
 	Level    *int
 	Captain  bool
+	Smurf    bool // found on a lower account than their level: a red SMURF tag
 	Location string
 	Me       bool
 }
@@ -32,7 +33,7 @@ type poolPage struct {
 // A level shows only once organizers marked the player checked; an unchecked or suspect one reads as pending.
 func (s *Server) players(c fiber.Ctx) error {
 	var players []models.Player
-	err := s.DB.Where("status = ? AND removed_at IS NULL", rules.StatusCompleted).
+	err := s.DB.Where("status = ? AND (removed_at IS NULL OR smurf)", rules.StatusCompleted).
 		Order("CASE WHEN review = 'ok' THEN level END DESC NULLS LAST, paid_at, id").
 		Find(&players).Error
 	if err != nil {
@@ -55,6 +56,7 @@ func (s *Server) players(c fiber.Ctx) error {
 			SteamURL: savedSteam(&p),
 			Faceit:   faceitURL(p.FaceitNick),
 			Captain:  p.Captain,
+			Smurf:    p.Smurf,
 			Location: rules.RegionLabel(p.Abroad, p.Region, p.Country),
 			Me:       me != nil && me.ID == p.ID,
 		}

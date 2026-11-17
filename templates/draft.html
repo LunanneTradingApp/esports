@@ -144,6 +144,7 @@
         <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="player_id" value="{{.PlayerID}}">
         {{template "lvl" .Level}} <span class="name">{{.Name}}</span>
         <input type="text" name="note" maxlength="200" required placeholder="Хасах шалтгаан" aria-label="{{.Name}}-г хасах шалтгаан">
+        <label class="choice"><input type="checkbox" name="smurf" value="1"> Smurf</label>
         <button class="btn small">Хасах</button>
       </form>
       {{end}}{{end}}
@@ -159,11 +160,11 @@
     {{with .Removed}}
     <h3>Хасагдсан <span class="dim">{{len .}}</span></h3>
     {{range .}}
-    <form class="row" method="post" action="/admin/players/{{.PlayerID}}/restore">
-      <input type="hidden" name="csrf" value="{{$csrf}}">
-      {{template "lvl" .Level}} <span class="name">{{.Name}} <span class="dim">@{{.Username}} · {{.Note}}</span></span>
-      <button class="link">Нөөцөд буцаах</button>
-    </form>
+    <div class="row">
+      {{template "lvl" .Level}} <span class="name">{{.Name}}{{if .Smurf}}<span class="tag smurf">⚠ Smurf</span>{{end}} <span class="dim">@{{.Username}} · {{.Note}}</span></span>
+      <form method="post" action="/admin/players/{{.PlayerID}}/smurf"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="back" value="/admin/draft#roster"><input type="hidden" name="smurf" value="{{if .Smurf}}0{{else}}1{{end}}"><button class="link">{{if .Smurf}}Smurf тэмдэг авах{{else}}Smurf тэмдэг тавих{{end}}</button></form>
+      <form method="post" action="/admin/players/{{.PlayerID}}/restore"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="link">Нөөцөд буцаах</button></form>
+    </div>
     {{end}}
     {{end}}
   </details>
