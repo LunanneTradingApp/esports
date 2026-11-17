@@ -39,6 +39,9 @@ type Tournament struct {
 	// BracketDrawnAt is when the bracket was made by a shuffle draw; the bracket pages play the draw
 	// for viewers in the first minute after it. Nil for a bracket seeded by level total.
 	BracketDrawnAt *time.Time
+	// LiveToken lets the game server's MatchZy plugin load matches and send their events; empty until an
+	// organizer makes one.
+	LiveToken string `gorm:"not null;default:''" json:"-"`
 	// TeamsLockedAt is when an organizer locked team names and logos; nil while captains can change them.
 	TeamsLockedAt *time.Time
 
@@ -277,4 +280,47 @@ type Session struct {
 	CSRFToken string
 	PlayerID  uint
 	ExpiresAt time.Time
+}
+
+// LiveMatch is what the game server's MatchZy plugin last told about a match: the veto, the map being played,
+// its score and every player's line, and the latest kills. Pages show it while it is fresh and the match has
+// no result.
+type LiveMatch struct {
+	ID        uint   `gorm:"primaryKey"`
+	MatchID   uint   `gorm:"uniqueIndex;not null"`
+	Phase     string `gorm:"not null;default:''"` // "veto", "live" or "done"
+	MapNumber int    `gorm:"not null;default:0"`  // MatchZy counts maps from 0
+	Map       string `gorm:"not null;default:''"` // de_mirage
+	Round     int    `gorm:"not null;default:0"`  // rounds played on the map
+	Score1    int    `gorm:"not null;default:0"`  // the match's team 1 on this map
+	Score2    int    `gorm:"not null;default:0"`
+	Paused    bool   `gorm:"not null;default:false"`
+	Players   string `gorm:"not null;default:''"` // JSON: each player's line on this map
+	Kills     string `gorm:"not null;default:''"` // JSON: the latest kills, newest first
+	Veto      string `gorm:"not null;default:''"` // JSON: bans and picks in order
+	Maps      string `gorm:"not null;default:''"` // JSON: the picked maps by map number
+	Recorded  string `gorm:"not null;default:''"` // map numbers already saved as results, comma separated
+	UpdatedAt time.Time
+}
+
+// MapStat is one player's line over one finished map, as MatchZy counted it.
+type MapStat struct {
+	ID          uint   `gorm:"primaryKey"`
+	MatchID     uint   `gorm:"not null;index"`
+	MapNumber   int    `gorm:"not null"`
+	Map         string `gorm:"not null;default:''"`
+	Side        int    `gorm:"not null"` // the match's team 1 or 2
+	Steam       string `gorm:"not null"`
+	Name        string `gorm:"not null;default:''"`
+	Rounds      int
+	Kills       int
+	Deaths      int
+	Assists     int
+	Damage      int
+	Headshots   int
+	KAST        int // rounds with a kill, assist, survival or trade
+	FirstKills  int
+	FirstDeaths int
+	K1, K2, K3  int // rounds with exactly that many kills
+	K4, K5      int
 }
