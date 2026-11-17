@@ -1,0 +1,158 @@
+package handlers
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+
+	"lunanne-esports/models"
+)
+
+// scoreCup is a BO1 whose web veto left Nuke, loaded on the server and live, with one kill in round 1 and
+// round 1 won by team 1 on CT by eliminating everyone.
+func scoreCup(t *testing.T) (*testServer, matchView, string) {
+	t.Helper()
+	ts, m, token, _, _ := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	ts.config(t, m.ID, token)
+	ts.event(t, token, map[string]any{"event": "series_start", "matchid": m.ID, "num_maps": 1, "team1": map[string]any{"name": "a"}, "team2": map[string]any{"name": "b"}})
+	ts.event(t, token, map[string]any{"event": "going_live", "matchid": m.ID, "map_number": 0})
+	ts.event(t, token, kill(m.ID, 1, "100", "A-0", "ct", "200", "B-0", "t"))
+	ts.event(t, token, map[string]any{"event": "round_end", "matchid": m.ID, "map_number": 0, "round_number": 1, "reason": 8,
+		"winner": map[string]any{"side": "ct", "team": "team1"}, "team1": statsTeam("A", 1, 1, 100), "team2": statsTeam("B", 0, 1, 200)})
+	return ts, m, token
+}
+
+func kill(id uint, round int, ks, kn, kside, vs, vn, vside string) map[string]any {
+	return map[string]any{"event": "player_death", "matchid": id, "map_number": 0, "round_number": round,
+		"attacker": map[string]any{"steamid": ks, "name": kn, "side": kside}, "player": map[string]any{"steamid": vs, "name": vn, "side": vside},
+		"weapon": map[string]any{"name": "ak47"}, "headshot": true}
+}
+
+func (ts *testServer) liveOf(t *testing.T, id uint) *liveView {
+	t.Helper()
+	b, err := ts.liveBracket()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := b.findMatch(id)
+	if m == nil || m.Live == nil {
+		t.Fatalf("no live state for %d", id)
+	}
+	return m.Live
+}
+
+// With the veto made on the site, MatchZy names no map: the site takes it from its veto.
+func TestScorebotMapFromWebVeto(t *testing.T) {
+	ts, m, token := scoreCup(t)
+	if v := ts.liveOf(t, m.ID); v.MapName() != "Nuke" {
+		t.Fatalf("map %q", v.MapName())
+	}
+	ts.event(t, token, map[string]any{"event": "map_result", "matchid": m.ID, "map_number": 0, "team1": statsTeam("A", 13, 20, 100), "team2": statsTeam("B", 7, 20, 200)})
+	var g models.MatchGame
+	ts.DB.Where("match_id = ?", m.ID).First(&g)
+	if g.Map != "Nuke" || g.Score1 != 13 {
+		t.Fatalf("game %+v", g)
+	}
+}
+
+func TestScorebotRoundsSidesDead(t *testing.T) {
+	ts, m, token := scoreCup(t)
+	v := ts.liveOf(t, m.ID)
+	if len(v.Rounds) != 1 || v.Rounds[0] != (roundMark{N: 1, Team: 1, Side: "ct", Kind: "kill", Score1: 1, Score2: 0}) {
+		t.Fatalf("rounds %+v", v.Rounds)
+	}
+	if v.SideOf(1) != "ct" || v.SideOf(2) != "t" || v.Now() != 2 {
+		t.Fatalf("sides %q %q, round %d", v.SideOf(1), v.SideOf(2), v.Now())
+	}
+	if len(v.Dead) != 0 {
+		t.Fatalf("dead after the round %v", v.Dead)
+	}
+	// Round 2: a team 2 player dies; after the half, team 1 plays T.
+	ts.event(t, token, kill(m.ID, 2, "201", "B-1", "t", "101", "A-1", "ct"))
+	if v := ts.liveOf(t, m.ID); !v.Dead["101"] || len(v.Dead) != 1 {
+		t.Fatalf("dead %v", v.Dead)
+	}
+	ts.event(t, token, map[string]any{"event": "round_end", "matchid": m.ID, "map_number": 0, "round_number": 2, "reason": 1,
+		"winner": map[string]any{"side": "t", "team": "team2"}, "team1": statsTeam("A", 1, 2, 100), "team2": statsTeam("B", 1, 2, 200)})
+	ts.event(t, token, kill(m.ID, 3, "100", "A-0", "t", "200", "B-0", "ct"))
+	v = ts.liveOf(t, m.ID)
+	if v.Rounds[1].Kind != "bomb" || v.Rounds[1].Team != 2 || v.SideOf(1) != "t" {
+		t.Fatalf("round 2 %+v, team 1 side %q", v.Rounds[1], v.SideOf(1))
+	}
+	// The game log: newest round first, its kills newest first, each finished round closed by its result.
+	log := v.Log()
+	if len(log) != 3 || log[0].N != 3 || log[0].Over != nil || len(log[0].Kills) != 1 || log[1].Over == nil || log[1].Over.Kind != "bomb" {
+		t.Fatalf("log %+v", log)
+	}
+}
+
+func TestScorebotRoundKinds(t *testing.T) {
+	for reason, want := range map[int]string{1: "bomb", 7: "defuse", 8: "kill", 9: "kill", 12: "time", 17: "kill"} {
+		if got := roundKind(reason); got != want {
+			t.Fatalf("reason %d: %q, want %q", reason, got, want)
+		}
+	}
+}
+
+// The live page: the map strip with the map's picture, the veto as a short list, the round, the round
+// history and the game log.
+func TestScorebotPage(t *testing.T) {
+	ts, m, _ := scoreCup(t)
+	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
+	for _, want := range []string{`class="strip is-live"`, "map-de_nuke.webp", `class="veto-list"`, "R 2", `class="rh-round ct"`, `class="gl-over`, "Бүгдийг алсан", `class="sb-team ct"`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("page has no %q", want)
+		}
+	}
+	if strings.Contains(page, `class="wv-grid"`) {
+		t.Fatal("the veto board is still shown during the map")
+	}
+	// Bracket card: the map and score.
+	if br := body(t, ts.get(t, "/bracket")); !strings.Contains(br, "Nuke 1:0") {
+		t.Fatal("bracket card without the map score")
+	}
+}
+
+func TestScorebotStrips(t *testing.T) {
+	ts, m, _ := scoreCup(t)
+	page, err := ts.loadMatchPage(m.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	strips := page.Strips()
+	if len(strips) != 1 || strips[0].Map != "de_nuke" || strips[0].State != "live" || strips[0].Score1 != 1 || strips[0].Pick != 0 {
+		t.Fatalf("strips %+v", strips)
+	}
+	if !slices.Equal(page.M.Veto.Plays(), []string{"de_nuke"}) {
+		t.Fatal("plays")
+	}
+}
+
+// A result taken back takes its maps' lines with it: a replay starts with an empty page.
+func TestScorebotClearDropsMapLines(t *testing.T) {
+	ts, m, token := scoreCup(t)
+	ts.event(t, token, map[string]any{"event": "map_result", "matchid": m.ID, "map_number": 0, "team1": statsTeam("A", 13, 20, 100), "team2": statsTeam("B", 7, 20, 200)})
+	cookie, csrf := ts.organizerSession(t)
+	if res := ts.post(t, fmt.Sprintf("/admin/matches/%d/clear", m.ID), url.Values{"csrf": {csrf}, "note": {"replay"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("clear: %d", res.StatusCode)
+	}
+	var n int64
+	ts.DB.Model(&models.MapStat{}).Where("match_id = ?", m.ID).Count(&n)
+	if n != 0 {
+		t.Fatalf("%d map lines left", n)
+	}
+}
+
+// organizerSession is a fresh session for the test cup's organizer.
+func (ts *testServer) organizerSession(t *testing.T) (*http.Cookie, string) {
+	t.Helper()
+	var p models.Player
+	if err := ts.DB.Where("discord_id = ?", "900").First(&p).Error; err != nil {
+		t.Fatal(err)
+	}
+	return ts.login(t, &p)
+}

@@ -313,6 +313,7 @@ type LiveMatch struct {
 	Veto      string `gorm:"not null;default:''"` // JSON: bans and picks in order
 	Maps      string `gorm:"not null;default:''"` // JSON: the picked maps by map number
 	Recorded  string `gorm:"not null;default:''"` // map numbers already saved as results, comma separated
+	Rounds    string `gorm:"not null;default:''"` // JSON: each finished round on this map, for the round history
 	UpdatedAt time.Time
 }
 

@@ -1552,6 +1552,10 @@ func (s *Server) adminMatchClear(c fiber.Ctx) error {
 		if err := tx.Where("match_id = ?", match.ID).Delete(&models.MatchGame{}).Error; err != nil {
 			return err
 		}
+		// The maps' lines go with the result; a replay writes them again.
+		if err := tx.Where("match_id = ?", match.ID).Delete(&models.MapStat{}).Error; err != nil {
+			return err
+		}
 		match.WinnerTeamID, match.Status, match.Note, match.ReportedBy = nil, models.MatchReady, note, organizer(c)
 		if err := tx.Save(&match).Error; err != nil {
 			return err

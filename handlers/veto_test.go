@@ -486,11 +486,12 @@ func TestVetoPageDoneWithoutVeto(t *testing.T) {
 func TestVetoNotOnOverlay(t *testing.T) {
 	ts, m, _, _, _ := vetoCup(t, "1")
 	ts.moves(t, m.ID, 0, bo1Bans...)
-	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d?obs=1", m.ID))); strings.Contains(page, `class="veto webveto"`) {
+	// Finished, the veto shows as the series' maps and a short list.
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d?obs=1", m.ID))); strings.Contains(page, `class="veto webveto"`) || strings.Contains(page, `class="series"`) {
 		t.Fatal("web veto on the overlay")
 	}
-	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID))); !strings.Contains(page, `class="veto webveto"`) {
-		t.Fatal("web veto missing from the page")
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID))); !strings.Contains(page, `class="series"`) {
+		t.Fatal("finished veto missing from the page")
 	}
 }
 

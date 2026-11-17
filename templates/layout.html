@@ -684,6 +684,7 @@
   .is-new .wv-card { animation: wv-land .7s var(--ease-out); }
   @keyframes wv-land { 0% { transform: scale(.94); box-shadow: inset 0 0 0 3px #fff; } 60% { transform: scale(1.02); } 100% { transform: none; } }
   ::view-transition-group(*) { animation-duration: .35s; animation-timing-function: cubic-bezier(.16,1,.3,1); }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; } /* only the map cards move */
   .wv-sum { margin: 16px 0 0; max-width: none; color: var(--muted); font-size: .9rem; }
   .wv-sum b { color: var(--text); }
   @media (max-width: 1000px) { .webveto ol.wv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -699,6 +700,66 @@
     .wv-now::before, .is-going .wv-act, .is-new .wv-card { animation: none; }
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
     button.wv-card:hover, button.wv-card:focus-visible, .wv-side:hover, .wv-side:focus-visible, button.wv-card:hover .wv-img, button.wv-card:focus-visible .wv-img { transform: none; }
+  }
+
+  .series { margin-top: 24px; display: grid; gap: 10px; }
+  .strips { list-style: none; display: grid; gap: 8px; }
+  .strip { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 76px; padding: 0 18px; overflow: hidden; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+  .strip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
+  .strip::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12,12,14,.92) 0%, rgba(12,12,14,.55) 35%, rgba(12,12,14,.55) 65%, rgba(12,12,14,.92) 100%); }
+  .strip > span { position: relative; }
+  .strip.is-next img { filter: grayscale(.7) brightness(.55); }
+  .strip.is-live { box-shadow: inset 0 0 0 2px var(--red); }
+  .st-side { display: flex; align-items: center; gap: 10px; }
+  .st-side.r { justify-content: flex-end; }
+  .st-side b { font-size: 1.7rem; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; line-height: 1; }
+  .is-next .st-side b { color: var(--muted); }
+  .st-side i { padding: 0 6px; background: rgba(255,255,255,.14); color: #fff; font-size: .62rem; font-style: normal; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; line-height: 18px; }
+  .st-name { display: grid; justify-items: center; gap: 2px; text-align: center; font-size: 1.15rem; font-weight: 900; font-style: italic; text-transform: uppercase; text-shadow: 0 2px 10px rgba(0,0,0,.5); }
+  .st-name em, .st-name small { font-style: normal; font-size: .62rem; font-weight: 900; letter-spacing: .1em; text-shadow: none; }
+  .st-name em { padding: 0 7px; background: var(--red); color: #fff; line-height: 18px; }
+  .st-name small { color: #c9c9cf; text-transform: none; letter-spacing: .02em; font-weight: 700; }
+  .veto-list { color: var(--muted); font-size: .86rem; }
+  .veto-list summary { cursor: pointer; width: max-content; font-weight: 800; color: var(--text); text-transform: uppercase; font-style: italic; letter-spacing: .02em; }
+  .veto-list ol { margin: 8px 0 0 1.4em; display: grid; gap: 2px; }
+  .veto-list b { color: var(--text); }
+
+  .sb { margin-top: 28px; }
+  .sb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 0 2px 10px; }
+  .sb-round { margin: 0; max-width: none; color: var(--muted); font-weight: 800; font-variant-numeric: tabular-nums; }
+  .sb-round b { color: var(--text); }
+  .sb-score { margin: 0; max-width: none; font-size: 1.6rem; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; line-height: 1; }
+  .sb-score i { margin: 0 4px; color: var(--muted); font-style: normal; }
+  .sb-score .ct, .gl-over.ct b, .gl-over.ct em { color: #7fb2ff; }
+  .sb-score .t, .gl-over.t b, .gl-over.t em { color: #f0c05a; }
+  .rh { display: grid; gap: 3px; margin: 0 0 14px; padding: 8px 10px; background: var(--panel); overflow-x: auto; }
+  .rh-row { display: flex; gap: 3px; }
+  .rh-round, .rh-empty { flex: none; display: grid; place-items: center; width: 20px; height: 20px; }
+  .rh-empty::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: #34343b; }
+  .rh-round.ct { color: #7fb2ff; background: rgba(127,178,255,.12); }
+  .rh-round.t { color: #f0c05a; background: rgba(240,192,90,.12); }
+  .rh-row > :nth-child(12) { margin-right: 10px; }
+  .sb-team .mz-stats th.who { box-shadow: inset 0 -2px 0 #3a3a42; }
+  .sb-team.ct .mz-stats thead th { background: linear-gradient(180deg, rgba(127,178,255,.16), rgba(127,178,255,.04)); }
+  .sb-team.t .mz-stats thead th { background: linear-gradient(180deg, rgba(240,192,90,.16), rgba(240,192,90,.04)); }
+  .sb-team.ct .mz-stats th.who { box-shadow: inset 0 -2px 0 #7fb2ff; }
+  .sb-team.t .mz-stats th.who { box-shadow: inset 0 -2px 0 #f0c05a; }
+  .mz-stats tr.dead td { opacity: .38; }
+  .mz-stats tr.dead td.who { text-decoration: line-through; text-decoration-color: rgba(255,255,255,.4); }
+
+  .gamelog { display: grid; gap: 10px; }
+  .gamelog h2 { margin: 0; }
+  .gl-round ol { list-style: none; display: grid; gap: 4px; }
+  .gl-round li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 10px; background: var(--panel); font-size: .88rem; font-weight: 700; }
+  .gl-round li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gl-round li span:last-child { text-align: right; }
+  .gl-over, .gl-now { margin: 0 0 4px; max-width: none; padding: 6px 10px; font-size: .82rem; color: var(--muted); background: rgba(255,255,255,.03); box-shadow: inset 0 0 0 1px var(--line); }
+  .gl-over em { float: right; font-style: normal; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .gl-now b { color: var(--text); }
+  @media (max-width: 600px) {
+    .strip { min-height: 64px; padding: 0 12px; }
+    .st-side b { font-size: 1.35rem; }
+    .st-name { font-size: 1rem; }
   }
 
   .live-admin h2 { margin-top: 0; }
