@@ -289,3 +289,17 @@ func TestRulesOvertime(t *testing.T) {
 		}
 	}
 }
+
+// The server rule says where players find how to join: the match page's Connect card, not Discord.
+func TestRulesServerConnect(t *testing.T) {
+	ts := newTestServer(t)
+	ts.Now = func() time.Time { return rules.Close }
+	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible, PayCode: code()}))
+	page := body(t, ts.get(t, "/register", cookie))
+	if strings.Contains(page, "Discord-оор өгнө") {
+		t.Error("the rules still say the server is given on Discord")
+	}
+	if !strings.Contains(page, "Connect") {
+		t.Error("the rules do not point to the Connect card")
+	}
+}
