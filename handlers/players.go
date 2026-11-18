@@ -52,7 +52,7 @@ func (s *Server) players(c fiber.Ctx) error {
 			Name:     shownName(p.DiscordName, p.DiscordUsername),
 			Username: p.DiscordUsername,
 			Steam:    p.SteamName,
-			Avatar:   shownAvatar(p.DiscordAvatar, p.SteamAvatar),
+			Avatar:   shownAvatar(p.DiscordAvatar, p.SteamAvatar, p.DiscordID),
 			SteamURL: savedSteam(&p),
 			Faceit:   faceitURL(p.FaceitNick),
 			Captain:  p.Captain,

@@ -3,15 +3,14 @@ package handlers
 
 import (
 	"bytes"
-	"fmt"
 	"html/template"
 	"io/fs"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	"lunanne-esports/models"
 	"lunanne-esports/rules"
 
 	"github.com/gofiber/fiber/v3"
@@ -38,6 +37,10 @@ type Server struct {
 	// Random picks a number in [0, n) for the captains' wheel; nil uses crypto/rand.
 	Random func(n int) int
 
+	hub liveHub // the live pages' event streams
+	// logClock orders the game log's lines: milliseconds, never repeating (see logTick).
+	logClock atomic.Int64
+
 	parseOnce sync.Once
 	templates *template.Template
 }
@@ -62,9 +65,13 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Post("/draft/pick", s.captainPick)
 	app.Get("/bracket", s.bracket)
 	app.Get("/bracket/board", s.bracketBoard)
+	app.Get("/matches", s.cupMatchesPage)
+	app.Get("/stats", s.cupStatsPage)
 	app.Get("/matches/:id", s.matchPageHandler)
 	app.Get("/matches/:id/board", s.matchBoard)
+	app.Get("/matches/:id/peek", s.matchPeek)
 	app.Post("/matches/:id/veto", s.captainVeto)
+	app.Get("/live", s.liveStream)
 	app.Get("/api/matchzy/match/:id", s.matchzyConfig)
 	app.Post("/api/matchzy/events", s.apiMatchzyEvents)
 	app.Post("/payments/sms", s.sms)
@@ -74,7 +81,7 @@ func (s *Server) Routes(app *fiber.App) {
 
 func (s *Server) render(c fiber.Ctx, name string, data any) error {
 	s.parseOnce.Do(func() {
-		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID, "teamCard": teamCard, "teamCardOf": teamCardOf, "seq": seq, "gameAt": gameAt, "ub": ub, "madmin": madmin, "stattab": statTab, "maplabel": mapLabel,"teamlock": teamLock, "band": levelBand, "arc": levelArc, "lvltext": levelText, "pairs": pairs, "side": side, "initial": initial}).ParseFS(s.Templates, "templates/*.html"))
+		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID, "teamCard": teamCard, "teamCardOf": teamCardOf, "seq": seq, "gameAt": gameAt, "ub": ub, "madmin": madmin, "stattab": statTab, "livetab": liveTab, "maplabel": mapLabel, "wpnicon": s.weaponIcon, "clock": clock, "steamalt": steamAlt, "dayclock": dayClock, "evhead": evHead, "list": func(s ...string) []string { return s }, "maphue": mapHue, "teamlock": teamLock, "band": levelBand, "arc": levelArc, "lvltext": levelText, "pairs": pairs, "side": side, "rhist": roundHist, "initial": initial}).ParseFS(s.Templates, "templates/*.html"))
 	})
 	var page bytes.Buffer
 	if err := s.templates.ExecuteTemplate(&page, name, data); err != nil {
@@ -132,7 +139,7 @@ var noMemberCopy = strings.NewReplacer(
 	"LUNANNE Discord серверийн гишүүн хүн бүр оролцоно.", "Discord хаягтай хүн бүр оролцоно.",
 )
 
-// heroOpen is the hero's registration line; once registration closes it becomes the player count.
+// heroOpen is the hero's registration line; once registration closes it just says so.
 // It and closedCopy match index.html before %CLOSE_AT% is filled in.
 const heroOpen = `<b>Бүртгэл нээлттэй</b> · <span>%CLOSE_AT% хүртэл</span>`
 
@@ -172,11 +179,7 @@ func (s *Server) home(c fiber.Ctx) error {
 	player, _ := s.Current(c)
 	closeAt := s.closeAt()
 	if !s.Now().Before(closeAt) {
-		var registered int64
-		if err := s.DB.Model(&models.Player{}).Where("status = ?", rules.StatusCompleted).Count(&registered).Error; err != nil {
-			return err
-		}
-		page = strings.Replace(page, heroOpen, fmt.Sprintf(`<b>Бүртгэл хаагдсан</b> · <span>%d тоглогч бүртгүүлсэн</span>`, registered), 1)
+		page = strings.Replace(page, heroOpen, `<b>Бүртгэл хаагдсан</b>`, 1)
 		page = closedCopy.Replace(page)
 		if player == nil {
 			page = closedLinks.Replace(page)

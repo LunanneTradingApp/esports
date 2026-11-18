@@ -405,7 +405,7 @@ func TestVetoAdminActs(t *testing.T) {
 	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"0"}, "choice": {"de_ancient"}}, cookie); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("organizer step: %d", res.StatusCode)
 	}
-	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"0"}, "choice": {"de_anubis"}}, cookie); res.StatusCode != http.StatusConflict {
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"0"}, "choice": {"de_anubis"}}, cookie); res.StatusCode != http.StatusConflict || !strings.Contains(body(t, res), "Veto өөрчлөгдсөн") {
 		t.Fatalf("stale organizer step: %d", res.StatusCode)
 	}
 	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 1 || v.Steps[0].Side != 1 || v.Steps[0].By != "900" {
@@ -458,6 +458,10 @@ func TestVetoAdminPage(t *testing.T) {
 	if !strings.Contains(page, "Veto дууссан") || !strings.Contains(page, "Nuke") || strings.Contains(page, "Veto дуусаагүй") {
 		t.Fatal("admin page without the finished veto")
 	}
+	// The public card names the map the veto left.
+	if pub := body(t, ts.get(t, "/bracket")); !strings.Contains(pub, `class="veto-tag done"`) || !strings.Contains(pub, ">Nuke</a>") {
+		t.Fatal("public card without the finished veto's map")
+	}
 }
 
 // Loaded on the server unfinished, MatchZy runs its own veto from the full pool: the page no longer shows the
@@ -486,11 +490,12 @@ func TestVetoPageDoneWithoutVeto(t *testing.T) {
 func TestVetoNotOnOverlay(t *testing.T) {
 	ts, m, _, _, _ := vetoCup(t, "1")
 	ts.moves(t, m.ID, 0, bo1Bans...)
-	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d?obs=1", m.ID))); strings.Contains(page, `class="veto webveto"`) {
+	// Finished, the veto shows as the series' maps and a short list.
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d?obs=1", m.ID))); strings.Contains(page, `class="veto webveto"`) || strings.Contains(page, `class="series"`) {
 		t.Fatal("web veto on the overlay")
 	}
-	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID))); !strings.Contains(page, `class="veto webveto"`) {
-		t.Fatal("web veto missing from the page")
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID))); !strings.Contains(page, `class="series"`) {
+		t.Fatal("finished veto missing from the page")
 	}
 }
 
@@ -509,5 +514,113 @@ func TestVetoClearKeepsUnfinishedLocked(t *testing.T) {
 	}
 	if cfg := ts.config(t, m.ID, token); cfg.SkipVeto {
 		t.Fatalf("replay config %+v", cfg)
+	}
+}
+
+// The veto board's cards: every pool map in pool order with what happened to it.
+func TestVetoCards(t *testing.T) {
+	ts, m, _, _, _ := vetoCup(t, "3")
+	ts.moves(t, m.ID, 0, vetoMv{1, "de_ancient"}, vetoMv{2, "de_anubis"}, vetoMv{1, "de_mirage"}, vetoMv{2, "ct"})
+	cards := ts.vetoOf(t, m.ID).Cards()
+	if len(cards) != 7 || cards[0].Map != "de_ancient" || cards[6].Map != "de_nuke" {
+		t.Fatalf("cards %+v", cards)
+	}
+	by := map[string]vetoCard{}
+	for _, c := range cards {
+		by[c.Map] = c
+	}
+	if c := by["de_ancient"]; c.State != "ban" || c.Side != 1 || c.N != 1 {
+		t.Fatalf("ancient %+v", c)
+	}
+	if c := by["de_mirage"]; c.State != "pick" || c.Side != 1 || c.N != 3 || c.SideBy != 2 || c.SideChoice != "ct" {
+		t.Fatalf("mirage %+v", c)
+	}
+	if c := by["de_nuke"]; c.State != "open" {
+		t.Fatalf("nuke %+v", c)
+	}
+	if v := ts.vetoOf(t, m.ID); v.LastAction() != "side" {
+		t.Fatalf("last action %q", v.LastAction())
+	}
+	if v := (&vetoView{}); v.LastAction() != "" {
+		t.Fatal("last action of an empty veto")
+	}
+	// The latest step (the side on Mirage) marks its card, which the board flashes once.
+	for _, c := range cards {
+		if c.New != (c.Map == "de_mirage") {
+			t.Fatalf("new mark %+v", c)
+		}
+	}
+	ts.moves(t, m.ID, 4, vetoMv{2, "de_nuke"}, vetoMv{1, "t"}, vetoMv{1, "de_cache"}, vetoMv{2, "de_dust2"})
+	for _, c := range ts.vetoOf(t, m.ID).Cards() {
+		if c.Map == "de_inferno" && c.State != "decider" {
+			t.Fatalf("decider %+v", c)
+		}
+	}
+}
+
+// The time left on the veto, as the page shows it before its clock script ticks.
+func TestVetoRemain(t *testing.T) {
+	ts, m, _, _, _ := vetoCup(t, "1")
+	now := ts.Now()
+	for _, c := range []struct {
+		in   time.Duration
+		want string
+	}{{12*time.Minute + 5*time.Second, "12:05"}, {2*time.Hour + 3*time.Minute + 4*time.Second, "2:03:04"}, {27 * time.Hour, "1 өдөр 3 цаг"}} {
+		ts.Now = func() time.Time { return now }
+		ts.DB.Model(&models.MatchVeto{}).Where("match_id = ?", m.ID).Delete(&models.MatchVeto{})
+		ts.DB.Model(&models.Match{}).Where("id = ?", m.ID).Update("scheduled_at", now.Add(c.in+vetoGrace))
+		if got := ts.vetoOf(t, m.ID).Remain(); got != c.want {
+			t.Fatalf("%v: %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// The config turns GOTV on, which demos need, and lets the other team end a technical pause after 10 minutes.
+func TestMatchzyConfigCvars(t *testing.T) {
+	ts, m, token, _, _ := vetoCup(t, "1")
+	res := ts.bearer(t, http.MethodGet, fmt.Sprintf("/api/matchzy/match/%d", m.ID), token, "")
+	var cfg struct {
+		Cvars map[string]string `json:"cvars"`
+	}
+	if err := json.Unmarshal([]byte(body(t, res)), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Cvars["tv_enable"] != "1" || cfg.Cvars["matchzy_tech_pause_time"] != "600" || cfg.Cvars["matchzy_demo_recording_enabled"] != "true" {
+		t.Fatalf("cvars %v", cfg.Cvars)
+	}
+}
+
+// Round 1 and the second chance are numbered #1… like other brackets, not 1·1, which reads like a map score.
+func TestMatchNumbers(t *testing.T) {
+	ts, _, _, _, _ := vetoCup(t, "1")
+	b := ts.bracketState(t)
+	for _, m := range b.Opening {
+		if !strings.HasPrefix(m.Code, "#") {
+			t.Fatalf("opening code %q", m.Code)
+		}
+	}
+	// The whole card opens the match.
+	page := body(t, ts.get(t, "/bracket"))
+	if m := b.Playoff[0].Matches[0]; !strings.Contains(page, fmt.Sprintf(`<a class="m-link" href="/matches/%d"`, m.ID)) {
+		t.Fatal("card is not a link to its match")
+	}
+}
+
+// An organizer can make the step on the match page itself, for the team whose turn it is.
+func TestVetoOrganizerOnMatchPage(t *testing.T) {
+	ts, m, _, cookie, csrf := vetoCup(t, "1")
+	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID), cookie))
+	if strings.Count(page, `name="choice"`) != 7 || !strings.Contains(page, "өмнөөс") {
+		t.Fatal("organizer sees no veto buttons")
+	}
+	if res := ts.ban(t, m.ID, cookie, csrf, 0, "de_ancient"); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer ban: %d", res.StatusCode)
+	}
+	if res := ts.ban(t, m.ID, cookie, csrf, 1, "de_anubis"); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer ban for team 2: %d", res.StatusCode)
+	}
+	v := ts.vetoOf(t, m.ID)
+	if len(v.Steps) != 2 || v.Steps[0].Side != 1 || v.Steps[1].Side != 2 || v.Steps[0].By != "900" {
+		t.Fatalf("steps %+v", v.Steps)
 	}
 }

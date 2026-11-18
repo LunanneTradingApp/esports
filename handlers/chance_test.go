@@ -216,7 +216,7 @@ func TestSecondChanceOverlayAndThirdPlace(t *testing.T) {
 	}
 	ts.post(t, "/admin/bracket/chance", url.Values{"csrf": {csrf}}, cookie)
 	obs := body(t, ts.get(t, "/bracket?obs=1"))
-	if !strings.Contains(obs, "2-р <em>боломж</em>") || strings.Contains(obs, `<span class="mcode">1·1</span>`) {
+	if !strings.Contains(obs, "2-р <em>боломж</em>") || strings.Contains(obs, `>#1</a>`) {
 		t.Fatal("while the second chance is played the overlay must show it without round 1")
 	}
 	for _, m := range ts.bracketState(t).Chance {
@@ -360,7 +360,7 @@ func TestSecondChanceFlow(t *testing.T) {
 	}
 	ts.post(t, "/admin/bracket/playoff", url.Values{"csrf": {csrf}, "bo": {"1"}, "semi_bo": {"3"}, "final_bo": {"3"}, "third_bo": {"3"}}, cookie)
 	page = body(t, ts.get(t, "/bracket"))
-	for _, want := range []string{`<span class="ftag">Эрэмбэ 1</span>`, `<span class="ftag">2·1</span>`, `<span class="ftag">2·2</span>`, `<span class="ftag">Ялагч 1</span>`, `<span class="ftag">Ялагч 5</span>`, `class="frank"`, "→ 2·1", "→ A"} {
+	for _, want := range []string{`<span class="ftag">Эрэмбэ 1</span>`, `<span class="ftag">#6</span>`, `<span class="ftag">#7</span>`, `<span class="ftag">Ялагч 1</span>`, `<span class="ftag">Ялагч 5</span>`, `class="frank"`, "→ #6", "→ A"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the flow after the draw lacks %q", want)
 		}

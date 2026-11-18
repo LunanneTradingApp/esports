@@ -67,6 +67,7 @@ func newApp(cfg configs.Config, db *gorm.DB) *fiber.App {
 	// Before serving, so a flag turned off at deploy shows codes to players who already logged in.
 	server.AssignMissingPayCodes()
 	go server.DraftRoleLoop()
+	go server.WatchLive()
 	go server.RefreshSteam()
 	go server.ProfileLoop()
 

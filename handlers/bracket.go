@@ -122,6 +122,9 @@ type sideView struct {
 	Score          string
 	Tag, Hint      string
 	Short          bool
+	LiveScore      string // the map's score while it is played
+	Trend          string // "up" for the side leading the map, "down" for the other
+	Series         string // maps won so far in a best of three
 }
 
 func side(m matchView, n int) sideView {
@@ -134,7 +137,25 @@ func side(m matchView, n int) sideView {
 	if n == 2 {
 		tag, hint = m.Tag2, m.Hint2
 	}
-	return sideView{T: t, Won: won, Lost: m.Status == models.MatchDone && !won, Bye: m.Status == models.MatchBye, Score: m.Score(n), Tag: tag, Hint: hint, Short: m.Short}
+	v := sideView{T: t, Won: won, Lost: m.Status == models.MatchDone && !won, Bye: m.Status == models.MatchBye, Score: m.Score(n), Tag: tag, Hint: hint, Short: m.Short}
+	// Live, the card shows the map's score, the leader up and the other down, and the maps won in a series.
+	if l := m.Live; l != nil && l.Phase == "live" {
+		mine, theirs := l.Score1, l.Score2
+		if n == 2 {
+			mine, theirs = theirs, mine
+		}
+		v.LiveScore = strconv.Itoa(mine)
+		switch {
+		case mine > theirs:
+			v.Trend = "up"
+		case mine < theirs:
+			v.Trend = "down"
+		}
+		if m.BestOf > 1 {
+			v.Series = strconv.Itoa(map[int]int{1: m.Wins1, 2: m.Wins2}[n])
+		}
+	}
+	return v
 }
 
 // pairs groups a round's matches two by two, the pairs whose winners meet next, so the tree can draw their connector.
@@ -484,10 +505,10 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 		}
 	}
 	for i := range state.Opening {
-		state.Opening[i].Code = fmt.Sprintf("1·%d", i+1)
+		state.Opening[i].Code = openingCode(i)
 	}
 	for i := range state.Chance {
-		state.Chance[i].Code = fmt.Sprintf("2·%d", i+1)
+		state.Chance[i].Code = chanceCode(i)
 	}
 	state.Losers = rankedLosers(state)
 	state.Winners = rankedWinners(state)
@@ -534,6 +555,15 @@ func loadBracket(db *gorm.DB) (bracketState, error) {
 }
 
 // matchCode names playoff matches A, B, C … in bracket order, then AA, AB … if a bracket ever has more.
+// openingMatches is how many matches the second-chance format's round 1 has (ten teams).
+const openingMatches = 5
+
+// openingCode and chanceCode number round 1 and the second chance #1… on, the way brackets elsewhere number
+// matches; a code like 1·1 read as a map score next to BO1.
+func openingCode(i int) string { return fmt.Sprintf("#%d", i+1) }
+
+func chanceCode(i int) string { return fmt.Sprintf("#%d", openingMatches+i+1) }
+
 func matchCode(i int) string {
 	if i < 26 {
 		return string(rune('A' + i))
@@ -1550,6 +1580,13 @@ func (s *Server) adminMatchClear(c fiber.Ctx) error {
 			return err
 		}
 		if err := tx.Where("match_id = ?", match.ID).Delete(&models.MatchGame{}).Error; err != nil {
+			return err
+		}
+		// The maps' lines go with the result; a replay writes them again.
+		if err := tx.Where("match_id = ?", match.ID).Delete(&models.MapStat{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("match_id = ?", match.ID).Delete(&models.MapLog{}).Error; err != nil {
 			return err
 		}
 		match.WinnerTeamID, match.Status, match.Note, match.ReportedBy = nil, models.MatchReady, note, organizer(c)

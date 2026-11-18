@@ -1,0 +1,134 @@
+{{/* The cup's hub, as an event page on HLTV: a head with the event's facts and tabs over the bracket, the
+     matches and the stats, then on the overview the prizes, the teams, the formats and the map pool. */}}
+{{define "eventhead"}}{{$b := .B}}<header class="ev">
+  <div class="ev-hero">
+    <img class="ev-bg" src="/media/map-de_mirage.webp" alt="" aria-hidden="true">
+    <img class="ev-emblem" src="/media/emblem.webp?v=2" alt="" width="96" height="96">
+    <div class="ev-title"><h1>LUNANNE <em>CS2 Cup</em></h1><p>2026 · 5v5 · Hong Kong сервер</p></div>
+    {{with $b.LiveCount}}<a class="ev-live" href="/matches">Live · {{.}}</a>{{end}}
+  </div>
+  <nav class="tabs" aria-label="Тэмцээн">
+    <a href="/bracket"{{if eq .Tab "bracket"}} aria-current="page"{{end}}>Тойм</a>
+    <a href="/matches"{{if eq .Tab "matches"}} aria-current="page"{{end}}>Тоглолтууд</a>
+    <a href="/stats"{{if eq .Tab "stats"}} aria-current="page"{{end}}>Stats</a>
+  </nav>
+  <dl class="ev-facts">
+    <div><dt>Огноо</dt><dd>11.21 – 11.22</dd></div>
+    <div><dt>Шагнал</dt><dd>4,500,000 ₮</dd></div>
+    <div><dt>Баг</dt><dd>{{or $b.TeamCount "—"}}</dd></div>
+    <div><dt>Сервер</dt><dd>Hong Kong · MatchZy</dd></div>
+  </dl>
+</header>{{end}}
+
+{{define "eventinfo"}}{{$b := .}}<div class="ev-info">
+  <section class="ev-prizes">
+    <h2>Шагналын <em>сан</em></h2>
+    <div class="prizes">
+      <div class="prize p1"><b>I байр</b><span>Сангийн 50% + 750,000 ₮</span><strong>2,000,000 ₮</strong></div>
+      <div class="prize p2"><b>II байр</b><span>Сангийн 30% + 450,000 ₮</span><strong>1,200,000 ₮</strong></div>
+      <div class="prize p3"><b>III байр</b><span>Сангийн 20% + 300,000 ₮</span><strong>800,000 ₮</strong></div>
+      <div class="prize mvp"><b>MVP</b><span>Түрүүлсэн багаас</span><strong>500,000 ₮</strong></div>
+    </div>
+    <p class="dim">Нийт 4,500,000 ₮: 50 оролцогчийн хураамж 2,500,000 ₮ (нэг хүн 50,000 ₮), Lunanne Trading Community-ийн 2,000,000 ₮.</p>
+  </section>
+
+  {{with $b.Seeded}}<section class="ev-teams">
+    <h2>Оролцогч <em>багууд</em></h2>
+    <div class="teamgrid">{{range .}}<details class="tcard" data-team="{{.ID}}">
+      <summary>{{if .Logo}}<img class="tlogo" src="{{.Logo}}" alt="" width="64" height="64">{{else}}<span class="tmono" style="--h: {{.Hue}}" aria-hidden="true">{{.Mono}}</span>{{end}}<b>{{.Label}}</b>{{with .Seed}}<small>#{{.}}</small>{{end}}</summary>
+      <ol>{{range .Members}}<li>{{.Name}}{{with steamalt .Name .Steam}}<small class="steam-alt">{{.}}</small>{{end}}</li>{{end}}</ol>
+    </details>{{end}}</div>
+  </section>{{end}}
+
+  <div class="ev-two">
+    <section class="ev-format">
+      <h2>Формат</h2>
+      <table>
+        <tr><th>1-р тойрог</th><td>BO1</td></tr>
+        <tr><th>2-р боломж</th><td>BO1</td></tr>
+        <tr><th>Шөвгийн 8</th><td>BO1</td></tr>
+        <tr><th>Хагас шигшээ, III байр</th><td>BO3</td></tr>
+        <tr><th>Финал</th><td>BO3</td></tr>
+      </table>
+      <p class="dim">Map veto-г ахлагчид тоглолтын хуудсанд урьдчилан хийнэ.</p>
+    </section>
+    <section class="ev-pool">
+      <h2>Map <em>pool</em></h2>
+      <ol class="pool">{{range $mp := (list "de_ancient" "de_anubis" "de_cache" "de_dust2" "de_inferno" "de_mirage" "de_nuke")}}<li style="--hue: {{maphue $mp}}"><img src="/media/map-{{$mp}}.webp" alt="" loading="lazy"><span>{{maplabel $mp}}</span></li>{{end}}</ol>
+    </section>
+  </div>
+</div>{{end}}
+
+{{/* One match as a row of the matches page: when, the teams with the score, the format. */}}
+{{define "matchrow"}}<li><a class="mrow{{if .Live}} is-live{{end}}" href="/matches/{{.ID}}">
+  <span class="mr-when">{{if .Live}}<i class="live-dot"></i>Live{{else}}{{with .ScheduledAt}}{{dayclock .}}{{else}}—{{end}}{{end}}</span>
+  <span class="mr-team{{if .Won 1}} win{{end}}">{{with .Team1}}<b>{{.Label}}</b>{{template "mono" .}}{{end}}</span>
+  <span class="mr-score">{{if .Live}}{{.Live.Score1}} : {{.Live.Score2}}{{else if eq .Status "done"}}{{if .Games}}{{if eq .BestOf 1}}{{with index .Games 0}}{{.Score1}} : {{.Score2}}{{end}}{{else}}{{.Wins1}} : {{.Wins2}}{{end}}{{else}}FF{{end}}{{else}}vs{{end}}</span>
+  <span class="mr-team r{{if .Won 2}} win{{end}}">{{with .Team2}}{{template "mono" .}}<b>{{.Label}}</b>{{end}}</span>
+  <span class="mr-meta">{{with .Live}}{{with .MapName}}{{.}} · {{end}}{{end}}BO{{.BestOf}} · {{.Code}}</span>
+</a></li>{{end}}
+
+{{define "cupmatches"}}{{template "top" "Тоглолтууд"}}
+<body>
+<header class="bar">{{template "brand"}}<nav><a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>
+<main class="wide">
+  {{template "eventhead" (evhead .Tab .Bracket)}}
+  {{with .Live}}<section class="mlist"><h2>Явагдаж <em>буй</em></h2><ol>{{range .}}{{template "matchrow" .}}{{end}}</ol></section>{{end}}
+  {{with .Next}}<section class="mlist"><h2>Удахгүй <em>болох</em></h2><ol>{{range .}}{{template "matchrow" .}}{{end}}</ol></section>{{end}}
+  {{with .Done}}<section class="mlist"><h2>Үр <em>дүн</em></h2><ol>{{range .}}{{template "matchrow" .}}{{end}}</ol></section>{{end}}
+  {{if not (or .Live .Next .Done)}}<p class="dim">Багууд тодорсны дараа тоглолтууд энд гарна.</p>{{end}}
+</main>
+{{template "hubscript"}}
+</body>
+</html>
+{{end}}
+
+{{define "cupstats"}}{{template "top" "Stats"}}
+<body>
+<header class="bar">{{template "brand"}}<nav><a href="/players">Тоглогчид</a><a href="/draft">Draft</a></nav></header>
+<main class="wide">
+  {{template "eventhead" (evhead .Tab .Bracket)}}
+  <section class="cupstats">
+    <h2>Тоглогчдын <em>stats</em></h2>
+    {{with .Stats}}<div class="scroll"><table class="mz-stats cs-table">
+      <thead><tr><th class="n">#</th><th class="who">Тоглогч</th><th title="Тоглосон map">Map</th><th title="Kills − deaths">K–D</th><th title="+/−">+/−</th><th title="Нэг round-д учруулсан дундаж damage">ADR</th><th title="Headshot-оор алсан хувь">HS</th><th title="Kill, assist, амьд үлдсэн эсвэл trade хийгдсэн round-ын хувь">KAST</th><th title="HLTV rating 1.0">Rating</th></tr></thead>
+      <tbody>{{range $i, $r := .}}<tr><td class="n">{{add $i 1}}</td><td class="who"><span class="who-h">{{with $r.Team}}{{template "mono" .}}{{end}}<span>{{$r.Line.Name}}{{with $r.Line.Game}} <i class="ign">{{.}}</i>{{end}}{{with $r.Team}}<small>{{.Label}}</small>{{end}}</span></span></td><td>{{$r.Maps}}</td><td>{{$r.Line.Kills}}–{{$r.Line.Deaths}}</td><td class="diff">{{$r.Line.Diff}}</td><td>{{$r.Line.ADR}}</td><td>{{$r.Line.HS}}</td><td>{{$r.Line.KASTPct}}</td><td class="rt{{if $r.Line.Good}} good{{end}}">{{$r.Line.Rating}}</td></tr>{{end}}</tbody>
+    </table></div>
+    <p class="dim">Сервер дээр тоглогдсон бүх map-ын нийлбэр. Rating нь HLTV 1.0 томьёогоор.</p>
+    {{else}}<p class="dim">Эхний map тоглогдсоны дараа тоглогчдын stats энд гарна.</p>{{end}}
+  </section>
+</main>
+{{template "hubscript"}}
+</body>
+</html>
+{{end}}
+
+{{/* The hub pages reload when the server reports, like the bracket. */}}
+{{define "hubscript"}}<script>
+  if (window.EventSource) new EventSource('/live').addEventListener('change', () => {
+    clearTimeout(window.__hubReload);
+    window.__hubReload = setTimeout(() => location.reload(), 1500);
+  });
+</script>{{end}}
+
+{{/* A bracket card's hover card, as HLTV's: both teams, their lineups side by side with each player's cup rating
+     (the draft level before a map is played), and the way to the match page. */}}
+{{define "matchpeek"}}{{$m := .M}}<div class="pk">
+  <header class="pk-head">
+    <div class="pk-team">{{with $m.Team1}}{{if .Logo}}<img src="{{.Logo}}" alt="" width="40" height="40">{{else}}<span class="pk-mono" style="--h: {{.Hue}}">{{.Mono}}</span>{{end}}<b>{{.Label}}</b>{{with .Seed}}<small>#{{.}}</small>{{end}}{{end}}</div>
+    <span class="pk-vs">vs</span>
+    <div class="pk-team">{{with $m.Team2}}{{if .Logo}}<img src="{{.Logo}}" alt="" width="40" height="40">{{else}}<span class="pk-mono" style="--h: {{.Hue}}">{{.Mono}}</span>{{end}}<b>{{.Label}}</b>{{with .Seed}}<small>#{{.}}</small>{{end}}{{end}}</div>
+  </header>
+  <div class="pk-body">
+    <h3>Бүрэлдэхүүн</h3>
+    <p class="pk-note">Rating: энэ тэмцээнд тоглосон map-ууд; тоглоогүй бол draft-ын түвшин</p>
+    <ol class="pk-rows">{{range .Rows}}<li>
+      {{with index . 0}}<span class="pk-p">{{template "peekface" .}}<span>{{.Name}}{{if .Captain}} <i title="Ахлагч">C</i>{{end}}{{with steamalt .Name .Steam}}<small class="steam-alt">{{.}}</small>{{end}}</span></span>{{template "peekrt" .}}{{else}}<span></span><span></span>{{end}}
+      {{with index . 1}}{{template "peekrt" .}}<span class="pk-p r"><span>{{if .Captain}}<i title="Ахлагч">C</i> {{end}}{{.Name}}{{with steamalt .Name .Steam}}<small class="steam-alt">{{.}}</small>{{end}}</span>{{template "peekface" .}}</span>{{else}}<span></span><span></span>{{end}}
+    </li>{{end}}</ol>
+    <a class="pk-go" href="/matches/{{$m.ID}}">Тоглолт руу орох</a>
+  </div>
+</div>{{end}}
+
+{{define "peekface"}}{{if .Avatar}}<img class="pk-av" src="{{.Avatar}}" alt="" width="28" height="28" loading="lazy">{{else}}<span class="pk-av">{{initial .Name}}</span>{{end}}{{end}}
+{{define "peekrt"}}{{if .Rating}}<b class="pk-rt{{if .Good}} good{{end}}">{{.Rating}}</b>{{else}}<span class="pk-rt pk-lvl" title="Draft-ын түвшин">{{template "lvl" .Level}}</span>{{end}}{{end}}

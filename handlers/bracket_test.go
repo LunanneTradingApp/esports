@@ -385,7 +385,7 @@ func TestBracketAdminOnlyAndSchedule(t *testing.T) {
 	if res := ts.post(t, fmt.Sprintf("/admin/matches/%d/schedule", final.ID), url.Values{"csrf": {csrf}, "at": {"2026-11-20T20:00"}}, cookie); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("schedule: %d", res.StatusCode)
 	}
-	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "11.20 20:00") || !strings.Contains(page, "<span>11.20 · 20:00</span><span>BO1</span>") {
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, "11.20 20:00") || !strings.Contains(page, `<span class="m-when" title="11.20 20:00">Баасан 20:00</span><span>BO1</span>`) {
 		t.Fatal("public bracket lacks the start time or the match length")
 	}
 	if page := body(t, ts.get(t, "/admin/bracket", cookie)); !strings.Contains(page, `value="2026-11-20T20:00"`) {
@@ -441,7 +441,7 @@ func TestShuffleDraw(t *testing.T) {
 	ts.draftTeams(t, cookie, csrf, 4)
 	byTotal := ts.bracketState(t).Seeded
 	// The draft is over and the draw can come any moment, so the page asks every second.
-	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, `hx-trigger="every 1s"`) {
+	if page := body(t, ts.get(t, "/bracket")); !strings.Contains(page, `hx-trigger="refresh, every 1s"`) {
 		t.Fatal("the page must poll fast while the draw is awaited")
 	}
 

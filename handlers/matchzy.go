@@ -31,8 +31,9 @@ var mapPool = []string{"de_ancient", "de_anubis", "de_cache", "de_dust2", "de_in
 // vetoes and pauses can go quiet for minutes.
 const liveFresh = 20 * time.Minute
 
-// killFeedSize is how many of the latest kills the match page lists.
-const killFeedSize = 12
+// killFeedSize is how many of the latest kills the live state keeps: every kill of a map, overtime included,
+// so the finished map keeps its whole game log.
+const killFeedSize = 600
 
 // liveCup checks the request's bearer token against the cup's live token.
 func (s *Server) liveCup(c fiber.Ctx) (models.Tournament, bool) {
@@ -182,6 +183,11 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 			"matchzy_remote_log_url":          s.BaseURL + "/api/matchzy/events",
 			"matchzy_remote_log_header_key":   "Authorization",
 			"matchzy_remote_log_header_value": "Bearer " + cup.LiveToken,
+			// Demos need GOTV on; MatchZy records each map once it goes live.
+			"tv_enable":                      "1",
+			"matchzy_demo_recording_enabled": "true",
+			// The rules give a team 10 minutes of technical pauses a map: after 10 minutes the other team may resume.
+			"matchzy_tech_pause_time": "600",
 		},
 	}
 	if veto != nil && veto.Done {
@@ -264,7 +270,8 @@ type mzEvent struct {
 	MatchID   json.RawMessage `json:"matchid"`
 	MapNumber int             `json:"map_number"`
 	Round     int             `json:"round_number"`
-	Team      string          `json:"team"` // "team1" or "team2" in veto events
+	Team      string          `json:"team"` // "team1" or "team2" in veto and pause events
+	PauseType string          `json:"pause_type"`
 	MapName   string          `json:"map_name"`
 	Side      string          `json:"side"`
 	Team1     *mzTeam         `json:"team1"`
@@ -275,6 +282,22 @@ type mzEvent struct {
 		Name string `json:"name"`
 	} `json:"weapon"`
 	Headshot bool `json:"headshot"`
+	Reason   int  `json:"reason"` // round_end: the game's round end reason
+	// player_death extras, as the game's kill feed marks them
+	NoScope    bool `json:"no_scope"`
+	ThruSmoke  bool `json:"thru_smoke"`
+	Blind      bool `json:"attacker_blind"`
+	Penetrated bool `json:"penetrated"`
+	Assist     *struct {
+		Player *mzPlayer `json:"player"`
+		Flash  bool      `json:"flash_assist"`
+	} `json:"assist"`
+	Site     string `json:"site"`                // bomb_planted, bomb_defused: "A" or "B"
+	BombLeft int    `json:"bomb_time_remaining"` // bomb_defused: milliseconds left on the bomb
+	Winner   *struct {
+		Side string `json:"side"`
+		Team string `json:"team"`
+	} `json:"winner"`
 }
 
 // match is the event's match ID; MatchZy sends it as a number, a string is taken too.
@@ -299,6 +322,8 @@ type liveLine struct {
 	FirstKills  int    `json:"fk"`
 	FirstDeaths int    `json:"fd"`
 	Multi       [5]int `json:"multi"` // rounds with 1…5 kills
+	Game        string `json:"-"`     // the in-game (Steam) name, when the site shows another
+	Avatar      string `json:"-"`     // the player's picture on the site, for the live roster
 }
 
 func lineOf(steam, name string, side int, st mzStats) liveLine {
@@ -364,6 +389,18 @@ type liveKill struct {
 	Weapon     string `json:"weapon"`
 	Headshot   bool   `json:"hs"`
 	Round      int    `json:"round"`
+	WeaponID   string `json:"wid,omitempty"` // the game's name, for the icon: ak47, m4a1_silencer
+	NoScope    bool   `json:"ns,omitempty"`
+	Smoke      bool   `json:"sm,omitempty"`
+	Blind      bool   `json:"bl,omitempty"`
+	Wall       bool   `json:"wb,omitempty"`
+	Assister   string `json:"as,omitempty"`
+	AsSteam    string `json:"ast,omitempty"`
+	AssistSide string `json:"ass,omitempty"`
+	Flash      bool   `json:"fa,omitempty"` // the assist was a flash
+	At         int64  `json:"at,omitempty"` // when the site heard of it, for the game log's order
+	KSteam     string `json:"kst,omitempty"`
+	VSteam     string `json:"vst,omitempty"`
 }
 
 // vetoStep is one ban, pick or side choice.
@@ -375,6 +412,7 @@ type vetoStep struct {
 
 // liveView is what the pages show of a match being played.
 type liveView struct {
+	whole                 bool // a finished map's log: every round, not just the latest
 	Phase                 string
 	MapNumber             int
 	Map                   string
@@ -383,6 +421,15 @@ type liveView struct {
 	Lines                 []liveLine
 	Kills                 []liveKill
 	Veto                  []vetoStep
+	Rounds                []roundMark
+	Notes                 []liveNote
+	Bomb                  *bombView       // the bomb planted this round; nil when none is
+	PauseTeam             int             // the team whose pause is running
+	PauseType             string          // "technical", "tactical", "admin" or "backup"
+	PauseSince            *time.Time
+	techUsed              [3]int // each team's finished technical pause seconds on this map
+	now                   time.Time
+	Dead                  map[string]bool // Steam IDs of the players who died in the round being played
 	At                    time.Time
 }
 
@@ -391,6 +438,18 @@ func newLiveView(l models.LiveMatch) *liveView {
 	_ = json.Unmarshal([]byte(cmp.Or(l.Players, "[]")), &v.Lines)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Kills, "[]")), &v.Kills)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Veto, "[]")), &v.Veto)
+	_ = json.Unmarshal([]byte(cmp.Or(l.Rounds, "[]")), &v.Rounds)
+	_ = json.Unmarshal([]byte(cmp.Or(l.Notes, "[]")), &v.Notes)
+	if l.BombAt != nil {
+		v.Bomb = &bombView{Site: l.BombSite, Ends: l.BombAt.Add(bombTimer)}
+	}
+	v.PauseTeam, v.PauseType, v.PauseSince, v.techUsed = l.PauseTeam, l.PauseType, l.PauseSince, [3]int{0, l.TechUsed1, l.TechUsed2}
+	v.Dead = map[string]bool{}
+	for _, k := range v.Kills {
+		if k.Round == v.Now() && k.VSteam != "" {
+			v.Dead[k.VSteam] = true
+		}
+	}
 	return v
 }
 
@@ -467,6 +526,7 @@ func (s *Server) apiMatchzyEvents(c fiber.Ctx) error {
 		if err := s.applyEvent(tx, &m, &live, e); err != nil {
 			return err
 		}
+		live.HeardAt = s.Now()
 		return tx.Save(&live).Error
 	})
 	switch {
@@ -478,6 +538,7 @@ func (s *Server) apiMatchzyEvents(c fiber.Ctx) error {
 	case err != nil:
 		return err
 	}
+	s.hub.notify(id)
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
@@ -506,6 +567,16 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 			recorded = "" // a result taken back: the maps count again
 		}
 		*live = models.LiveMatch{ID: live.ID, MatchID: m.ID, Phase: "veto", Recorded: recorded}
+		// With the veto made on the site, MatchZy names no maps: take them from that veto.
+		plays, err := webPlays(tx, m)
+		if err != nil {
+			return err
+		}
+		veto, maps = nil, map[int]string{}
+		for i, mp := range plays {
+			maps[i] = mp
+		}
+		saveVeto()
 	case "map_vetoed", "map_picked", "side_picked":
 		step := vetoStep{Side: sideOf(e.Team), Action: map[string]string{"map_vetoed": "ban", "map_picked": "pick", "side_picked": "side"}[e.Event], Map: mapLabel(e.MapName)}
 		if e.Event == "side_picked" {
@@ -521,7 +592,9 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		}
 	case "going_live":
 		live.Phase, live.MapNumber, live.Round, live.Score1, live.Score2, live.Paused = "live", e.MapNumber, 0, 0, 0, false
-		live.Map, live.Kills, live.Players = cmp.Or(maps[e.MapNumber], live.Map), "", ""
+		live.Map, live.Kills, live.Players, live.Rounds, live.Notes = cmp.Or(maps[e.MapNumber], live.Map), "", "", "", ""
+		live.BombAt, live.BombSite = nil, ""
+		live.PauseTeam, live.PauseType, live.PauseSince, live.TechUsed1, live.TechUsed2 = 0, "", nil, 0, 0
 	case "round_end":
 		if e.Team1 == nil || e.Team2 == nil {
 			return nil
@@ -529,25 +602,43 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		live.Phase, live.MapNumber, live.Round, live.Paused = "live", e.MapNumber, e.Round, false
 		live.Map = cmp.Or(maps[e.MapNumber], live.Map)
 		live.Score1, live.Score2 = e.Team1.Score, e.Team2.Score
+		live.BombAt, live.BombSite = nil, ""
 		lines, _ := json.Marshal(eventLines(e))
 		live.Players = string(lines)
+		if e.Winner != nil && sideOf(e.Winner.Team) != 0 {
+			var rounds []roundMark
+			_ = json.Unmarshal([]byte(cmp.Or(live.Rounds, "[]")), &rounds)
+			rounds = slices.DeleteFunc(rounds, func(r roundMark) bool { return r.N >= e.Round }) // a restored round is played again
+			rounds = append(rounds, roundMark{N: e.Round, Team: sideOf(e.Winner.Team), Side: e.Winner.Side, Kind: roundKind(e.Reason), Score1: e.Team1.Score, Score2: e.Team2.Score})
+			out, _ := json.Marshal(rounds)
+			live.Rounds = string(out)
+		}
 	case "player_death":
 		if e.Player == nil || e.Player.Bot {
 			return nil
 		}
 		var kills []liveKill
 		_ = json.Unmarshal([]byte(cmp.Or(live.Kills, "[]")), &kills)
-		k := liveKill{Victim: e.Player.Name, VictimSide: e.Player.Side, Weapon: weaponLabel(e.Weapon.Name), Headshot: e.Headshot, Round: e.Round}
+		k := liveKill{Victim: e.Player.Name, VictimSide: e.Player.Side, VSteam: e.Player.Steam, Weapon: weaponLabel(e.Weapon.Name), WeaponID: strings.TrimPrefix(strings.ToLower(e.Weapon.Name), "weapon_"), Headshot: e.Headshot, Round: e.Round}
 		if e.Attacker != nil {
-			k.Killer, k.KillerSide = e.Attacker.Name, e.Attacker.Side
+			k.Killer, k.KillerSide, k.KSteam = e.Attacker.Name, e.Attacker.Side, e.Attacker.Steam
+		}
+		k.NoScope, k.Smoke, k.Blind, k.Wall, k.At = e.NoScope, e.ThruSmoke, e.Blind, e.Penetrated, s.logTick()
+		if e.Assist != nil && e.Assist.Player != nil {
+			k.Assister, k.AssistSide, k.Flash, k.AsSteam = e.Assist.Player.Name, e.Assist.Player.Side, e.Assist.Flash, e.Assist.Player.Steam
 		}
 		kills = append([]liveKill{k}, kills...)
 		kills = kills[:min(len(kills), killFeedSize)]
 		out, _ := json.Marshal(kills)
 		live.Kills = string(out)
+	case "round_start", "bomb_planted", "bomb_defused", "player_disconnect", "backup_loaded":
+		return s.applyNote(live, e)
 	case "game_paused":
-		live.Paused = true
+		now := s.Now()
+		s.endPause(live, now)
+		live.Paused, live.PauseTeam, live.PauseType, live.PauseSince = true, sideOf(e.Team), e.PauseType, &now
 	case "game_unpaused":
+		s.endPause(live, s.Now())
 		live.Paused = false
 	case "map_result":
 		if e.Team1 == nil || e.Team2 == nil {
@@ -618,6 +709,14 @@ func (s *Server) recordMap(tx *gorm.DB, m *models.Match, live *models.LiveMatch,
 		}
 	}
 	live.Recorded = strings.TrimPrefix(live.Recorded+","+n, ",")
+	// The map's round history and game log stay for the match page.
+	maplog := models.MapLog{MatchID: m.ID, MapNumber: e.MapNumber, Rounds: live.Rounds, Kills: live.Kills, Notes: live.Notes}
+	if err := tx.Where("match_id = ? AND map_number = ?", m.ID, e.MapNumber).Delete(&models.MapLog{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Create(&maplog).Error; err != nil {
+		return err
+	}
 	if err := tx.Where("match_id = ? AND map_number = ?", m.ID, e.MapNumber).Delete(&models.MapStat{}).Error; err != nil {
 		return err
 	}
@@ -649,6 +748,10 @@ func (s *Server) attachLive(b *bracketState) error {
 	if err := s.DB.Find(&rows).Error; err != nil {
 		return err
 	}
+	names, faces, err := s.sitePlayers()
+	if err != nil {
+		return err
+	}
 	byMatch := map[uint]models.LiveMatch{}
 	for _, r := range rows {
 		byMatch[r.MatchID] = r
@@ -661,9 +764,20 @@ func (s *Server) attachLive(b *bracketState) error {
 			return
 		}
 		m.Live = newLiveView(r)
+		m.Live.now = now
+		m.Live.rename(names)
+		for i := range m.Live.Lines {
+			m.Live.Lines[i].Avatar = faces[m.Live.Lines[i].Steam]
+		}
 		fmt.Fprintf(&stamp, ".%d:%d", m.ID, r.UpdatedAt.UnixNano())
 	})
 	b.Version += stamp.String()
+	// The next match is a copy; once it is being played it is no longer next, and the live strip shows it.
+	if b.Next != nil {
+		if m := b.findMatch(b.Next.ID); m != nil && m.Live != nil {
+			b.Next = nil
+		}
+	}
 	return nil
 }
 
@@ -684,6 +798,7 @@ type mapStats struct {
 	Map            string
 	Score1, Score2 int
 	Lines          []liveLine
+	Hist           *liveView // the map's round history and game log; nil for a map played before they were kept
 }
 
 func (m mapStats) Team(side int) []liveLine { return teamLines(m.Lines, side) }
@@ -694,6 +809,7 @@ type matchPage struct {
 	OBS     bool
 	Version string
 	MySide  int    // 1 or 2 when the viewer captains that team of the match, for the veto; 0 otherwise
+	Admin   bool   // the viewer is an organizer, who can make the veto step for the team on turn
 	CSRF    string // the viewer's form token
 }
 
@@ -727,13 +843,19 @@ func weaponLabel(name string) string {
 	return strings.ToUpper(strings.ReplaceAll(name, "_", " "))
 }
 
-// statTabView is one team's table of lines.
+// statTabView is one team's table of lines; live, with the side it plays and who has died this round.
 type statTabView struct {
 	T     *bracketTeam
 	Lines []liveLine
+	Dead  map[string]bool
+	Live  bool // the map being played: K A D ADR as HLTV's scorebot, not the finished map's table
 }
 
-func statTab(t *bracketTeam, lines []liveLine) statTabView { return statTabView{t, lines} }
+func statTab(t *bracketTeam, lines []liveLine) statTabView { return statTabView{T: t, Lines: lines} }
+
+func liveTab(t *bracketTeam, lines []liveLine, dead map[string]bool) statTabView {
+	return statTabView{T: t, Lines: lines, Dead: dead, Live: true}
+}
 
 // loadMatchPage is a match with its live state, its veto and its finished maps' lines, as viewer (nil when
 // logged out) sees it.
@@ -750,15 +872,32 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 	if err := s.DB.Where("match_id = ?", id).Order("map_number").Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	names, err := s.siteNames()
+	if err != nil {
+		return nil, err
+	}
 	page := &matchPage{M: *m}
+	rawMap := map[int]string{} // de_mirage, by map number from 1, for the picture behind the map's log
 	for _, r := range rows {
+		rawMap[r.MapNumber+1] = r.Map
 		if len(page.Maps) == 0 || page.Maps[len(page.Maps)-1].N != r.MapNumber+1 {
 			page.Maps = append(page.Maps, mapStats{N: r.MapNumber + 1, Map: mapLabel(r.Map)})
 		}
 		last := &page.Maps[len(page.Maps)-1]
 		last.Lines = append(last.Lines, statLine(r))
+		renameLine(&last.Lines[len(last.Lines)-1], names)
+	}
+	var logs []models.MapLog
+	if err := s.DB.Where("match_id = ?", id).Find(&logs).Error; err != nil {
+		return nil, err
 	}
 	for i := range page.Maps {
+		for _, l := range logs {
+			if l.MapNumber+1 == page.Maps[i].N {
+				page.Maps[i].Hist = newLiveView(models.LiveMatch{Phase: "done", Map: rawMap[page.Maps[i].N], Rounds: l.Rounds, Kills: l.Kills, Notes: l.Notes})
+				page.Maps[i].Hist.whole = true
+			}
+		}
 		g := gameAt(m.Games, page.Maps[i].N)
 		page.Maps[i].Score1, page.Maps[i].Score2 = g.Score1, g.Score2
 		if page.Maps[i].Map == "" {
@@ -776,7 +915,7 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 			if err != nil {
 				return nil, err
 			}
-			page.MySide = side
+			page.MySide, page.Admin = side, s.Admins[viewer.DiscordID]
 		}
 	}
 	return page, nil
@@ -828,6 +967,7 @@ type liveLoad struct {
 	M       matchView
 	Command string
 	Missing []string
+	Link    liveLink // whether the server it was loaded on is reporting
 }
 
 // liveLoads lists the ready matches with the line that loads each on the server.
@@ -852,6 +992,20 @@ func (s *Server) liveLoads(b bracketState) ([]liveLoad, error) {
 		}
 		out = append(out, l)
 	})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint, len(out))
+	for i, l := range out {
+		ids[i] = l.M.ID
+	}
+	links, err := s.liveLinks(ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Link = links[out[i].M.ID]
+	}
 	slices.SortStableFunc(out, func(a, b liveLoad) int {
 		if earlier(a.M.Match, b.M.Match) {
 			return -1

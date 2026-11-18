@@ -294,7 +294,7 @@ func TestHomeAfterClose(t *testing.T) {
 
 	ts.Now = func() time.Time { return rules.Close }
 	page := body(t, ts.get(t, "/"))
-	if !strings.Contains(page, "<b>Бүртгэл хаагдсан</b> · <span>2 тоглогч бүртгүүлсэн</span>") || strings.Contains(page, "нээлттэй") {
+	if !strings.Contains(page, `<p class="hero-reg"><b>Бүртгэл хаагдсан</b></p>`) || strings.Contains(page, "тоглогч бүртгүүлсэн") || strings.Contains(page, "нээлттэй") {
 		t.Fatal("hero still open")
 	}
 	if strings.Contains(page, "Бүртгүүлэх<") || !strings.Contains(page, `href="/players" class="pill">Тоглогчид`) || !strings.Contains(page, `class="pill pill-line">Нэвтрэх`) || !strings.Contains(page, "Draft-д <em>бэлэн үү?</em>") {
@@ -366,7 +366,7 @@ func TestProfilesShowOnBoards(t *testing.T) {
 		t.Fatal("admin table lacks Discord avatars and names")
 	}
 	// Dorj has no Discord avatar of his own, so nothing shows for him but his initial.
-	if memberName(nil, "u") != "u" || memberName(strPtr(" G "), "u") != "G" || shownAvatar("", "steam.jpg") != "steam.jpg" || shownAvatar("d.png", "steam.jpg") != "d.png" {
+	if memberName(nil, nil, "u") != "u" || memberName(nil, strPtr(" G "), "u") != "G" || shownAvatar("", "steam.jpg", "1") != "steam.jpg" || shownAvatar("d.png", "steam.jpg", "1") != "d.png" {
 		t.Fatal("name and avatar order")
 	}
 	if initial("_bat") != "B" || initial("") != "?" {
@@ -453,5 +453,22 @@ func TestFaceitLookupAndLinks(t *testing.T) {
 	ts.DB.First(&missing, none.ID)
 	if missing.FaceitNick != "b_faceit" {
 		t.Fatalf("hand-set nickname %q", missing.FaceitNick)
+	}
+}
+
+// Before the cup, the hero counts down to its first match and leads to the bracket, for guests and players.
+func TestHomeHeroCountsDownToCup(t *testing.T) {
+	ts := newTestServer(t)
+	ts.Now = func() time.Time { return rules.Close }
+	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusCompleted}))
+	for _, page := range []string{body(t, ts.get(t, "/")), body(t, ts.get(t, "/", cookie))} {
+		for _, want := range []string{"Тэмцээн хүртэл · 11.21, 10:00", "2026-11-21T10:00:00+08:00", `href="/bracket" class="pill">Bracket`} {
+			if !strings.Contains(page, want) {
+				t.Errorf("hero lacks %q", want)
+			}
+		}
+		if strings.Contains(page, "Draft хүртэл") {
+			t.Error("hero still counts down to the draft")
+		}
 	}
 }

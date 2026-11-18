@@ -47,6 +47,25 @@ type vetoView struct {
 	Served   bool // the server loaded the match
 	Deadline *time.Time
 	order    []vetoTurn
+	now      time.Time
+}
+
+// Remain is the time left before the deadline, written as the page's clock writes it: 12:05, 2:03:04, or
+// 1 өдөр 3 цаг; "" without a deadline.
+func (v *vetoView) Remain() string {
+	if v.Deadline == nil {
+		return ""
+	}
+	s := max(int(v.Deadline.Sub(v.now).Round(time.Second)/time.Second), 0)
+	d, h, m := s/86400, s%86400/3600, s%3600/60
+	s %= 60
+	switch {
+	case d > 0:
+		return fmt.Sprintf("%d өдөр %d цаг", d, h)
+	case h > 0:
+		return fmt.Sprintf("%d:%02d:%02d", h, m, s)
+	}
+	return fmt.Sprintf("%d:%02d", m, s)
 }
 
 // MatchZy is the finished veto as MatchZy takes it: the maps in play order and each map's sides.
@@ -60,6 +79,15 @@ func (v *vetoView) MatchZy() (maps, sides []string) {
 		}
 	}
 	return append(maps, v.Left...), append(sides, "knife")
+}
+
+// LastAction is the latest step's action ("ban", "pick" or "side"), "" before the first; the page plays its
+// sound when a new step arrives.
+func (v *vetoView) LastAction() string {
+	if len(v.Steps) == 0 {
+		return ""
+	}
+	return v.Steps[len(v.Steps)-1].Action
 }
 
 // Plays is the finished veto's maps in play order.
@@ -126,7 +154,7 @@ func (s *Server) loadVeto(tx *gorm.DB, m *matchView) (*vetoView, error) {
 	default:
 		row = rows[0]
 	}
-	v := &vetoView{order: order, Served: row.ServedAt != nil}
+	v := &vetoView{order: order, Served: row.ServedAt != nil, now: now}
 	v.Locked = v.Served || m.Status == models.MatchDone
 	if err := tx.Where("match_id = ?", m.ID).Order("n").Find(&v.Steps).Error; err != nil {
 		return nil, err
@@ -272,34 +300,67 @@ func (s *Server) captainVeto(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if side == 0 {
+	admin := s.Admins[me.DiscordID]
+	if side == 0 && !admin {
 		return c.Status(fiber.StatusForbidden).SendString("Та энэ тоглолтын ахлагч биш.")
 	}
 	n, _ := strconv.Atoi(c.FormValue("n"))
 	err = s.DB.Transaction(func(tx *gorm.DB) error {
+		if side == 0 { // an organizer acts for the team on turn
+			v, err := s.loadVeto(tx, m)
+			if err != nil {
+				return err
+			}
+			if v == nil || v.Turn == nil {
+				return errConflict
+			}
+			side = v.Turn.Side
+		}
 		return s.vetoMove(tx, m, side, n, c.FormValue("choice"), me.DiscordID)
 	})
 	switch {
 	case err == nil:
-		return c.Redirect().Status(fiber.StatusSeeOther).To(fmt.Sprintf("/matches/%d", m.ID))
+		s.hub.notify(m.ID)
 	case errors.Is(err, errNotYourTurn):
 		return c.Status(fiber.StatusForbidden).SendString("Одоо таны ээлж биш байна.")
 	case errors.Is(err, errConflict):
 		// A double click or a stale page: the step is made or the veto moved on; the page shows where it is.
+	default:
+		return err
+	}
+	if c.Get("HX-Request") == "" {
 		return c.Redirect().Status(fiber.StatusSeeOther).To(fmt.Sprintf("/matches/%d", m.ID))
 	}
-	return err
+	page, err := s.loadMatchPage(m.ID, me)
+	if err != nil {
+		return err
+	}
+	page.CSRF = session.CSRFToken
+	c.Set("Cache-Control", "no-store")
+	return s.render(c, "matchboard", page)
 }
 
 // adminVeto makes the current step for the team whose turn it is, for a captain who cannot.
 func (s *Server) adminVeto(c fiber.Ctx) error {
 	n, _ := strconv.Atoi(c.FormValue("n"))
-	return s.bracketResult(c, s.adminVetoDo(c, func(tx *gorm.DB, m *matchView, v *vetoView) error {
+	err := s.adminVetoDo(c, func(tx *gorm.DB, m *matchView, v *vetoView) error {
 		if v.Turn == nil {
 			return errConflict
 		}
 		return s.vetoMove(tx, m, v.Turn.Side, n, c.FormValue("choice"), organizer(c))
-	}))
+	})
+	if err == nil {
+		s.hub.notify(fiber.Params[uint](c, "id"))
+	}
+	return s.vetoResult(c, err)
+}
+
+// vetoResult answers an organizer's veto form: a stale page says the veto moved on, not the bracket.
+func (s *Server) vetoResult(c fiber.Ctx, err error) error {
+	if errors.Is(err, errConflict) {
+		return c.Status(fiber.StatusConflict).SendString("Veto өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү.")
+	}
+	return s.bracketResult(c, err)
 }
 
 // adminVetoRestart deletes a match's veto steps and opens it again; it needs a note, like clearing a result.
@@ -311,8 +372,9 @@ func (s *Server) adminVetoRestart(c fiber.Ctx) error {
 	err := s.adminVetoDo(c, func(tx *gorm.DB, m *matchView, _ *vetoView) error { return s.vetoRestart(tx, m) })
 	if err == nil {
 		log.Info().Str("organizer", organizer(c)).Uint("match", fiber.Params[uint](c, "id")).Str("note", note).Msg("Veto restarted")
+		s.hub.notify(fiber.Params[uint](c, "id"))
 	}
-	return s.bracketResult(c, err)
+	return s.vetoResult(c, err)
 }
 
 // adminVetoDo runs act on the form's match and its veto in one transaction.
@@ -335,4 +397,52 @@ func (s *Server) adminVetoDo(c fiber.Ctx, act func(tx *gorm.DB, m *matchView, v 
 		}
 		return act(tx, m, v)
 	})
+}
+
+// vetoCard is one pool map on the veto board: still open, banned, picked (with the side the other team took
+// on it), or the map left to play.
+type vetoCard struct {
+	Map        string
+	State      string // "open", "ban", "pick" or "decider"
+	N          int    // the step that banned or picked it, from 1; 0 when open
+	Side       int    // the team that banned or picked it
+	Random     bool   // the site made that step at the deadline
+	SideBy     int    // on a picked map: the team that chose its side
+	SideChoice string // "ct" or "t"
+	New        bool   // the latest step touched it: the board flashes it once
+}
+
+// Cards is the pool in pool order with what the veto did to each map.
+func (v *vetoView) Cards() []vetoCard {
+	cards := make([]vetoCard, len(mapPool))
+	at := map[string]int{}
+	for i, m := range mapPool {
+		cards[i] = vetoCard{Map: m, State: "open"}
+		at[m] = i
+	}
+	for n, s := range v.Steps {
+		i, ok := at[s.Map]
+		if !ok {
+			continue
+		}
+		c := &cards[i]
+		c.New = n == len(v.Steps)-1
+		if s.Action == "side" {
+			c.SideBy, c.SideChoice = s.Side, s.Choice
+			continue
+		}
+		c.State, c.N, c.Side, c.Random = s.Action, s.N+1, s.Side, s.By == "random"
+	}
+	if v.Done {
+		for _, m := range v.Left {
+			cards[at[m]].State = "decider"
+		}
+	}
+	return cards
+}
+
+// mapHue tints each map's card on the veto board, after the colours its setting is known by.
+func mapHue(name string) int {
+	return map[string]int{"de_ancient": 150, "de_anubis": 38, "de_cache": 95, "de_dust2": 30, "de_inferno": 12,
+		"de_mirage": 48, "de_nuke": 200}[name]
 }

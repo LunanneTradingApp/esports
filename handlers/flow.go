@@ -175,12 +175,12 @@ func (b bracketState) Flow() *flowView {
 	// The lane below: the ranking and the second chance.
 	f.Heads = append(f.Heads, flowHead{X: 0, Y: laneY - 52, W: 1100, Text: "2-р боломж", Lane: true})
 	f.RankX, f.RankY, f.RankW = x[0], laneY, 500
-	targets := map[int]string{1: "Шөвгийн 8", 2: "→ 2·1", 5: "→ 2·1", 3: "→ 2·2", 4: "→ 2·2"}
+	targets := map[int]string{1: "Шөвгийн 8", 2: "→ " + chanceCode(0), 5: "→ " + chanceCode(0), 3: "→ " + chanceCode(1), 4: "→ " + chanceCode(1)}
 	for _, r := range b.Losers {
 		f.Rows = append(f.Rows, flowRow{loserRow: r, Target: targets[r.Rank]})
 	}
 	cy := []int{laneY + 20, laneY + 160}
-	chance := []matchView{placeholder("2·1", "Эрэмбэ 2", "Эрэмбэ 5"), placeholder("2·2", "Эрэмбэ 3", "Эрэмбэ 4")}
+	chance := []matchView{placeholder(chanceCode(0), "Эрэмбэ 2", "Эрэмбэ 5"), placeholder(chanceCode(1), "Эрэмбэ 3", "Эрэмбэ 4")}
 	if len(b.Chance) == 2 {
 		chance = b.Chance
 	}

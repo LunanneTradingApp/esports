@@ -31,8 +31,8 @@ type slotSpec struct {
 // chanceSlots are the second-chance format's matches made after round 1, in playing order, with the codes and
 // hints the flow shows on their empty cards.
 var chanceSlots = []slotSpec{
-	{slotKey{models.StageChance, 1, 1}, "2·1", "Эрэмбэ 2", "Эрэмбэ 5"},
-	{slotKey{models.StageChance, 1, 2}, "2·2", "Эрэмбэ 3", "Эрэмбэ 4"},
+	{slotKey{models.StageChance, 1, 1}, chanceCode(0), "Эрэмбэ 2", "Эрэмбэ 5"},
+	{slotKey{models.StageChance, 1, 2}, chanceCode(1), "Эрэмбэ 3", "Эрэмбэ 4"},
 	{slotKey{models.StagePlayoff, 1, 1}, "A", "Ялагч 1", "Буцаж ирсэн 3"},
 	{slotKey{models.StagePlayoff, 1, 2}, "B", "Ялагч 4", "Ялагч 5"},
 	{slotKey{models.StagePlayoff, 1, 3}, "C", "Ялагч 2", "Буцаж ирсэн 2"},

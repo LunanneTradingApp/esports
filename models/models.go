@@ -313,7 +313,30 @@ type LiveMatch struct {
 	Veto      string `gorm:"not null;default:''"` // JSON: bans and picks in order
 	Maps      string `gorm:"not null;default:''"` // JSON: the picked maps by map number
 	Recorded  string `gorm:"not null;default:''"` // map numbers already saved as results, comma separated
+	Rounds    string `gorm:"not null;default:''"` // JSON: each finished round on this map, for the round history
+	Notes     string `gorm:"not null;default:''"` // JSON: the game log's other lines (bomb, disconnect, restore), newest first
+	BombAt    *time.Time                        // when the bomb went down this round; nil when none is planted
+	BombSite  string `gorm:"not null;default:''"`
+	HeardAt   time.Time // when the server last reported, by the site's clock
+	// The pause being taken (team 1 or 2, "technical", "tactical"…) and each team's technical pause seconds
+	// on this map so far, not counting the running one.
+	PauseTeam  int    `gorm:"not null;default:0"`
+	PauseType  string `gorm:"not null;default:''"`
+	PauseSince *time.Time
+	TechUsed1  int `gorm:"not null;default:0"`
+	TechUsed2  int `gorm:"not null;default:0"`
 	UpdatedAt time.Time
+}
+
+// MapLog is a finished map's round history and game log, as the live state had them when the map ended, for
+// the match page once the map is over.
+type MapLog struct {
+	ID        uint   `gorm:"primaryKey"`
+	MatchID   uint   `gorm:"uniqueIndex:idx_map_log;not null"`
+	MapNumber int    `gorm:"uniqueIndex:idx_map_log;not null"`
+	Rounds    string `gorm:"not null;default:''"` // JSON, as LiveMatch.Rounds
+	Kills     string `gorm:"not null;default:''"` // JSON, as LiveMatch.Kills
+	Notes     string `gorm:"not null;default:''"` // JSON, as LiveMatch.Notes
 }
 
 // MatchVeto is the web map veto of one match: the two teams it was opened for (steps made for other teams

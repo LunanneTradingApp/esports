@@ -7,51 +7,177 @@
   {{template "matchboard" .}}
 </main>
 <script src="/static/htmx.min.js"></script>
+{{template "sfx"}}
+<script>
+  // Veto sounds: when the board swaps in a new step, play it; a finished veto ends with a chord, and a captain
+  // hears when their turn comes. A page that just opened stays quiet.
+  (() => {
+    const read = () => {
+      const v = document.querySelector('.webveto');
+      return v ? { n: +v.dataset.n, last: v.dataset.last, done: v.dataset.done === 'true', mine: v.dataset.mine === 'true' } : null;
+    };
+    let was = null;
+    addEventListener('DOMContentLoaded', () => { was = read(); });
+    document.addEventListener('htmx:afterSettle', () => {
+      const now = read();
+      if (!now || !was) { was = now; return; }
+      if (now.n > was.n && now.last) sfx.play(now.last);
+      if (now.done && !was.done) sfx.play('done', 0.35);
+      else if (now.mine && !was.mine) sfx.play('turn', now.n > was.n ? 0.4 : 0);
+      was = now;
+    });
+  })();
+  // The server says when this match changes; the board fetches itself at once (its polling is the fallback).
+  if (window.EventSource) {
+    new EventSource('/live?match={{.M.ID}}').addEventListener('change', () => {
+      const board = document.getElementById('mboard');
+      if (board && board.hasAttribute('hx-get')) htmx.trigger(board, 'refresh');
+    });
+  }
+  // A board swap that starts while another is morphing, or in a background tab, skips its animation (the swap
+  // itself still happens); the browser reports that as a rejected promise nobody needs to see.
+  addEventListener('unhandledrejection', e => {
+    if (e.reason && (e.reason.name === 'AbortError' || e.reason.name === 'InvalidStateError') && /[Tt]ransition/.test(e.reason.message)) e.preventDefault();
+  });
+  // The pressed map greys at once while the ban or pick goes to the server.
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.wv-form button[name=choice]');
+    if (b) (b.closest('.wv-map') || b).classList.add('is-going');
+  });
+  document.addEventListener('htmx:responseError', e => {
+    const f = e.detail.elt.closest && e.detail.elt.closest('.wv-form');
+    if (!f) return;
+    f.querySelectorAll('.is-going').forEach(el => el.classList.remove('is-going'));
+    f.querySelector('.wv-err').textContent = e.detail.xhr.responseText || 'Алдаа гарлаа. Дахин оролдоно уу.';
+  });
+  // A running pause counts up.
+  setInterval(() => {
+    document.querySelectorAll('[data-since]').forEach(el => {
+      const s = Math.max(0, Math.floor((Date.now() - +el.dataset.since) / 1000));
+      el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    });
+  }, 1000);
+  // The planted bomb counts down in the scoreboard.
+  setInterval(() => {
+    document.querySelectorAll('[data-bomb]').forEach(el => {
+      const s = Math.max(0, Math.ceil((+el.dataset.bomb - Date.now()) / 1000));
+      el.querySelector('span').textContent = `0:${String(s).padStart(2, '0')}`;
+      el.classList.toggle('low', s <= 10);
+    });
+  }, 250);
+  // The veto deadline counts down on the page; the board swaps every few seconds, so each tick looks the clock up again.
+  setInterval(() => {
+    document.querySelectorAll('[data-deadline]').forEach(el => {
+      let s = Math.max(0, Math.round((+el.dataset.deadline - Date.now()) / 1000));
+      const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); s %= 60;
+      el.textContent = d ? `${d} өдөр ${h} цаг` : h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+    });
+  }, 1000);
+</script>
 </body>
 </html>
 {{end}}
 
-{{define "statteam"}}<div class="scroll"><table class="mz-stats">
-  <thead><tr><th class="who">{{with .T}}<span class="who-h">{{template "mono" .}}<span>{{.Label}}</span></span>{{end}}</th><th title="Kills">K</th><th title="Deaths">D</th><th title="Assists">A</th><th title="Kills − deaths">+/−</th><th title="Нэг round-д учруулсан дундаж damage">ADR</th><th title="Headshot-оор алсан хувь">HS</th><th title="Kill, assist, амьд үлдсэн эсвэл trade хийгдсэн round-ын хувь">KAST</th><th title="HLTV rating 1.0">Rating</th></tr></thead>
-  <tbody>{{range .Lines}}<tr><td class="who">{{.Name}}</td><td>{{.Kills}}</td><td>{{.Deaths}}</td><td>{{.Assists}}</td><td class="diff">{{.Diff}}</td><td>{{.ADR}}</td><td>{{.HS}}</td><td>{{.KASTPct}}</td><td class="rt{{if .Good}} good{{end}}">{{.Rating}}</td></tr>{{else}}<tr><td class="who dim" colspan="9">Тоглогч ороогүй байна</td></tr>{{end}}</tbody>
+{{define "statteam"}}<div class="scroll"><table class="mz-stats{{if .Live}} live{{end}}">
+  <thead><tr><th class="who">{{with .T}}<span class="who-h">{{template "mono" .}}<span>{{.Label}}</span></span>{{end}}</th>{{if .Live}}<th title="Kills">K</th><th title="Assists">A</th><th title="Deaths">D</th><th title="Нэг round-д учруулсан дундаж damage">ADR</th>{{else}}<th title="Kills – deaths">K–D</th><th title="Assists">A</th><th title="Kills − deaths">+/−</th><th title="Нэг round-д учруулсан дундаж damage">ADR</th><th title="Kill, assist, амьд үлдсэн эсвэл trade хийгдсэн round-ын хувь">KAST</th>{{end}}<th title="HLTV rating 1.0">Rating</th></tr></thead>
+  <tbody>{{$dead := .Dead}}{{$live := .Live}}{{range .Lines}}<tr{{if index $dead .Steam}} class="dead"{{end}}><td class="who">{{.Name}}{{with .Game}}<small class="ign">{{.}}</small>{{end}}</td>{{if $live}}<td>{{.Kills}}</td><td>{{.Assists}}</td><td>{{.Deaths}}</td><td>{{.ADR}}</td>{{else}}<td title="HS {{.HS}}">{{.Kills}}–{{.Deaths}}</td><td>{{.Assists}}</td><td class="diff {{.DiffTone}}">{{.Diff}}</td><td>{{.ADR}}</td><td>{{.KASTPct}}</td>{{end}}<td class="rt {{.RatingTone}}">{{.Rating}}</td></tr>{{else}}<tr><td class="who dim" colspan="7">Тоглогч ороогүй байна</td></tr>{{end}}</tbody>
 </table></div>{{end}}
 
-{{/* The web veto: the steps so far, whose turn it is and until when; the captain on turn gets a button per map
-     (or CT / T). Once the server loaded the match unfinished, MatchZy's own veto takes over. */}}
-{{define "webveto"}}{{$p := .}}{{$m := .M}}{{$v := .M.Veto}}<section class="veto webveto">
-  <h2>Map <em>veto</em></h2>
-  <p class="wv-state">{{if $v.Done}}Veto дууссан. Тоглох map: {{range $i, $mp := $v.Plays}}{{if $i}} → {{end}}<b>{{maplabel $mp}}</b>{{end}}. {{if gt $m.BestOf 1}}Сүүлийн map-ын{{else}}Map-ын{{end}} талыг Knife round шийднэ.{{else if $v.Served}}Серверт ачаалагдсан: veto тоглоом дотор үргэлжилнэ.{{else if $v.Locked}}Veto хаагдсан.{{else}}{{with $v.Turn}}Одоогийн ээлж: <b>{{$p.Name .Side}}</b> {{if eq .Action "ban"}}map хасна{{else if eq .Action "pick"}}map сонгоно{{else}}сонгосон map дээр тал сонгоно{{end}}{{end}}{{with $v.Deadline}}. {{(ub .).Format "01.02 15:04"}} хүртэл, дараа нь санамсаргүй{{end}}.{{end}}</p>
-  {{if $v.Steps}}<ol>{{range $v.Steps}}<li class="v-{{.Action}}"><span>{{$p.Name .Side}}{{if eq .By "random"}} <i class="dim">(санамсаргүй)</i>{{end}}</span><b>{{.Action}}</b><span>{{maplabel .Map}}{{if .Choice}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}</span></li>{{end}}</ol>{{end}}
-  {{with $v.Turn}}{{if eq .Side $p.MySide}}<form method="post" action="/matches/{{$m.ID}}/veto" class="wv-pick">
+{{/* The web veto board: both teams with whose turn it is and the time left, then every pool map as a card that
+     shows what happened to it. The captain on turn bans or picks by pressing a card, or chooses CT / T on the
+     map just picked. Once the server loaded the match unfinished, MatchZy's own veto takes over. */}}
+{{define "webveto"}}{{$p := .}}{{$m := .M}}{{$v := .M.Veto}}{{$mine := and $v.Turn (or (eq $v.Turn.Side $p.MySide) $p.Admin)}}{{$for := and $v.Turn $p.Admin (ne $v.Turn.Side $p.MySide)}}<section class="veto webveto{{if $mine}} mine{{end}}" aria-labelledby="wv-title" data-n="{{$v.N}}" data-last="{{$v.LastAction}}" data-done="{{$v.Done}}" data-mine="{{if $mine}}true{{end}}">
+  <header class="wv-head">
+    <div class="wv-team{{if and $v.Turn (eq $v.Turn.Side 1)}} on{{end}}">{{template "mono" $m.Team1}}<b>{{$m.Team1.Label}}</b>{{if and $v.Turn (eq $v.Turn.Side 1)}}<span class="wv-now">Ээлж</span>{{end}}</div>
+    <div class="wv-mid">
+      <h2 id="wv-title">Map <em>veto</em> <span>BO{{$m.BestOf}}</span></h2>
+      <p class="wv-state">{{if $v.Done}}Veto дууссан{{else if $v.Served}}Тоглоом дотор үргэлжилнэ{{else if $v.Locked}}Veto хаагдсан{{else}}{{with $v.Turn}}{{if $for}}Admin эрхээр, ахлагчийн өмнөөс: <b>{{$p.Name .Side}}</b> {{else if $mine}}Таны ээлж: {{else}}Одоогийн ээлж: <b>{{$p.Name .Side}}</b> {{end}}{{if eq .Action "ban"}}map хасна{{else if eq .Action "pick"}}map сонгоно{{else}}тал сонгоно{{end}}{{end}}{{end}}</p>
+      {{if and $v.Turn $v.Deadline}}<p class="wv-clock"><i>Үлдсэн хугацаа</i><span data-deadline="{{$v.Deadline.UnixMilli}}" title="{{(ub $v.Deadline).Format "01.02 15:04"}} хүртэл">{{$v.Remain}}</span><i>Хугацаа дуусвал сайт санамсаргүй сонгоно</i></p>{{end}}
+    </div>
+    <div class="wv-team r{{if and $v.Turn (eq $v.Turn.Side 2)}} on{{end}}">{{if and $v.Turn (eq $v.Turn.Side 2)}}<span class="wv-now">Ээлж</span>{{end}}<b>{{$m.Team2.Label}}</b>{{template "mono" $m.Team2}}</div>
+  </header>
+
+  {{if $mine}}<form method="post" action="/matches/{{$m.ID}}/veto" class="wv-form" hx-post="/matches/{{$m.ID}}/veto" hx-target="#mboard" hx-swap="outerHTML transition:true" hx-sync="this:drop">
+    <p class="wv-err" role="alert"></p>
     <input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="n" value="{{$v.N}}">
-    <p class="wv-you">Таны ээлж: {{if eq .Action "ban"}}хасах map-аа сонгоно уу{{else if eq .Action "pick"}}тоглох map-аа сонгоно уу{{else}}{{maplabel (index $v.Steps (add $v.N -1)).Map}} дээр эхлэх талаа сонгоно уу{{end}}.</p>
-    <div class="wv-buttons">{{if eq .Action "side"}}<button name="choice" value="ct">CT</button><button name="choice" value="t">T</button>{{else}}{{range $v.Left}}<button name="choice" value="{{.}}">{{maplabel .}}</button>{{end}}{{end}}</div>
-  </form>{{end}}{{end}}
+    {{if eq $v.Turn.Action "side"}}{{$on := (index $v.Steps (add $v.N -1)).Map}}<div class="wv-sides">
+      <p><b>{{maplabel $on}}</b> дээр аль талаас эхлэх вэ?</p>
+      <button name="choice" value="ct" class="wv-side ct">CT<small>Хамгаалагч</small></button>
+      <button name="choice" value="t" class="wv-side t">T<small>Довтлогч</small></button>
+    </div>{{end}}
+  {{end}}
+  <ol class="wv-grid">{{range $c := $v.Cards}}<li class="wv-map is-{{.State}}{{if .New}} is-new{{end}}" style="--hue: {{maphue .Map}}; view-transition-name: wv-{{.Map}}">
+    {{if and $mine (eq .State "open") (ne $v.Turn.Action "side")}}<button name="choice" value="{{.Map}}" class="wv-card" aria-label="{{maplabel .Map}} {{if eq $v.Turn.Action "ban"}}хасах{{else}}сонгох{{end}}">{{else}}<div class="wv-card">{{end}}
+      <img class="wv-img" src="/media/map-{{.Map}}.webp" alt="" loading="lazy" decoding="async">
+      {{if .N}}<span class="wv-n">{{.N}}</span>{{end}}
+      <span class="wv-name">{{maplabel .Map}}</span>
+      {{if eq .State "ban"}}<span class="wv-tag">Хассан</span><span class="wv-by">{{$p.Name .Side}}{{if .Random}} · санамсаргүй{{end}}</span>
+      {{else if eq .State "pick"}}<span class="wv-tag">Сонгосон</span><span class="wv-by">{{$p.Name .Side}}{{if .Random}} · санамсаргүй{{end}}</span>{{with .SideChoice}}<span class="wv-sidepick {{.}}">{{$p.Name $c.SideBy}} · {{if eq . "ct"}}CT{{else}}T{{end}}</span>{{end}}
+      {{else if eq .State "decider"}}<span class="wv-tag">{{if gt $m.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}}</span><span class="wv-by">Тал: Knife round</span>
+      {{else if and $mine (ne $v.Turn.Action "side")}}<span class="wv-act">{{if eq $v.Turn.Action "ban"}}Хасах{{else}}Сонгох{{end}}</span>{{end}}
+    {{if and $mine (eq .State "open") (ne $v.Turn.Action "side")}}</button>{{else}}</div>{{end}}
+  </li>{{end}}</ol>
+  {{if $mine}}</form>{{end}}
+  {{if $v.Done}}<p class="wv-sum">Тоглох map: {{range $i, $mp := $v.Plays}}{{if $i}} → {{end}}<b>{{maplabel $mp}}</b>{{end}}. {{if gt $m.BestOf 1}}Сүүлийн map-ын{{else}}Map-ын{{end}} талыг Knife round шийднэ.</p>{{end}}
 </section>{{end}}
 
-{{define "matchboard"}}{{$p := .}}{{$m := .M}}<div id="mboard" class="mboard"{{if eq $m.Status "ready"}} hx-get="/matches/{{$m.ID}}/board?v={{.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="every {{if $m.Live}}3s{{else if and $m.Veto $m.Veto.Turn}}5s{{else}}15s{{end}}" hx-swap="outerHTML"{{end}}>
+{{/* The series once the web veto is done: each map as a strip with its picture, the score and who picked it,
+     and the veto as a short list. */}}
+{{define "series"}}{{$p := .}}{{$v := .M.Veto}}<section class="series">
+  <ol class="strips">{{range $p.Strips}}<li class="strip is-{{.State}}">
+    <img src="/media/map-{{.Map}}.webp" alt="" loading="lazy" decoding="async">
+    <span class="st-side">{{if eq .Pick 1}}<i>Pick</i>{{end}}<b>{{if eq .State "next"}}–{{else}}{{.Score1}}{{end}}</b></span>
+    <span class="st-name">{{maplabel .Map}}{{if eq .State "live"}}<em>Live</em>{{else if and (eq .State "next") (eq .Pick 0)}}<small>{{if gt $p.M.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}} · тал Knife round-аар</small>{{end}}</span>
+    <span class="st-side r"><b>{{if eq .State "next"}}–{{else}}{{.Score2}}{{end}}</b>{{if eq .Pick 2}}<i>Pick</i>{{end}}</span>
+  </li>{{end}}</ol>
+  <details class="veto-list"><summary>Map veto</summary><ol>{{range $v.Steps}}<li><b>{{$p.Name .Side}}</b> {{if eq .Action "ban"}}хассан{{else if eq .Action "pick"}}сонгосон{{else}}эхлэх тал{{end}} {{maplabel .Map}}{{if .Choice}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}{{if eq .By "random"}} <i>(санамсаргүй)</i>{{end}}</li>{{end}}{{range $v.Left}}<li>{{maplabel .}} үлдсэн</li>{{end}}</ol></details>
+</section>{{end}}
+
+{{/* How a round was won, drawn in one stroke: eliminated, bomb exploded, bomb defused, time ran out. */}}
+{{define "rhicon"}}<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="currentColor">{{if eq . "bomb"}}<circle cx="7" cy="9.6" r="5"/><path d="M10.4 5.4l1.5-1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M13.4 1l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z"/>{{else if eq . "explode"}}<path d="M8 .6l1.5 3.9 3.5-2.2-1.2 4 4 .4-3.3 2.4 2.7 2.9-4-.3.4 4L8.8 12.5 6.9 16l-.5-4-3.8 1.4 2-3.5L.6 8.6l4-.9-2.4-3.3 3.9.9z"/>{{else if eq . "defuse"}}<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 7.6L4.4 1.8M9.8 7.6l1.8-5.8"/><path d="M6.2 7.6c-.9 2.6-2.3 4.6-4 5.8M9.8 7.6c.9 2.6 2.3 4.6 4 5.8"/><circle cx="8" cy="8.4" r="1" fill="currentColor"/></g>{{else if eq . "time"}}<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8" cy="9.3" r="5.5"/><path d="M8 9.3V6.4M6.2 1.4h3.6M8 1.4v2.4M12.6 4.4l1 -1"/></g>{{else}}<path fill-rule="evenodd" d="M8 1.2C4.6 1.2 2.3 3.6 2.3 6.7c0 1.8.8 3.1 2 3.9v2.5c0 .9.7 1.6 1.5 1.6h4.4c.8 0 1.5-.7 1.5-1.6v-2.5c1.2-.8 2-2.1 2-3.9 0-3.1-2.3-5.5-5.7-5.5zM5.7 9.3a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8zm4.6 0a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8zM7.2 12h1.6v2H7.2z"/>{{end}}</svg>{{end}}
+
+{{/* The marks the game's kill feed puts on a kill: blind, flash assist, no-scope, through smoke, wallbang,
+     headshot. */}}
+{{define "kicon"}}<svg class="ki ki-{{.}}" viewBox="0 0 16 16" width="13" height="13" role="img" aria-label="{{if eq . "blind"}}Сохор байхдаа{{else if eq . "flash"}}Flash-аар туслав{{else if eq . "noscope"}}No-scope{{else if eq . "smoke"}}Утаан дундуур{{else if eq . "wall"}}Хана нэвт{{else}}Headshot{{end}}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{{if eq . "blind"}}<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path d="M2.5 2.5l11 11"/>{{else if eq . "flash"}}<path d="M9.5 1.5L4 9h4l-1.5 5.5L12 7H8z"/>{{else if eq . "noscope"}}<circle cx="8" cy="8" r="5.5"/><path d="M8 4v2M8 10v2M4 8h2M10 8h2M3 13L13 3"/>{{else if eq . "smoke"}}<path d="M4.5 12.5h7a3 3 0 0 0 .4-6A3.8 3.8 0 0 0 4.6 6 3.3 3.3 0 0 0 4.5 12.5z"/>{{else if eq . "wall"}}<path d="M6 2v12M6 5h0M6 8h0M6 11h0"/><path d="M2 8h12M11 5l3 3-3 3"/>{{else}}<circle cx="8" cy="8" r="4.5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/>{{end}}</svg>{{end}}
+
+{{define "matchboard"}}{{$p := .}}{{$m := .M}}<div id="mboard" class="mboard"{{if eq $m.Status "ready"}} hx-get="/matches/{{$m.ID}}/board?v={{.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="refresh, every {{if or $m.Live (and $m.Veto $m.Veto.Turn)}}10s{{else}}30s{{end}}" hx-swap="outerHTML"{{end}}>
   <section class="mhead">
-    <p class="m-label">{{with $m.Live}}<span class="live-tag">{{if .Paused}}Пауз{{else if eq .Phase "veto"}}Veto{{else}}Live{{end}}</span>{{end}}<a class="mcode" href="/bracket#m{{$m.ID}}">{{$m.Code}}</a><span>BO{{$m.BestOf}}</span>{{with $m.ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}</p>
+    <p class="m-label">{{with $m.Live}}<span class="live-tag">{{if .Paused}}Пауз{{else if and (eq .Phase "veto") $m.Veto $m.Veto.Done}}Warmup{{else if eq .Phase "veto"}}Veto{{else}}Live{{end}}</span>{{end}}<a class="mcode" href="/bracket#m{{$m.ID}}">{{$m.Code}}</a><span>BO{{$m.BestOf}}</span>{{with $m.ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}</p>
     <div class="mh-row">
       <div class="mh-team{{if $m.Won 1}} win{{end}}">{{with $m.Team1}}{{template "mono" .}}<b>{{.Label}}</b>{{else}}<b class="dim">Тодроогүй</b>{{end}}</div>
       <div class="mh-score">{{if $m.Live}}{{$m.Live.Score1}}<i>:</i>{{$m.Live.Score2}}{{else if $m.Games}}{{$m.Wins1}}<i>:</i>{{$m.Wins2}}{{else}}<i>vs</i>{{end}}</div>
       <div class="mh-team r{{if $m.Won 2}} win{{end}}">{{with $m.Team2}}<b>{{.Label}}</b>{{template "mono" .}}{{else}}<b class="dim">Тодроогүй</b>{{end}}</div>
     </div>
-    <p class="mh-sub">{{with $m.Live}}{{with .MapName}}<b>{{.}}</b> · {{end}}{{if .Paused}}Тоглолт түр зогссон{{else if eq .Phase "veto"}}Map veto явагдаж байна{{else if .Round}}{{.Round}} round тоглосон{{else}}Warmup{{end}}{{if gt $m.BestOf 1}} · map {{$m.Wins1}}:{{$m.Wins2}}{{end}}{{else}}{{if eq $m.Status "done"}}Дууссан{{else if eq $m.Status "bye"}}Bye{{else}}Эхлээгүй{{end}}{{end}}</p>
+    <p class="mh-sub">{{with $m.Live}}{{with .MapName}}<b>{{.}}</b> · {{end}}{{if .Paused}}Тоглолт түр зогссон{{else if and (eq .Phase "veto") $m.Veto $m.Veto.Done}}Тоглогчид бэлтгэж байна{{else if eq .Phase "veto"}}Map veto явагдаж байна{{else}}R {{.Now}}{{end}}{{if gt $m.BestOf 1}} · map {{$m.Wins1}}:{{$m.Wins2}}{{end}}{{else}}{{if eq $m.Status "done"}}Дууссан{{else if eq $m.Status "bye"}}Bye{{else}}Эхлээгүй{{end}}{{end}}</p>
     {{with $m.Games}}<p class="mh-maps">{{range .}}<span>{{with .Map}}{{.}} {{end}}<b>{{.Score1}}:{{.Score2}}</b></span>{{end}}</p>{{end}}
   </section>
 
   {{/* Not on the overlay (its frame is for the scoreboard), and not once MatchZy took over an unfinished veto
        or the match was decided without one. */}}
-  {{with $m.Veto}}{{if and (not $p.OBS) (or .Done (not .Locked))}}{{template "webveto" $p}}{{end}}{{end}}
+  {{with $m.Veto}}{{if not $p.OBS}}{{if .Done}}{{template "series" $p}}{{else if not .Locked}}{{template "webveto" $p}}{{end}}{{end}}{{end}}
 
-  {{with $m.Live}}
-  {{if .Lines}}<section class="mz-live">
-    {{template "statteam" (stattab $m.Team1 (.Team 1))}}
-    {{template "statteam" (stattab $m.Team2 (.Team 2))}}
+  {{with $m.Live}}{{$l := .}}
+  {{if or .Lines .Rounds (eq .Phase "live")}}<section class="sb sbot"{{with .Map}} style="--map: url(/media/map-{{.}}.webp)"{{end}}>
+    <header class="sb-head">
+      <p class="sb-round">{{if eq .Phase "live"}}R {{.Now}}{{else}}Warmup{{end}}{{with .MapName}} · <b>{{.}}</b>{{end}}</p>
+      <p class="sb-score"><b class="{{$l.SideOf 1}}">{{.Score1}}</b><i>:</i><b class="{{$l.SideOf 2}}">{{.Score2}}</b></p>
+      <div class="sb-state">{{if .Paused}}<p class="sb-pause{{if eq .PauseType "technical"}} tech{{end}}" role="status"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="currentColor"><rect x="3.5" y="2.5" width="3" height="11" rx="1"/><rect x="9.5" y="2.5" width="3" height="11" rx="1"/></svg>{{if eq .PauseType "technical"}}Техникийн пауз{{else if eq .PauseType "tactical"}}Тактикийн пауз{{else}}Пауз{{end}}{{with $p.Name .PauseTeam}} · {{.}}{{end}}{{with .PauseSince}}<span data-since="{{.UnixMilli}}">0:00</span>{{end}}</p>{{end}}{{with .Bomb}}<p class="sb-bomb" data-bomb="{{.Ends.UnixMilli}}" title="Бөмбөг тавигдсан">{{template "rhicon" "bomb"}}{{with .Site}}<b>{{.}}</b>{{end}}<span>0:40</span></p>{{end}}</div>
+    </header>
+    {{if or .Paused (gt (.TechUsed 1) 0) (gt (.TechUsed 2) 0)}}<p class="sb-tech">Техникийн пауз (map тутам 10:00):{{range $i, $team := seq 2}}{{$n := add $i 1}} <span class="{{if $l.TechOver $n}}over{{end}}">{{$p.Name $n}} <b>{{clock ($l.TechUsed $n)}}</b> / 10:00</span>{{end}}</p>{{end}}
+    {{if .Lines}}<div class="sb-team {{$l.SideOf 1}}">{{template "statteam" (livetab $m.Team1 (.Team 1) .Dead)}}</div>{{end}}
+    {{template "roundhist" (rhist $m.Team1 $m.Team2 .)}}
+    {{if .Lines}}<div class="sb-team {{$l.SideOf 2}}">{{template "statteam" (livetab $m.Team2 (.Team 2) .Dead)}}</div>{{end}}
   </section>{{end}}
   <div class="mz-side">
-    {{if .Kills}}<section class="killfeed"><h2>Kill <em>feed</em></h2><ol>{{range .Kills}}<li><span class="kf-{{.KillerSide}}">{{or .Killer "—"}}</span><span class="kf-wpn">{{.Weapon}}{{if .Headshot}}<abbr title="Headshot">HS</abbr>{{end}}</span><span class="kf-{{.VictimSide}}">{{.Victim}}</span></li>{{end}}</ol></section>{{end}}
+    {{if .Log}}<section class="gamelog glive"{{with .Map}} style="--map: url(/media/map-{{.}}.webp)"{{end}}><h2>Game <em>log</em></h2>
+      <div class="gl-hud">
+        <div class="hud-team {{$l.SideOf 1}}">{{with $m.Team1}}<b>{{.Short}}</b>{{template "mono" .}}{{end}}<span class="hud-sc">{{.Score1}}</span></div>
+        <div class="hud-clock"><span>Round</span><b>{{.Now}}</b></div>
+        <div class="hud-team r {{$l.SideOf 2}}"><span class="hud-sc">{{.Score2}}</span>{{with $m.Team2}}{{template "mono" .}}<b>{{.Short}}</b>{{end}}</div>
+      </div>
+      {{template "glbox" .}}
+      {{if .Lines}}<div class="roster"><div class="ro-team {{$l.SideOf 1}}">{{template "roslots" (livetab $m.Team1 (.Team 1) .Dead)}}</div><div class="ro-team {{$l.SideOf 2}}">{{template "roslots" (livetab $m.Team2 (.Team 2) .Dead)}}</div></div>{{end}}
+    </section>{{end}}
     {{if .Veto}}<section class="veto"><h2>Map <em>veto</em></h2><ol>{{range .Veto}}<li class="v-{{.Action}}"><span>{{or ($p.Name .Side) "Үлдсэн map"}}</span><b>{{.Action}}</b><span>{{.Map}}</span></li>{{end}}</ol></section>{{end}}
   </div>
   {{end}}
@@ -60,7 +186,27 @@
     <h2>Map {{.N}}{{with .Map}} · {{.}}{{end}} <em>{{.Score1}}:{{.Score2}}</em></h2>
     {{template "statteam" (stattab $m.Team1 (.Team 1))}}
     {{template "statteam" (stattab $m.Team2 (.Team 2))}}
+    {{with .Hist}}{{template "roundhist" (rhist $m.Team1 $m.Team2 .)}}{{template "gamelog" .}}{{end}}
   </section>{{end}}
 
   {{if and (not $m.Live) (not .Maps)}}<p class="dim">{{if eq $m.Status "done"}}Энэ тоглолтын stats серверээс ирээгүй (гараар оруулсан үр дүн).{{else}}Тоглолт эхлэхэд оноо, тоглогчдын stats, kill feed энд шууд гарна.{{end}}</p>{{end}}
 </div>{{end}}
+
+{{/* A map's round history: each round's winner and how it was won, team 1 above, team 2 below. */}}
+{{define "roundhist"}}{{if .Played}}<div class="rh" role="img" aria-label="Round бүрийн үр дүн">
+      {{range .Rows}}<div class="rh-row"><span class="rh-team">{{with .T}}{{template "mono" .}}{{end}}</span>{{range .Cells}}{{if .Sep}}<i class="rh-sep"></i>{{end}}{{if .Win}}<span class="rh-round {{.Side}}" title="{{.N}}-р round · {{.KindLabel}}">{{if eq .Kind "bomb"}}{{template "rhicon" "explode"}}{{else}}{{template "rhicon" .Kind}}{{end}}</span>{{else}}<span class="rh-empty"></span>{{end}}{{end}}</div>{{end}}
+      <p class="rh-halves">{{range $i, $h := .Halves}}<span>{{$.HalfName $i}} <b>{{index $h 0}}:{{index $h 1}}</b></span>{{end}}</p>
+    </div>{{end}}{{end}}
+
+{{/* A map's game log, newest round first, as HLTV's. */}}
+{{define "gamelog"}}{{if .Log}}<section class="gamelog"{{with .Map}} style="--map: url(/media/map-{{.}}.webp)"{{end}}><h2>Game <em>log</em></h2>{{template "glbox" .}}</section>{{end}}{{end}}
+
+{{define "glbox"}}{{with .Log}}<ol class="gl-box">{{range .}}
+      {{with .Over}}<li class="gl-over {{.Side}}">Round {{.N}} дууслаа · Хожсон: <b>{{if eq .Side "ct"}}CT{{else}}T{{end}}</b> ({{.Score1}} - {{.Score2}}) · {{.KindLabel}}</li>{{end}}
+      {{range .Items}}{{with .Kill}}{{$k := .}}<li class="gl-kill">{{if .Blind}}{{template "kicon" "blind"}}{{end}}<b class="{{.KillerSide}}">{{or .Killer "—"}}</b>{{with .Assister}}<span class="gl-plus">+</span>{{if $k.Flash}}{{template "kicon" "flash"}}{{end}}<b class="{{$k.AssistSide}}">{{.}}</b>{{end}}{{with wpnicon .WeaponID}}<img class="gl-wpn-i" src="{{.}}" alt="{{$k.Weapon}}" title="{{$k.Weapon}}" height="14">{{else}}<span class="gl-wpn">{{.Weapon}}</span>{{end}}{{if .NoScope}}{{template "kicon" "noscope"}}{{end}}{{if .Smoke}}{{template "kicon" "smoke"}}{{end}}{{if .Wall}}{{template "kicon" "wall"}}{{end}}{{if .Headshot}}{{template "kicon" "headshot"}}{{end}}<b class="{{.VictimSide}}">{{.Victim}}</b></li>{{end}}{{with .Note}}{{if eq .Kind "plant"}}<li class="gl-plant">{{template "rhicon" "bomb"}}<b class="t">{{.Name}}</b> бөмбөг тавилаа{{with .Site}} · {{.}} талбай{{end}}</li>{{else if eq .Kind "defuse"}}<li class="gl-defuse">{{template "rhicon" "defuse"}}<b class="ct">{{.Name}}</b> бөмбөг задаллаа{{with .Left}} · {{.}} секунд үлдсэн{{end}}</li>{{else if eq .Kind "disconnect"}}<li class="gl-dc"><b class="{{.Side}}">{{.Name}}</b> серверээс гарлаа</li>{{else if eq .Kind "restore"}}<li class="gl-restore">{{.Round}}-р round-ыг дахин эхлүүллээ (.restore)</li>{{end}}{{end}}{{end}}
+      <li class="gl-start">Round {{.N}} эхэллээ</li>
+    {{end}}</ol>{{end}}{{end}}
+
+{{/* The live roster under the game log, as HLTV's: each player's face, K / A / D and name; this round's dead
+     faded. */}}
+{{define "roslots"}}{{$dead := .Dead}}{{range .Lines}}<div class="ro-slot{{if index $dead .Steam}} dead{{end}}">{{if .Avatar}}<img class="ro-face" src="{{.Avatar}}" alt="" width="34" height="34" loading="lazy">{{else}}<span class="ro-face">{{initial .Name}}</span>{{end}}<span class="ro-kda"><b>{{.Kills}}</b><b>{{.Assists}}</b><b>{{.Deaths}}</b></span><span class="ro-nick" title="{{.Name}}">{{.Name}}</span></div>{{end}}{{end}}
