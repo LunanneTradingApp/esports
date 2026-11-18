@@ -1681,6 +1681,8 @@ type bracketPage struct {
 	PendingLogos int64
 	// LiveLoads are the ready matches with the console line that loads each on the MatchZy server.
 	LiveLoads []liveLoad
+	// Voices are the teams with their Discord voice channel links, for the organizer's form.
+	Voices []teamVoice
 }
 
 func (s *Server) adminBracket(c fiber.Ctx) error {
@@ -1694,6 +1696,9 @@ func (s *Server) adminBracket(c fiber.Ctx) error {
 		return err
 	}
 	if page.LiveLoads, err = s.liveLoads(b); err != nil {
+		return err
+	}
+	if page.Voices, err = s.teamVoices(b); err != nil {
 		return err
 	}
 	return s.render(c, "adminbracket", page)
