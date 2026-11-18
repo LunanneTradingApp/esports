@@ -46,6 +46,10 @@ func TestVoiceButtonForTeams(t *testing.T) {
 			if !strings.Contains(page, `id="voice"`) || !strings.Contains(page, `href="`+c.has+`"`) {
 				t.Fatalf("%s has no button to their voice on %s", name, p)
 			}
+			// The button opens the Discord app at the channel; the https link stays as the web fallback.
+			if app := strings.Replace(c.has, "https://discord.com/channels/", "discord://-/channels/", 1); !strings.Contains(page, `href="`+app+`"`) {
+				t.Fatalf("%s's voice button does not open the Discord app on %s", name, p)
+			}
 			if strings.Contains(page, c.not) {
 				t.Fatalf("%s sees the other team's voice on %s", name, p)
 			}
