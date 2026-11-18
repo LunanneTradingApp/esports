@@ -21,15 +21,43 @@ import (
 // vetoTurn is one step of a veto order: which team acts and how.
 type vetoTurn struct {
 	Side   int    // 1 or 2: the match's team 1 or team 2
-	Action string // "ban", "pick", or "side": choose CT or T on the map picked just before
+	Action string // "order" (the higher seed chooses to start or not), "ban", "pick", or "side": choose CT or T on the map picked just before
 }
 
-// vetoOrder is the veto for each best-of the cup plays. BO1 bans down to one map; BO3 bans two, picks two
-// (the other team choosing its side on each), bans two more and leaves the decider. Sides on the last map
-// go to a knife round.
+// vetoOrder is the veto for each best-of the cup plays, after ESL Pro Tour's (FACEIT's «EPT veto»), with Side
+// 1 for team A, who starts, and 2 for team B. BO1: A removes one map, B two, A two, B one, and the last map is
+// played. BO3: ban, ban, pick (the other team choosing its side on it), pick (the same), ban, ban, and the
+// decider. Sides on the last map go to a knife round.
 var vetoOrder = map[int][]vetoTurn{
-	1: {{1, "ban"}, {2, "ban"}, {1, "ban"}, {2, "ban"}, {1, "ban"}, {2, "ban"}},
+	1: {{1, "ban"}, {2, "ban"}, {2, "ban"}, {1, "ban"}, {1, "ban"}, {2, "ban"}},
 	3: {{1, "ban"}, {2, "ban"}, {1, "pick"}, {2, "side"}, {2, "pick"}, {1, "side"}, {1, "ban"}, {2, "ban"}},
+}
+
+// vetoChooser is the match's higher seed (1 or 2), who chooses whether to be team A or team B; team 1 when the
+// seeds don't say.
+func vetoChooser(m *matchView) int {
+	if m.Team1 != nil && m.Team2 != nil && m.Team2.Seed > 0 && (m.Team1.Seed == 0 || m.Team2.Seed < m.Team1.Seed) {
+		return 2
+	}
+	return 1
+}
+
+// vetoTurns is the whole veto of a match: the higher seed's order choice, then the best-of's order with teams A
+// and B as that choice made them (A is the chooser until it is made).
+func vetoTurns(bestOf, chooser int, steps []models.VetoStep) []vetoTurn {
+	a := chooser
+	if len(steps) > 0 && steps[0].Action == "order" && steps[0].Choice == "second" {
+		a = 3 - chooser
+	}
+	out := []vetoTurn{{chooser, "order"}}
+	for _, t := range vetoOrder[bestOf] {
+		side := a
+		if t.Side == 2 {
+			side = 3 - a
+		}
+		out = append(out, vetoTurn{side, t.Action})
+	}
+	return out
 }
 
 // vetoGrace is how long before the start the veto has to be finished, and the least time captains get after
@@ -100,7 +128,7 @@ func (v *vetoView) Plays() []string {
 func (v *vetoView) fill() {
 	used := map[string]bool{}
 	for _, s := range v.Steps {
-		if s.Action != "side" {
+		if s.Action == "ban" || s.Action == "pick" {
 			used[s.Map] = true
 		}
 	}
@@ -126,10 +154,10 @@ func (s *Server) loadVeto(tx *gorm.DB, m *matchView) (*vetoView, error) {
 	if m == nil || m.Team1 == nil || m.Team2 == nil || (m.Status != models.MatchReady && m.Status != models.MatchDone) {
 		return nil, nil
 	}
-	order, ok := vetoOrder[m.BestOf]
-	if !ok {
+	if _, ok := vetoOrder[m.BestOf]; !ok {
 		return nil, nil
 	}
+	chooser := vetoChooser(m)
 	now := s.Now()
 	var rows []models.MatchVeto
 	if err := tx.Where("match_id = ?", m.ID).Limit(1).Find(&rows).Error; err != nil {
@@ -154,11 +182,12 @@ func (s *Server) loadVeto(tx *gorm.DB, m *matchView) (*vetoView, error) {
 	default:
 		row = rows[0]
 	}
-	v := &vetoView{order: order, Served: row.ServedAt != nil, now: now}
+	v := &vetoView{Served: row.ServedAt != nil, now: now}
 	v.Locked = v.Served || m.Status == models.MatchDone
 	if err := tx.Where("match_id = ?", m.ID).Order("n").Find(&v.Steps).Error; err != nil {
 		return nil, err
 	}
+	v.order = vetoTurns(m.BestOf, chooser, v.Steps)
 	if m.ScheduledAt != nil {
 		d := m.ScheduledAt.Add(-vetoGrace)
 		if open := row.OpenedAt.Add(vetoGrace); open.After(d) {
@@ -173,15 +202,19 @@ func (s *Server) loadVeto(tx *gorm.DB, m *matchView) (*vetoView, error) {
 	for !v.Done {
 		turn := v.order[v.N]
 		step := models.VetoStep{MatchID: m.ID, N: v.N, Side: turn.Side, Action: turn.Action, By: "random"}
-		if turn.Action == "side" {
+		switch turn.Action {
+		case "order":
+			step.Choice = []string{"first", "second"}[s.random(2)]
+		case "side":
 			step.Map, step.Choice = v.Steps[v.N-1].Map, []string{"ct", "t"}[s.random(2)]
-		} else {
+		default:
 			step.Map = v.Left[s.random(len(v.Left))]
 		}
 		if err := tx.Create(&step).Error; err != nil {
 			return nil, stepConflict(err)
 		}
 		v.Steps = append(v.Steps, step)
+		v.order = vetoTurns(m.BestOf, chooser, v.Steps)
 		v.fill()
 	}
 	return v, nil
@@ -201,12 +234,18 @@ func (s *Server) vetoMove(tx *gorm.DB, m *matchView, side, n int, choice, by str
 		return errNotYourTurn
 	}
 	step := models.VetoStep{MatchID: m.ID, N: n, Side: side, Action: v.Turn.Action, By: by}
-	if v.Turn.Action == "side" {
+	switch v.Turn.Action {
+	case "order":
+		if choice != "first" && choice != "second" {
+			return errConflict
+		}
+		step.Choice = choice
+	case "side":
 		if choice != "ct" && choice != "t" {
 			return errConflict
 		}
 		step.Map, step.Choice = v.Steps[n-1].Map, choice
-	} else {
+	default:
 		if !slices.Contains(v.Left, choice) {
 			return errConflict
 		}
@@ -420,6 +459,10 @@ func (v *vetoView) Cards() []vetoCard {
 		cards[i] = vetoCard{Map: m, State: "open"}
 		at[m] = i
 	}
+	first := 0 // the order choice is no ban or pick: the board counts from the step after it
+	if len(v.Steps) > 0 && v.Steps[0].Action == "order" {
+		first = 1
+	}
 	for n, s := range v.Steps {
 		i, ok := at[s.Map]
 		if !ok {
@@ -431,7 +474,7 @@ func (v *vetoView) Cards() []vetoCard {
 			c.SideBy, c.SideChoice = s.Side, s.Choice
 			continue
 		}
-		c.State, c.N, c.Side, c.Random = s.Action, s.N+1, s.Side, s.By == "random"
+		c.State, c.N, c.Side, c.Random = s.Action, s.N+1-first, s.Side, s.By == "random"
 	}
 	if v.Done {
 		for _, m := range v.Left {

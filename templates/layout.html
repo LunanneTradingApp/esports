@@ -703,6 +703,9 @@
   .wv-side small { font-size: .7rem; font-style: normal; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .9; }
   .wv-side.ct { background: linear-gradient(160deg, #2f6fd1, #173a73); }
   .wv-side.t { background: linear-gradient(160deg, #b9831f, #5e3f0c); }
+  /* The higher seed's order choice: start the bans (team A) or go second (team B). */
+  .wv-order .wv-side { font-size: 1.15rem; background: linear-gradient(160deg, #e90232, #8a0019); }
+  .wv-order .wv-side + .wv-side { background: linear-gradient(160deg, #3a3a42, #1d1d22); }
   .wv-side:hover, .wv-side:focus-visible { transform: translateY(-3px); filter: brightness(1.15); }
   .wv-err { margin: 0 0 10px; max-width: none; color: var(--red-text); font-weight: 700; }
   .wv-err:empty { display: none; }
