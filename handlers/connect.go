@@ -1,0 +1,86 @@
+package handlers
+
+import (
+	"html/template"
+	"regexp"
+	"slices"
+	"strings"
+
+	"lunanne-esports/models"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/rs/zerolog/log"
+)
+
+// The match room's «Сервер бэлэн» card, as FACEIT's: once a match's veto is done, its players get a Connect
+// button that starts the game on the cup's server, and the console line to copy when the button does not work.
+
+var (
+	// serverAddress is host:port; nothing that could end the console line or the link.
+	serverAddress = regexp.MustCompile(`^[A-Za-z0-9.-]+:[0-9]{2,5}$`)
+	// serverPassword keeps to letters, digits and . _ -, which the console line and the steam:// link carry as
+	// they are.
+	serverPassword = regexp.MustCompile(`^[A-Za-z0-9._-]{0,64}$`)
+)
+
+// connectInfo is how a match's player joins the server.
+type connectInfo struct {
+	Address string
+	Line    string       // the console line: connect host:port; password …
+	Steam   template.URL // steam://connect/host:port/password, which starts CS2 on the server
+	Secret  bool         // the line carries a password, so the page writes it hidden
+}
+
+// newConnect is the card for the cup's server; nil while no server is set.
+func newConnect(cup models.Tournament) *connectInfo {
+	if cup.ServerAddress == "" {
+		return nil
+	}
+	c := &connectInfo{Address: cup.ServerAddress, Line: "connect " + cup.ServerAddress,
+		Steam: template.URL("steam://connect/" + cup.ServerAddress)}
+	if cup.ServerPassword != "" {
+		c.Line += "; password " + cup.ServerPassword
+		c.Steam += template.URL("/" + cup.ServerPassword)
+		c.Secret = true
+	}
+	return c
+}
+
+// connectFor is the card viewer sees on match m: only the match's two teams and the organizers, only once the
+// veto is done (or the server took the match), and only until the match is decided.
+func (s *Server) connectFor(cup models.Tournament, m *matchView, viewer *models.Player) *connectInfo {
+	if viewer == nil || m.Status != models.MatchReady || m.Veto == nil || !(m.Veto.Done || m.Veto.Served) {
+		return nil
+	}
+	plays := func(t *bracketTeam) bool {
+		return t != nil && slices.ContainsFunc(t.Members, func(d draftMember) bool { return d.PlayerID == viewer.ID })
+	}
+	if !plays(m.Team1) && !plays(m.Team2) && !s.Admins[viewer.DiscordID] {
+		return nil
+	}
+	return newConnect(cup)
+}
+
+// adminServer saves the cup's server address and password; an empty address takes the card off the pages.
+func (s *Server) adminServer(c fiber.Ctx) error {
+	address, password := strings.TrimSpace(c.FormValue("address")), strings.TrimSpace(c.FormValue("password"))
+	if address == "" {
+		password = ""
+	} else if !serverAddress.MatchString(address) {
+		return c.Status(fiber.StatusUnprocessableEntity).SendString("Серверийн хаягийг host:port хэлбэрээр бичнэ үү, жишээ нь larkspur.dathost.net:26839.")
+	}
+	if !serverPassword.MatchString(password) {
+		return c.Status(fiber.StatusUnprocessableEntity).SendString("Нууц үг 64 хүртэл тэмдэгт, зөвхөн латин үсэг, тоо, . _ - байна.")
+	}
+	cup, err := models.CurrentTournament(s.DB)
+	if err != nil {
+		return err
+	}
+	if err := s.DB.Model(&models.Tournament{}).Where("id = ?", cup.ID).
+		Updates(map[string]any{"server_address": address, "server_password": password}).Error; err != nil {
+		return err
+	}
+	log.Info().Str("organizer", organizer(c)).Str("address", address).Bool("password", password != "").Msg("Game server set")
+	s.hub.notify(0)
+	return c.Redirect().Status(fiber.StatusSeeOther).To("/admin/bracket#server")
+}
