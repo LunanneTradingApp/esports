@@ -417,6 +417,10 @@ func TestBracketNextMatchAndPolling(t *testing.T) {
 	if !strings.Contains(page, "Дараагийн тоглолт") || !strings.Contains(page, `class="m ready next"`) {
 		t.Fatal("next match not shown")
 	}
+	// The card's tag is one short word, so the rest of its label line still fits the narrow bracket.
+	if !strings.Contains(page, `<b class="next-tag">Next</b>`) || strings.Contains(page, "<b>Дараагийн</b>") {
+		t.Fatal("next card tag")
+	}
 
 	// The page polls with the version it was made with, live state and veto included.
 	live, err := ts.liveBracket()

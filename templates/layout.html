@@ -387,6 +387,10 @@
   .flow-lines path { fill: none; stroke: #3a3a42; stroke-width: 2; }
   .flow-lines path.drop { stroke: var(--red); stroke-dasharray: 6 5; opacity: .75; }
   .flow .fh { margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 1rem; letter-spacing: .06em; text-align: center; }
+  /* A column head's second line: the day and format its matches share. */
+  .flow .fh small { display: block; margin-top: 2px; color: var(--muted); font-size: .7rem; font-weight: 700; font-style: normal; letter-spacing: .06em; }
+  .flow .fh:has(small) { padding-bottom: 6px; }
+  .flow .fh.lane small { display: inline; margin-left: 10px; }
   .flow .fh.lane { text-align: left; color: var(--muted); border-bottom: 1px dashed #5a2a33; padding-left: 28px; } /* clear of the losers' line at x 14 */
   .ftag { flex: none; margin: 0 8px 0 4px; font-size: .66rem; font-weight: 700; letter-spacing: .04em; color: #8a8a93; white-space: nowrap; }
   .flow .frank { background: #18181c; box-shadow: inset 0 0 0 1px #2c2c33; }

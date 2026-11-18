@@ -86,6 +86,7 @@ type matchView struct {
 	Tag1, Tag2   string // where each side's team came from, shown in the second-chance flow
 	Hint1, Hint2 string // where a side's team will come from while it is empty
 	Short        bool   // show team names without «-ийн баг», in the narrow flow columns
+	Compact      bool   // the flow card's label: the time alone, its day and format being in the column head
 	Live         *liveView // what MatchZy last said while the match is being played; nil otherwise
 	Veto         *vetoView // the web map veto; nil for a match without one
 }
