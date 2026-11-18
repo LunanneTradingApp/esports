@@ -173,14 +173,17 @@
     <p class="vc-help">Зөвхөн багийн тоглогчид орно. Discord нээгдэхэд <b>Join Voice</b> дарна.</p>
   </section>{{end}}
 
-  {{with $p.Connect}}<section id="connect" class="connect" aria-labelledby="cn-title">
+  {{with $p.Connect}}{{if .Waiting}}<section id="connect" class="connect waiting" aria-labelledby="cn-title">
+    <p class="cn-head"><span class="cn-dot" aria-hidden="true"></span><b id="cn-title">Сервер удахгүй</b><span>Map veto дууссан. Сервер өмнөх тоглолтод ашиглагдаж байна.</span></p>
+    <p class="cn-help">Зохион байгуулагч энэ тоглолтыг серверт ачаалмагц энд Connect товч гарна, хуудсаа шинэчлэх шаардлагагүй. Одоо орвол сервер гаргаж хаяна.</p>
+  </section>{{else}}<section id="connect" class="connect" aria-labelledby="cn-title">
     <p class="cn-head"><span class="cn-dot" aria-hidden="true"></span><b id="cn-title">Сервер бэлэн</b><span>Map veto дууссан. Серверт орж <code>.ready</code> гэж бичнэ.</span></p>
     <div class="cn-row">
       <a class="cn-go" href="{{.Steam}}"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M4 2.5v11l9.5-5.5z"/></svg>Connect</a>
       <div class="cn-line"><code>connect {{.Address}}{{if .Secret}}; password ••••••••{{end}}</code><button type="button" class="copy" data-command="{{.Line}}" aria-live="polite">Хуулах</button></div>
     </div>
     <p class="cn-help">Connect товч ажиллахгүй бол: мөрийг хуулаад CS2 дотор <kbd>~</kbd> товчоор консол нээж, paste хийгээд Enter дарна. Нууц үгийг багийнхаасаа өөр хүнд бүү өг.</p>
-  </section>{{end}}
+  </section>{{end}}{{end}}
 
   {{/* Not on the overlay (its frame is for the scoreboard), and not once MatchZy took over an unfinished veto
        or the match was decided without one. */}}

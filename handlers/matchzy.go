@@ -167,6 +167,7 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 	}); err != nil {
 		return err
 	}
+	s.hub.notify(m.ID) // the players' pages turn their waiting card into the Connect button
 	cfg := map[string]any{
 		"matchid":              m.ID,
 		"team1":                team1,
