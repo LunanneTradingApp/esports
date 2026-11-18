@@ -125,9 +125,14 @@ func TestConsoleCheatSheet(t *testing.T) {
 	if !strings.Contains(page, `id="console-cheats"`) {
 		t.Fatal("no console cheat sheet on the admin bracket")
 	}
-	for _, cmd := range []string{"css_start", "css_fp", "css_fup", "css_restore ", "css_asay ", "css_endmatch", "tv_status"} {
+	for _, cmd := range []string{"css_start", "css_fp", "css_fup", "css_restore ", "css_asay ", "css_endmatch", "tv_status",
+		"status", "mp_backup_restore_list_files", "kickid ", "css_roundknife", "css_restart", "get5_endmatch "} {
 		if !strings.Contains(page, fmt.Sprintf(`data-command="%s"`, cmd)) {
 			t.Errorf("cheat sheet lacks %q", cmd)
 		}
+	}
+	// Restarting wipes the score: it is marked as dangerous.
+	if !strings.Contains(page, `class="cheat danger"`) {
+		t.Error("css_restart is not marked dangerous")
 	}
 }
