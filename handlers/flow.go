@@ -22,7 +22,40 @@ type flowCard struct {
 type flowHead struct {
 	X, Y, W int
 	Text    string
+	Sub     string // what every match under it shares: «11.21 · BO1»
 	Lane    bool
+}
+
+// shared is what a column's matches have in common, for its head: their day when they all have the same one,
+// and their format when they all have the same one.
+func shared(ms []matchView) string {
+	var day, bo string
+	for i, m := range ms {
+		d := ""
+		if m.ScheduledAt != nil {
+			d = ub(m.ScheduledAt).Format("01.02")
+		}
+		b := ""
+		if m.BestOf > 0 {
+			b = fmt.Sprintf("BO%d", m.BestOf)
+		}
+		if i == 0 {
+			day, bo = d, b
+		}
+		if d != day {
+			day = ""
+		}
+		if b != bo {
+			bo = ""
+		}
+	}
+	var parts []string
+	for _, p := range []string{day, bo} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, " · ")
 }
 
 type flowNote struct {
@@ -217,12 +250,34 @@ func (b bracketState) Flow() *flowView {
 		pathData(14, mid(r1y[0]), 14, laneY+60, x[0], laneY+60),
 		pathData(x[2]+w/2, sy[0]+114, x[2]+w/2, sy[0]+150, x[3]-25, sy[0]+150, x[3]-25, top(560), x[3], top(560)),
 		pathData(x[2]+w/2, sy[1]+114, x[2]+w/2, sy[1]+145, x[3]-15, sy[1]+145, x[3]-15, bot(560), x[3], bot(560)))
-	// Cards in the flow show captains' names without «-ийн баг», so they fit the narrower columns.
+	// Cards in the flow show captains' names without «-ийн баг» and their time alone, so they fit the narrower
+	// columns; each column's head says the day and format its matches share.
+	byHead := map[string][]matchView{}
 	for i := range f.Cards {
-		f.Cards[i].M.Short = true
-		if f.Cards[i].M.ID == 0 {
-			f.Cards[i].M.ScheduledAt = b.plannedAt(f.Cards[i].M.Code)
+		c := &f.Cards[i]
+		c.M.Short, c.M.Compact = true, true
+		if c.M.ID == 0 {
+			c.M.ScheduledAt = b.plannedAt(c.M.Code)
 		}
+		head := ""
+		switch {
+		case c.Y >= laneY:
+			head = "2-р боломж"
+		case c.X == x[0]:
+			head = "1-р тойрог"
+		case c.X == x[1]:
+			head = "Шөвгийн 8"
+		case c.X == x[2]:
+			head = "Хагас шигшээ"
+		case c.Y >= 520:
+			head = "3-р байр"
+		default:
+			head = "Финал"
+		}
+		byHead[head] = append(byHead[head], c.M)
+	}
+	for i := range f.Heads {
+		f.Heads[i].Sub = shared(byHead[f.Heads[i].Text])
 	}
 	return f
 }

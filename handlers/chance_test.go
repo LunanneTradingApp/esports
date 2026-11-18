@@ -366,3 +366,27 @@ func TestSecondChanceFlow(t *testing.T) {
 		}
 	}
 }
+
+// The flow bracket's column heads carry what every match in the column shares, its day and format, so a card's
+// label line keeps only its own facts and fits the narrow column: the time without the weekday, no BO.
+func TestFlowHeadsCarryDayAndFormat(t *testing.T) {
+	ts := newTestServer(t)
+	cookie, csrf := ts.organizer(t)
+	ts.draftTeams(t, cookie, csrf, 10)
+	ts.post(t, "/admin/bracket/create", url.Values{"csrf": {csrf}, "format": {"chance"}, "order": {"total"}, "bo": {"1"}, "final_bo": {"3"}}, cookie)
+	for i, m := range ts.bracketState(t).Opening {
+		ts.post(t, fmt.Sprintf("/admin/matches/%d/schedule", m.ID), url.Values{"csrf": {csrf}, "at": {fmt.Sprintf("2026-11-21T%02d:00", 10+i)}}, cookie)
+	}
+	page := body(t, ts.get(t, "/bracket"))
+	flow := page[strings.Index(page, `class="flow"`):strings.Index(page, `class="flow-fallback"`)]
+	if !strings.Contains(flow, `1-р тойрог<small>11.21 · BO1</small>`) {
+		t.Error("round 1 head lacks its day and format")
+	}
+	if !strings.Contains(flow, `title="11.21 10:00">10:00</span>`) || strings.Contains(flow, "Бямба 10:00") || strings.Contains(flow, "<span>BO1</span>") {
+		t.Error("flow cards still carry the weekday or the format")
+	}
+	// Elsewhere the card keeps its weekday and format.
+	if !strings.Contains(page[strings.Index(page, `class="flow-fallback"`):], "Бямба 10:00") {
+		t.Error("the phone list lost the weekday")
+	}
+}

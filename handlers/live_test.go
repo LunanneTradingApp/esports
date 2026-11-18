@@ -45,7 +45,7 @@ func TestVetoMoveNotifies(t *testing.T) {
 	_, cookie, csrf := ts.captain(t, m, 1)
 	ch := ts.hub.subscribe()
 	defer ts.hub.unsubscribe(ch)
-	ts.ban(t, m.ID, cookie, csrf, 0, "de_ancient")
+	ts.ban(t, m.ID, cookie, csrf, 0, "first")
 	if id, ok := recv(t, ch); !ok || id != m.ID {
 		t.Fatalf("no change for the match: %d %v", id, ok)
 	}
@@ -147,12 +147,13 @@ func TestVetoCaptainPostHtmx(t *testing.T) {
 		req.AddCookie(cookie)
 		return ts.do(t, req)
 	}
-	res := post(0, "de_ancient")
+	ts.moves(t, m.ID, 0, bo1Bans[0]) // the higher seed's order choice
+	res := post(1, "de_ancient")
 	page := body(t, res)
 	if res.StatusCode != http.StatusOK || !strings.Contains(page, `id="mboard"`) || !strings.Contains(page, "Хассан") {
 		t.Fatalf("htmx ban: %d\n%s", res.StatusCode, page)
 	}
-	if res := post(0, "de_anubis"); res.StatusCode != http.StatusOK || !strings.Contains(body(t, res), `id="mboard"`) {
+	if res := post(1, "de_anubis"); res.StatusCode != http.StatusOK || !strings.Contains(body(t, res), `id="mboard"`) {
 		t.Fatalf("htmx stale step: %d", res.StatusCode)
 	}
 }

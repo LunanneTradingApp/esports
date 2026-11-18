@@ -86,8 +86,14 @@ type matchView struct {
 	Tag1, Tag2   string // where each side's team came from, shown in the second-chance flow
 	Hint1, Hint2 string // where a side's team will come from while it is empty
 	Short        bool   // show team names without «-ийн баг», in the narrow flow columns
+	Compact      bool   // the flow card's label: the time alone, its day and format being in the column head
 	Live         *liveView // what MatchZy last said while the match is being played; nil otherwise
 	Veto         *vetoView // the web map veto; nil for a match without one
+	// The rules' 15-minute wait past the start time while the match is not under way: its end, whether it has
+	// passed, and the time left as the page first shows it; nil before the start and once a map is live.
+	LateUntil *time.Time
+	LateOver  bool
+	LateLeft  string
 }
 
 // stageOrder is the order stages are played in: the second-chance format's round 1 and second chance, the
@@ -1731,6 +1737,9 @@ func (s *Server) liveBracket() (bracketState, error) {
 	}
 	if err == nil {
 		err = s.attachVeto(&b)
+	}
+	if err == nil {
+		markLate(&b, s.Now())
 	}
 	return b, err
 }

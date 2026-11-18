@@ -74,6 +74,7 @@
     });
   }, 1000);
 </script>
+{{template "latescript"}}
 </body>
 </html>
 {{end}}
@@ -91,7 +92,7 @@
     <div class="wv-team{{if and $v.Turn (eq $v.Turn.Side 1)}} on{{end}}">{{template "mono" $m.Team1}}<b>{{$m.Team1.Label}}</b>{{if and $v.Turn (eq $v.Turn.Side 1)}}<span class="wv-now">Ээлж</span>{{end}}</div>
     <div class="wv-mid">
       <h2 id="wv-title">Map <em>veto</em> <span>BO{{$m.BestOf}}</span></h2>
-      <p class="wv-state">{{if $v.Done}}Veto дууссан{{else if $v.Served}}Тоглоом дотор үргэлжилнэ{{else if $v.Locked}}Veto хаагдсан{{else}}{{with $v.Turn}}{{if $for}}Admin эрхээр, ахлагчийн өмнөөс: <b>{{$p.Name .Side}}</b> {{else if $mine}}Таны ээлж: {{else}}Одоогийн ээлж: <b>{{$p.Name .Side}}</b> {{end}}{{if eq .Action "ban"}}map хасна{{else if eq .Action "pick"}}map сонгоно{{else}}тал сонгоно{{end}}{{end}}{{end}}</p>
+      <p class="wv-state">{{if $v.Done}}Veto дууссан{{else if $v.Served}}Тоглоом дотор үргэлжилнэ{{else if $v.Locked}}Veto хаагдсан{{else}}{{with $v.Turn}}{{if $for}}Admin эрхээр, ахлагчийн өмнөөс: <b>{{$p.Name .Side}}</b> {{else if $mine}}Таны ээлж: {{else}}Одоогийн ээлж: <b>{{$p.Name .Side}}</b> {{end}}{{if eq .Action "ban"}}map хасна{{else if eq .Action "pick"}}map сонгоно{{else if eq .Action "order"}}хасах дарааллаа сонгоно{{else}}тал сонгоно{{end}}{{end}}{{end}}</p>
       {{if and $v.Turn $v.Deadline}}<p class="wv-clock"><i>Үлдсэн хугацаа</i><span data-deadline="{{$v.Deadline.UnixMilli}}" title="{{(ub $v.Deadline).Format "01.02 15:04"}} хүртэл">{{$v.Remain}}</span><i>Хугацаа дуусвал сайт санамсаргүй сонгоно</i></p>{{end}}
     </div>
     <div class="wv-team r{{if and $v.Turn (eq $v.Turn.Side 2)}} on{{end}}">{{if and $v.Turn (eq $v.Turn.Side 2)}}<span class="wv-now">Ээлж</span>{{end}}<b>{{$m.Team2.Label}}</b>{{template "mono" $m.Team2}}</div>
@@ -100,6 +101,11 @@
   {{if $mine}}<form method="post" action="/matches/{{$m.ID}}/veto" class="wv-form" hx-post="/matches/{{$m.ID}}/veto" hx-target="#mboard" hx-swap="outerHTML transition:true" hx-sync="this:drop">
     <p class="wv-err" role="alert"></p>
     <input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="n" value="{{$v.N}}">
+    {{if eq $v.Turn.Action "order"}}<div class="wv-sides wv-order">
+      <p>Өндөр seed-тэй баг хасах дарааллаа сонгоно: <b>{{if eq $m.BestOf 1}}A 1 → B 2 → A 2 → B 1 хасна, үлдсэн map-аар тоглоно{{else}}A хасах → B хасах → A сонгох → B сонгох → A хасах → B хасах{{end}}</b></p>
+      <button name="choice" value="first" class="wv-side">Эхэлж хасах<small>Team A</small></button>
+      <button name="choice" value="second" class="wv-side">Хоёрдугаарт хасах<small>Team B</small></button>
+    </div>{{end}}
     {{if eq $v.Turn.Action "side"}}{{$on := (index $v.Steps (add $v.N -1)).Map}}<div class="wv-sides">
       <p><b>{{maplabel $on}}</b> дээр аль талаас эхлэх вэ?</p>
       <button name="choice" value="ct" class="wv-side ct">CT<small>Хамгаалагч</small></button>
@@ -107,15 +113,15 @@
     </div>{{end}}
   {{end}}
   <ol class="wv-grid">{{range $c := $v.Cards}}<li class="wv-map is-{{.State}}{{if .New}} is-new{{end}}" style="--hue: {{maphue .Map}}; view-transition-name: wv-{{.Map}}">
-    {{if and $mine (eq .State "open") (ne $v.Turn.Action "side")}}<button name="choice" value="{{.Map}}" class="wv-card" aria-label="{{maplabel .Map}} {{if eq $v.Turn.Action "ban"}}хасах{{else}}сонгох{{end}}">{{else}}<div class="wv-card">{{end}}
+    {{if and $mine (eq .State "open") (or (eq $v.Turn.Action "ban") (eq $v.Turn.Action "pick"))}}<button name="choice" value="{{.Map}}" class="wv-card" aria-label="{{maplabel .Map}} {{if eq $v.Turn.Action "ban"}}хасах{{else}}сонгох{{end}}">{{else}}<div class="wv-card">{{end}}
       <img class="wv-img" src="/media/map-{{.Map}}.webp" alt="" loading="lazy" decoding="async">
       {{if .N}}<span class="wv-n">{{.N}}</span>{{end}}
       <span class="wv-name">{{maplabel .Map}}</span>
       {{if eq .State "ban"}}<span class="wv-tag">Хассан</span><span class="wv-by">{{$p.Name .Side}}{{if .Random}} · санамсаргүй{{end}}</span>
       {{else if eq .State "pick"}}<span class="wv-tag">Сонгосон</span><span class="wv-by">{{$p.Name .Side}}{{if .Random}} · санамсаргүй{{end}}</span>{{with .SideChoice}}<span class="wv-sidepick {{.}}">{{$p.Name $c.SideBy}} · {{if eq . "ct"}}CT{{else}}T{{end}}</span>{{end}}
       {{else if eq .State "decider"}}<span class="wv-tag">{{if gt $m.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}}</span><span class="wv-by">Тал: Knife round</span>
-      {{else if and $mine (ne $v.Turn.Action "side")}}<span class="wv-act">{{if eq $v.Turn.Action "ban"}}Хасах{{else}}Сонгох{{end}}</span>{{end}}
-    {{if and $mine (eq .State "open") (ne $v.Turn.Action "side")}}</button>{{else}}</div>{{end}}
+      {{else if and $mine (or (eq $v.Turn.Action "ban") (eq $v.Turn.Action "pick"))}}<span class="wv-act">{{if eq $v.Turn.Action "ban"}}Хасах{{else}}Сонгох{{end}}</span>{{end}}
+    {{if and $mine (eq .State "open") (or (eq $v.Turn.Action "ban") (eq $v.Turn.Action "pick"))}}</button>{{else}}</div>{{end}}
   </li>{{end}}</ol>
   {{if $mine}}</form>{{end}}
   {{if $v.Done}}<p class="wv-sum">Тоглох map: {{range $i, $mp := $v.Plays}}{{if $i}} → {{end}}<b>{{maplabel $mp}}</b>{{end}}. {{if gt $m.BestOf 1}}Сүүлийн map-ын{{else}}Map-ын{{end}} талыг Knife round шийднэ.</p>{{end}}
@@ -130,7 +136,7 @@
     <span class="st-name">{{maplabel .Map}}{{if eq .State "live"}}<em>Live</em>{{else if and (eq .State "next") (eq .Pick 0)}}<small>{{if gt $p.M.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}} · тал Knife round-аар</small>{{end}}</span>
     <span class="st-side r"><b>{{if eq .State "next"}}–{{else}}{{.Score2}}{{end}}</b>{{if eq .Pick 2}}<i>Pick</i>{{end}}</span>
   </li>{{end}}</ol>
-  <details class="veto-list"><summary>Map veto</summary><ol>{{range $v.Steps}}<li><b>{{$p.Name .Side}}</b> {{if eq .Action "ban"}}хассан{{else if eq .Action "pick"}}сонгосон{{else}}эхлэх тал{{end}} {{maplabel .Map}}{{if .Choice}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}{{if eq .By "random"}} <i>(санамсаргүй)</i>{{end}}</li>{{end}}{{range $v.Left}}<li>{{maplabel .}} үлдсэн</li>{{end}}</ol></details>
+  <details class="veto-list"><summary>Map veto</summary><ol>{{range $v.Steps}}<li><b>{{$p.Name .Side}}</b> {{if eq .Action "order"}}{{if eq .Choice "first"}}эхэлж хасахаар сонгосон{{else}}хоёрдугаарт хасахаар сонгосон{{end}}{{else}}{{if eq .Action "ban"}}хассан{{else if eq .Action "pick"}}сонгосон{{else}}эхлэх тал{{end}} {{maplabel .Map}}{{end}}{{if and .Choice (ne .Action "order")}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}{{if eq .By "random"}} <i>(санамсаргүй)</i>{{end}}</li>{{end}}{{range $v.Left}}<li>{{maplabel .}} үлдсэн</li>{{end}}</ol></details>
 </section>{{end}}
 
 {{/* How a round was won, drawn in one stroke: eliminated, bomb exploded, bomb defused, time ran out. */}}
@@ -149,6 +155,7 @@
       <div class="mh-team r{{if $m.Won 2}} win{{end}}">{{with $m.Team2}}<b>{{.Label}}</b>{{template "mono" .}}{{else}}<b class="dim">Тодроогүй</b>{{end}}</div>
     </div>
     <p class="mh-sub">{{with $m.Live}}{{with .MapName}}<b>{{.}}</b> · {{end}}{{if .Paused}}Тоглолт түр зогссон{{else if and (eq .Phase "veto") $m.Veto $m.Veto.Done}}Тоглогчид бэлтгэж байна{{else if eq .Phase "veto"}}Map veto явагдаж байна{{else}}R {{.Now}}{{end}}{{if gt $m.BestOf 1}} · map {{$m.Wins1}}:{{$m.Wins2}}{{end}}{{else}}{{if eq $m.Status "done"}}Дууссан{{else if eq $m.Status "bye"}}Bye{{else}}Эхлээгүй{{end}}{{end}}</p>
+    {{template "late" $m}}
     {{with $m.Games}}<p class="mh-maps">{{range .}}<span>{{with .Map}}{{.}} {{end}}<b>{{.Score1}}:{{.Score2}}</b></span>{{end}}</p>{{end}}
   </section>
 

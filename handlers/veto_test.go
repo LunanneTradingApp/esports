@@ -72,12 +72,14 @@ func (ts *testServer) moves(t *testing.T, id uint, from int, mv ...vetoMv) {
 	}
 }
 
-var bo1Bans = []vetoMv{{1, "de_ancient"}, {2, "de_anubis"}, {1, "de_cache"}, {2, "de_dust2"}, {1, "de_inferno"}, {2, "de_mirage"}}
+// bo1Bans is a whole best-of-one veto in the test cup, where team 1 is the higher seed: team 1 starts (team A), then
+// A bans one map, B two, A two and B one.
+var bo1Bans = []vetoMv{{1, "first"}, {1, "de_ancient"}, {2, "de_anubis"}, {2, "de_cache"}, {1, "de_dust2"}, {1, "de_inferno"}, {2, "de_mirage"}}
 
 func TestVetoBestOfOneCore(t *testing.T) {
 	ts, m, _, _, _ := vetoCup(t, "1")
 	v := ts.vetoOf(t, m.ID)
-	if v == nil || v.Done || v.Turn == nil || *v.Turn != (vetoTurn{1, "ban"}) || len(v.Left) != 7 {
+	if v == nil || v.Done || v.Turn == nil || *v.Turn != (vetoTurn{1, "order"}) || len(v.Left) != 7 {
 		t.Fatalf("fresh veto %+v", v)
 	}
 	ts.moves(t, m.ID, 0, bo1Bans...)
@@ -93,45 +95,46 @@ func TestVetoBestOfOneCore(t *testing.T) {
 
 func TestVetoBestOfThreeCore(t *testing.T) {
 	ts, m, _, _, _ := vetoCup(t, "3")
-	ts.moves(t, m.ID, 0, vetoMv{1, "de_ancient"}, vetoMv{2, "de_anubis"}, vetoMv{1, "de_mirage"}, vetoMv{2, "ct"},
+	ts.moves(t, m.ID, 0, vetoMv{1, "first"}, vetoMv{1, "de_ancient"}, vetoMv{2, "de_anubis"}, vetoMv{1, "de_mirage"}, vetoMv{2, "ct"},
 		vetoMv{2, "de_nuke"}, vetoMv{1, "t"}, vetoMv{1, "de_cache"}, vetoMv{2, "de_dust2"})
 	v := ts.vetoOf(t, m.ID)
 	maps, sides := v.MatchZy()
 	if !v.Done || !slices.Equal(maps, []string{"de_mirage", "de_nuke", "de_inferno"}) || !slices.Equal(sides, []string{"team2_ct", "team1_t", "knife"}) {
 		t.Fatalf("bo3 %+v: %v %v", v, maps, sides)
 	}
-	if s := v.Steps[3]; s.Action != "side" || s.Map != "de_mirage" || s.Choice != "ct" || s.Side != 2 {
+	if s := v.Steps[4]; s.Action != "side" || s.Map != "de_mirage" || s.Choice != "ct" || s.Side != 2 {
 		t.Fatalf("side step %+v", s)
 	}
 }
 
 func TestVetoMoveRefused(t *testing.T) {
 	ts, m, _, _, _ := vetoCup(t, "3")
-	if err := ts.move(t, m.ID, 2, 0, "de_ancient"); !errors.Is(err, errNotYourTurn) {
+	ts.moves(t, m.ID, 0, vetoMv{1, "first"})
+	if err := ts.move(t, m.ID, 2, 1, "de_ancient"); !errors.Is(err, errNotYourTurn) {
 		t.Fatalf("wrong side: %v", err)
 	}
-	if err := ts.move(t, m.ID, 1, 1, "de_ancient"); !errors.Is(err, errConflict) {
+	if err := ts.move(t, m.ID, 1, 2, "de_ancient"); !errors.Is(err, errConflict) {
 		t.Fatalf("future step: %v", err)
 	}
-	for _, bad := range []string{"de_train", "ct", ""} {
-		if err := ts.move(t, m.ID, 1, 0, bad); !errors.Is(err, errConflict) {
+	for _, bad := range []string{"de_train", "ct", "first", ""} {
+		if err := ts.move(t, m.ID, 1, 1, bad); !errors.Is(err, errConflict) {
 			t.Fatalf("ban %q: %v", bad, err)
 		}
 	}
-	ts.moves(t, m.ID, 0, vetoMv{1, "de_ancient"})
-	if err := ts.move(t, m.ID, 1, 0, "de_anubis"); !errors.Is(err, errConflict) {
+	ts.moves(t, m.ID, 1, vetoMv{1, "de_ancient"})
+	if err := ts.move(t, m.ID, 1, 1, "de_anubis"); !errors.Is(err, errConflict) {
 		t.Fatalf("repeated step: %v", err)
 	}
-	if err := ts.move(t, m.ID, 2, 1, "de_ancient"); !errors.Is(err, errConflict) {
+	if err := ts.move(t, m.ID, 2, 2, "de_ancient"); !errors.Is(err, errConflict) {
 		t.Fatalf("used map: %v", err)
 	}
-	ts.moves(t, m.ID, 1, vetoMv{2, "de_anubis"}, vetoMv{1, "de_mirage"})
-	if err := ts.move(t, m.ID, 2, 3, "de_nuke"); !errors.Is(err, errConflict) {
+	ts.moves(t, m.ID, 2, vetoMv{2, "de_anubis"}, vetoMv{1, "de_mirage"})
+	if err := ts.move(t, m.ID, 2, 4, "de_nuke"); !errors.Is(err, errConflict) {
 		t.Fatalf("map on a side step: %v", err)
 	}
 	var n int64
 	ts.DB.Model(&models.VetoStep{}).Where("match_id = ?", m.ID).Count(&n)
-	if n != 3 {
+	if n != 4 {
 		t.Fatalf("steps %d", n)
 	}
 }
@@ -148,13 +151,14 @@ func TestVetoDeadline(t *testing.T) {
 	ts.moves(t, m.ID, 0, bo1Bans[0])
 	ts.Now = func() time.Time { return now.Add(11 * time.Minute) }
 	v = ts.vetoOf(t, m.ID)
-	if !v.Done || len(v.Steps) != 6 || v.Steps[0].By != "captain" {
+	if !v.Done || len(v.Steps) != 7 || v.Steps[0].By != "captain" {
 		t.Fatalf("after deadline %+v", v)
 	}
-	// Random picks the first map left each time.
-	want := []string{"de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage"}
+	// Random picks the first map left each time, in the EPT order with team 1 as A.
+	want := []string{"de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage"}
+	sides := []int{1, 2, 2, 1, 1, 2}
 	for i, s := range v.Steps[1:] {
-		if s.By != "random" || s.Map != want[i] || s.Side != 2-i%2 {
+		if s.By != "random" || s.Map != want[i] || s.Side != sides[i] {
 			t.Fatalf("random step %d %+v", i+1, s)
 		}
 	}
@@ -215,7 +219,7 @@ func TestVetoRandomWithoutTestSource(t *testing.T) {
 	ts.vetoOf(t, m.ID)
 	start := ts.Now()
 	ts.Now = func() time.Time { return start.Add(11 * time.Minute) }
-	if v := ts.vetoOf(t, m.ID); !v.Done || len(v.Steps) != 8 {
+	if v := ts.vetoOf(t, m.ID); !v.Done || len(v.Steps) != 9 {
 		t.Fatalf("random veto %+v", v)
 	}
 }
@@ -278,7 +282,7 @@ func TestVetoClearUnlocks(t *testing.T) {
 	if res := ts.post(t, fmt.Sprintf("/admin/matches/%d/clear", m.ID), url.Values{"csrf": {csrf}, "note": {"replay"}}, cookie); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("clear: %d", res.StatusCode)
 	}
-	if v := ts.vetoOf(t, m.ID); v.Locked || len(v.Steps) != 6 {
+	if v := ts.vetoOf(t, m.ID); v.Locked || len(v.Steps) != 7 {
 		t.Fatalf("after clear %+v", v)
 	}
 }
@@ -330,7 +334,8 @@ func TestVetoCaptainPost(t *testing.T) {
 	ts, m, _, _, _ := vetoCup(t, "1")
 	c1, cookie1, csrf1 := ts.captain(t, m, 1)
 	_, cookie2, csrf2 := ts.captain(t, m, 2)
-	if res := ts.ban(t, m.ID, cookie2, csrf2, 0, "de_ancient"); res.StatusCode != http.StatusForbidden || !strings.Contains(body(t, res), "ээлж") {
+	ts.moves(t, m.ID, 0, bo1Bans[0]) // the higher seed's order choice: team 1 starts
+	if res := ts.ban(t, m.ID, cookie2, csrf2, 1, "de_ancient"); res.StatusCode != http.StatusForbidden || !strings.Contains(body(t, res), "ээлж") {
 		t.Fatalf("team 2 on team 1's turn: %d", res.StatusCode)
 	}
 	var member models.TeamMember
@@ -338,27 +343,27 @@ func TestVetoCaptainPost(t *testing.T) {
 	var mate models.Player
 	ts.DB.First(&mate, member.PlayerID)
 	mateCookie, mateCSRF := ts.login(t, &mate)
-	if res := ts.ban(t, m.ID, mateCookie, mateCSRF, 0, "de_ancient"); res.StatusCode != http.StatusForbidden {
+	if res := ts.ban(t, m.ID, mateCookie, mateCSRF, 1, "de_ancient"); res.StatusCode != http.StatusForbidden {
 		t.Fatalf("teammate: %d", res.StatusCode)
 	}
-	if res := ts.ban(t, m.ID, nil, "", 0, "de_ancient"); res.StatusCode != http.StatusForbidden {
+	if res := ts.ban(t, m.ID, nil, "", 1, "de_ancient"); res.StatusCode != http.StatusForbidden {
 		t.Fatalf("logged out: %d", res.StatusCode)
 	}
-	if res := ts.ban(t, m.ID, cookie1, "wrong", 0, "de_ancient"); res.StatusCode != http.StatusForbidden {
+	if res := ts.ban(t, m.ID, cookie1, "wrong", 1, "de_ancient"); res.StatusCode != http.StatusForbidden {
 		t.Fatalf("bad csrf: %d", res.StatusCode)
 	}
-	res := ts.ban(t, m.ID, cookie1, csrf1, 0, "de_ancient")
+	res := ts.ban(t, m.ID, cookie1, csrf1, 1, "de_ancient")
 	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != fmt.Sprintf("/matches/%d", m.ID) {
 		t.Fatalf("ban: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
-	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 1 || v.Steps[0].By != c1.DiscordID {
+	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 2 || v.Steps[1].By != c1.DiscordID {
 		t.Fatalf("steps %+v", v.Steps)
 	}
 	// A double click: the second post finds the step made and goes back to the page, which shows it.
-	if res := ts.ban(t, m.ID, cookie1, csrf1, 0, "de_anubis"); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != fmt.Sprintf("/matches/%d", m.ID) {
+	if res := ts.ban(t, m.ID, cookie1, csrf1, 1, "de_anubis"); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != fmt.Sprintf("/matches/%d", m.ID) {
 		t.Fatalf("stale step: %d", res.StatusCode)
 	}
-	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 1 || v.Steps[0].Map != "de_ancient" {
+	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 2 || v.Steps[1].Map != "de_ancient" {
 		t.Fatalf("stale step changed the veto %+v", v.Steps)
 	}
 }
@@ -369,7 +374,7 @@ func TestVetoMatchPage(t *testing.T) {
 	_, cookie2, _ := ts.captain(t, m, 2)
 	path := fmt.Sprintf("/matches/%d", m.ID)
 	page := body(t, ts.get(t, path, cookie1))
-	if strings.Count(page, `name="choice"`) != 7 || !strings.Contains(page, `name="n" value="0"`) {
+	if strings.Count(page, `name="choice"`) != 2 || !strings.Contains(page, `name="n" value="0"`) { // the higher seed's order choice
 		t.Fatalf("captain on turn sees no buttons:\n%s", page)
 	}
 	page = body(t, ts.get(t, path, cookie2))
@@ -402,20 +407,24 @@ func TestVetoBoardVersion(t *testing.T) {
 func TestVetoAdminActs(t *testing.T) {
 	ts, m, _, cookie, csrf := vetoCup(t, "1")
 	path := fmt.Sprintf("/admin/matches/%d/veto", m.ID)
-	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"0"}, "choice": {"de_ancient"}}, cookie); res.StatusCode != http.StatusSeeOther {
+	// The higher seed's order choice, then team A's ban.
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"0"}, "choice": {"first"}}, cookie); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer order step: %d", res.StatusCode)
+	}
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"1"}, "choice": {"de_ancient"}}, cookie); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("organizer step: %d", res.StatusCode)
 	}
-	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"0"}, "choice": {"de_anubis"}}, cookie); res.StatusCode != http.StatusConflict || !strings.Contains(body(t, res), "Veto өөрчлөгдсөн") {
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"1"}, "choice": {"de_anubis"}}, cookie); res.StatusCode != http.StatusConflict || !strings.Contains(body(t, res), "Veto өөрчлөгдсөн") {
 		t.Fatalf("stale organizer step: %d", res.StatusCode)
 	}
-	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 1 || v.Steps[0].Side != 1 || v.Steps[0].By != "900" {
+	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 2 || v.Steps[1].Side != 1 || v.Steps[1].By != "900" {
 		t.Fatalf("steps %+v", v.Steps)
 	}
-	// Team 2's turn now: the organizer acts for team 2.
-	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"1"}, "choice": {"de_anubis"}}, cookie); res.StatusCode != http.StatusSeeOther {
+	// Team 2's turn now (team B): the organizer acts for team 2.
+	if res := ts.post(t, path, url.Values{"csrf": {csrf}, "n": {"2"}, "choice": {"de_anubis"}}, cookie); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("second organizer step: %d", res.StatusCode)
 	}
-	if v := ts.vetoOf(t, m.ID); v.Steps[1].Side != 2 {
+	if v := ts.vetoOf(t, m.ID); v.Steps[2].Side != 2 {
 		t.Fatalf("steps %+v", v.Steps)
 	}
 }
@@ -428,7 +437,7 @@ func TestVetoAdminRestart(t *testing.T) {
 	if res := ts.post(t, path, url.Values{"csrf": {csrf}}, cookie); res.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("restart without a note: %d", res.StatusCode)
 	}
-	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 6 {
+	if v := ts.vetoOf(t, m.ID); len(v.Steps) != 7 {
 		t.Fatalf("steps gone without a note: %d", len(v.Steps))
 	}
 	start := ts.Now()
@@ -520,7 +529,7 @@ func TestVetoClearKeepsUnfinishedLocked(t *testing.T) {
 // The veto board's cards: every pool map in pool order with what happened to it.
 func TestVetoCards(t *testing.T) {
 	ts, m, _, _, _ := vetoCup(t, "3")
-	ts.moves(t, m.ID, 0, vetoMv{1, "de_ancient"}, vetoMv{2, "de_anubis"}, vetoMv{1, "de_mirage"}, vetoMv{2, "ct"})
+	ts.moves(t, m.ID, 0, vetoMv{1, "first"}, vetoMv{1, "de_ancient"}, vetoMv{2, "de_anubis"}, vetoMv{1, "de_mirage"}, vetoMv{2, "ct"})
 	cards := ts.vetoOf(t, m.ID).Cards()
 	if len(cards) != 7 || cards[0].Map != "de_ancient" || cards[6].Map != "de_nuke" {
 		t.Fatalf("cards %+v", cards)
@@ -550,7 +559,7 @@ func TestVetoCards(t *testing.T) {
 			t.Fatalf("new mark %+v", c)
 		}
 	}
-	ts.moves(t, m.ID, 4, vetoMv{2, "de_nuke"}, vetoMv{1, "t"}, vetoMv{1, "de_cache"}, vetoMv{2, "de_dust2"})
+	ts.moves(t, m.ID, 5, vetoMv{2, "de_nuke"}, vetoMv{1, "t"}, vetoMv{1, "de_cache"}, vetoMv{2, "de_dust2"})
 	for _, c := range ts.vetoOf(t, m.ID).Cards() {
 		if c.Map == "de_inferno" && c.State != "decider" {
 			t.Fatalf("decider %+v", c)
@@ -610,17 +619,23 @@ func TestMatchNumbers(t *testing.T) {
 func TestVetoOrganizerOnMatchPage(t *testing.T) {
 	ts, m, _, cookie, csrf := vetoCup(t, "1")
 	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID), cookie))
-	if strings.Count(page, `name="choice"`) != 7 || !strings.Contains(page, "өмнөөс") {
-		t.Fatal("organizer sees no veto buttons")
+	if strings.Count(page, `name="choice"`) != 2 || !strings.Contains(page, "өмнөөс") {
+		t.Fatal("organizer sees no order buttons")
 	}
-	if res := ts.ban(t, m.ID, cookie, csrf, 0, "de_ancient"); res.StatusCode != http.StatusSeeOther {
+	if res := ts.ban(t, m.ID, cookie, csrf, 0, "first"); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("organizer order: %d", res.StatusCode)
+	}
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID), cookie)); strings.Count(page, `name="choice"`) != 7 {
+		t.Fatal("organizer sees no ban buttons")
+	}
+	if res := ts.ban(t, m.ID, cookie, csrf, 1, "de_ancient"); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("organizer ban: %d", res.StatusCode)
 	}
-	if res := ts.ban(t, m.ID, cookie, csrf, 1, "de_anubis"); res.StatusCode != http.StatusSeeOther {
+	if res := ts.ban(t, m.ID, cookie, csrf, 2, "de_anubis"); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("organizer ban for team 2: %d", res.StatusCode)
 	}
 	v := ts.vetoOf(t, m.ID)
-	if len(v.Steps) != 2 || v.Steps[0].Side != 1 || v.Steps[1].Side != 2 || v.Steps[0].By != "900" {
+	if len(v.Steps) != 3 || v.Steps[1].Side != 1 || v.Steps[2].Side != 2 || v.Steps[1].By != "900" {
 		t.Fatalf("steps %+v", v.Steps)
 	}
 }

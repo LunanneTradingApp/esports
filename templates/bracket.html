@@ -2,13 +2,27 @@
 
 {{define "side"}}{{if .T}}<div class="m-side{{if .Won}} win{{else if .Lost}} lost{{end}}" data-team="{{.T.ID}}">{{template "mono" .T}}<span class="tn" title="{{.T.Label}}" data-roll>{{if .Short}}{{.T.Short}}{{else}}{{.T.Label}}{{end}}</span>{{with .Tag}}<span class="ftag">{{.}}</span>{{end}}<b class="sc{{if .LiveScore}} live {{.Trend}}{{end}}">{{or .LiveScore .Score}}{{with .Series}}<small>({{.}})</small>{{end}}</b></div>{{else}}<div class="m-side tbd"><span class="mono empty" aria-hidden="true"></span><span class="tn">{{if .Bye}}Bye{{else if .Hint}}{{.Hint}}{{else}}Тодроогүй{{end}}</span><b class="sc"></b></div>{{end}}{{end}}
 
+{{/* The rules' 15-minute wait past a match's start time while it is not under way: the time left, then that the
+     wait is over and the captains choose 4v5 or a forfeit. */}}
+{{define "late"}}{{with .LateUntil}}<p class="late{{if $.LateOver}} over{{end}}" data-late-until="{{.UnixMilli}}" role="status"><span class="late-wait">Хүлээх хугацаа <b>{{$.LateLeft}}</b></span><span class="late-over">15 минут өнгөрсөн: 4 тоглогчтой баг 4v5 эсвэл auto-loss-оо сонгоно, зохион байгуулагч шийднэ</span></p>{{end}}{{end}}
+{{define "latescript"}}<script>
+  setInterval(() => {
+    document.querySelectorAll('[data-late-until]').forEach(el => {
+      const s = Math.max(0, Math.round((+el.dataset.lateUntil - Date.now()) / 1000));
+      el.classList.toggle('over', s === 0);
+      const b = el.querySelector('.late-wait b');
+      if (b) b.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    });
+  }, 1000);
+</script>{{end}}
+
 {{/* A match: a label line above the card (code, time or format, maps once played), then the two teams. */}}
 {{/* Whether the server a match was loaded on is reporting: its last word with the round and score, or a
      warning when it never spoke or went quiet. The admin page refreshes these lines as the server reports. */}}
 {{define "livelink"}}{{with .Link}}<p class="srv srv-{{or .State "none"}}" data-livelink="{{$.M.ID}}" role="status">{{if eq .State "live"}}<i></i>Сервер мэдээлэл илгээж байна · <span data-ago="{{.At.UnixMilli}}">саяхан</span> · {{if .Paused}}Пауз{{else if eq .Phase "veto"}}Warmup, тоглогчид бэлтгэж байна{{else if eq .Phase "live"}}R {{.Round}} · <b>{{.Score1}}:{{.Score2}}</b>{{else}}Дууссан{{end}}{{else if eq .State "quiet"}}<i></i>Сервер <span data-ago="{{.At.UnixMilli}}">хэсэг хугацаанд</span> мэдээлэл илгээгээгүй.{{if eq .Phase "veto"}} Warmup бол хэвийн.{{else}} Map явж байгаа бол серверийг шалгана уу.{{end}}{{else if eq .State "loading"}}<i></i>Серверт ачаалсан, мэдээлэл хүлээж байна…{{else if eq .State "waiting"}}<i></i>Серверт ачаалсан ч мэдээлэл ирээгүй. Мөрийг Console-д дахин тавиад, болохгүй бол серверийн Console-оос MatchZy-ийн алдааг харна уу.{{end}}</p>{{end}}{{end}}
 
 {{define "matchcard"}}<div class="m-wrap">
-  <p class="m-label">{{if .Live}}<a class="live-tag" href="/matches/{{.ID}}">{{if .Live.Paused}}Пауз{{else if eq .Live.Phase "veto"}}Veto{{else}}Live{{end}}</a>{{else if .Next}}<b>Дараагийн</b>{{end}}{{if and (not .Live) .Veto .Veto.Turn}}<a class="veto-tag" href="/matches/{{.ID}}">Veto</a>{{else if and (not .Live) .Veto .Veto.Done (eq .Status "ready")}}<a class="veto-tag done" href="/matches/{{.ID}}" title="Veto дууссан">{{range $i, $mp := .Veto.Plays}}{{if $i}} · {{end}}{{maplabel $mp}}{{end}}</a>{{end}}{{if and .Team1 .Team2}}<a class="mcode" href="/matches/{{.ID}}">{{.Code}}</a>{{else}}<span class="mcode">{{.Code}}</span>{{end}}{{with .ScheduledAt}}<span class="m-when" title="{{(ub .).Format "01.02 15:04"}}">{{dayclock .}}</span>{{end}}{{if .BestOf}}<span>BO{{.BestOf}}</span>{{end}}{{with .Live}}{{if .Map}}<span class="maps">{{.MapName}} {{.Score1}}:{{.Score2}}</span>{{end}}{{end}}{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
+  <p class="m-label">{{if .Live}}<a class="live-tag" href="/matches/{{.ID}}">{{if .Live.Paused}}Пауз{{else if eq .Live.Phase "veto"}}Veto{{else}}Live{{end}}</a>{{else if .Next}}<b class="next-tag">Next</b>{{end}}{{if and (not .Live) .Veto .Veto.Turn}}<a class="veto-tag" href="/matches/{{.ID}}">Veto</a>{{else if and (not .Live) .Veto .Veto.Done (eq .Status "ready")}}<a class="veto-tag done" href="/matches/{{.ID}}" title="Veto дууссан">{{range $i, $mp := .Veto.Plays}}{{if $i}} · {{end}}{{maplabel $mp}}{{end}}</a>{{end}}{{if and .Team1 .Team2}}<a class="mcode" href="/matches/{{.ID}}">{{.Code}}</a>{{else}}<span class="mcode">{{.Code}}</span>{{end}}{{with .ScheduledAt}}<span class="m-when" title="{{(ub .).Format "01.02 15:04"}}">{{if $.Compact}}{{(ub .).Format "15:04"}}{{else}}{{dayclock .}}{{end}}</span>{{end}}{{if and .BestOf (not .Compact)}}<span>BO{{.BestOf}}</span>{{end}}{{with .Live}}{{if .Map}}<span class="maps">{{.MapName}} {{.Score1}}:{{.Score2}}</span>{{end}}{{end}}{{if .Games}}<span class="maps" title="{{range $i, $g := .Games}}{{if $i}}, {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}">{{range $i, $g := .Games}}{{if $i}} · {{end}}{{with $g.Map}}{{.}} {{end}}{{$g.Score1}}:{{$g.Score2}}{{end}}</span>{{else if eq .Status "done"}}<span class="maps">Техникийн ялалт</span>{{end}}</p>
   {{if and .ID .Team1 .Team2}}<a class="m-link" href="/matches/{{.ID}}" aria-label="{{.Code}}: {{.Team1.Label}} — {{.Team2.Label}}">{{end}}<article class="m {{.Status}}{{if .Next}} next{{end}}" id="m{{.ID}}">
     {{template "side" (side . 1)}}
     {{template "side" (side . 2)}}
@@ -23,7 +37,7 @@
 {{/* The second-chance format as one bracket for wide screens; flow.go places every card and line. */}}
 {{define "flow"}}{{with .}}<div class="flow-wrap"><div class="flow" style="width:{{.Width}}px;height:{{.Height}}px">
   <svg class="flow-lines" viewBox="{{.ViewBox}}" aria-hidden="true">{{range .Paths}}<path d="{{.}}"></path>{{end}}{{range .Drops}}<path class="drop" d="{{.}}"></path>{{end}}</svg>
-  {{range .Heads}}<h2 class="fh{{if .Lane}} lane{{end}}" style="left:{{.X}}px;top:{{.Y}}px;width:{{.W}}px">{{.Text}}</h2>{{end}}
+  {{range .Heads}}<h2 class="fh{{if .Lane}} lane{{end}}" style="left:{{.X}}px;top:{{.Y}}px;width:{{.W}}px">{{.Text}}{{with .Sub}}<small>{{.}}</small>{{end}}</h2>{{end}}
   <span class="fdraw" style="left:{{.DrawX}}px;top:{{.DrawY}}px">Эрэмбэ</span>
   <div class="fcup" style="left:{{.CupX}}px;top:{{.CupY}}px" aria-hidden="true"></div>
   {{range .Cards}}<div class="fm" style="left:{{.X}}px;top:{{.Y}}px;width:{{.W}}px">{{template "matchcard" .M}}</div>{{end}}
@@ -217,6 +231,7 @@
 
 {{define "matchadmin"}}<div class="match-admin" id="ma{{.M.ID}}">
   {{template "matchcard" .M}}
+  {{template "late" .M}}
   {{if .M.Editable}}
   <details>
     <summary>{{if eq .M.Status "done"}}Үр дүн засах{{else}}Үр дүн оруулах{{end}}</summary>
@@ -283,11 +298,31 @@
   {{if $b.Matches}}<section id="live" class="panel live-admin">
     <h2>Live <em>холболт</em></h2>
     <p>DatHost сервер дээрх MatchZy тоглолтыг эндээс ачаалж, оноо, тоглогчдын stats, kill feed-ийг сайт руу шууд илгээнэ. Тоглолт эхлэхээс өмнө доорх мөрийг DatHost-ийн Console-д, эсвэл тоглоом дотор <code>.rcon</code>-ий ард хуулж тавина. Map дуусахад оноо нь bracket-д өөрөө орно; буруу орвол доорх маягтаар засна.</p>
+    <details id="console-cheats" class="console-cheats">
+      <summary>DatHost console-ийн тушаалууд</summary>
+      <p class="dim">GOTV-оор cast хийж байхдаа тоглоом дотор орохгүйгээр DatHost › Console-оос бичнэ: console-оос ирсэн тушаалыг MatchZy admin гэж үздэг. Асуудал гарсныг GOTV-оос (105 секунд хоцордог) биш, console болон энэ хуудаснаас бодит цагаар харна.</p>
+      <ul>
+        <li class="cheat"><div class="cmd"><code>css_start</code><button type="button" class="copy" data-command="css_start" aria-live="polite">Хуулах</button></div><p class="dim">Хүчээр эхлүүлэх: 4v5, эсвэл бүгд орсон ч .ready бичихгүй үед</p></li>
+        <li class="cheat"><div class="cmd"><code>css_fp</code><button type="button" class="copy" data-command="css_fp" aria-live="polite">Хуулах</button></div><p class="dim">Admin пауз (freezetime-д зогсоно, тоглогчид үргэлжлүүлж чадахгүй)</p></li>
+        <li class="cheat"><div class="cmd"><code>css_fup</code><button type="button" class="copy" data-command="css_fup" aria-live="polite">Хуулах</button></div><p class="dim">Admin паузыг үргэлжлүүлэх</p></li>
+        <li class="cheat"><div class="cmd"><code>mp_backup_restore_list_files</code><button type="button" class="copy" data-command="mp_backup_restore_list_files" aria-live="polite">Хуулах</button></div><p class="dim">Сэргээхийн өмнө: аль round-ын backup байгааг харах</p></li>
+        <li class="cheat"><div class="cmd"><code>css_restore …</code><button type="button" class="copy" data-command="css_restore " aria-live="polite">Хуулах</button></div><p class="dim">Round сэргээх: араас нь round-ын дугаар бичнэ, жишээ нь css_restore 7</p></li>
+        <li class="cheat"><div class="cmd"><code>status</code><button type="button" class="copy" data-command="status" aria-live="polite">Хуулах</button></div><p class="dim">Серверт хэн, ямар Steam ID-гаар орсныг харах (буруу хаяг, smurf шалгах)</p></li>
+        <li class="cheat"><div class="cmd"><code>kickid …</code><button type="button" class="copy" data-command="kickid " aria-live="polite">Хуулах</button></div><p class="dim">Тоглогчийг гаргах: араас нь status-аас харсан userid-г бичнэ</p></li>
+        <li class="cheat"><div class="cmd"><code>css_asay …</code><button type="button" class="copy" data-command="css_asay " aria-live="polite">Хуулах</button></div><p class="dim">Бүх тоглогчид admin мэдэгдэл: араас нь текстээ бичнэ</p></li>
+        <li class="cheat"><div class="cmd"><code>css_roundknife</code><button type="button" class="copy" data-command="css_roundknife" aria-live="polite">Хуулах</button></div><p class="dim">Knife round-ыг алгасах/асаах (ахлагчид талаа тохирсон үед, map эхлэхээс өмнө)</p></li>
+        <li class="cheat"><div class="cmd"><code>get5_endmatch …</code><button type="button" class="copy" data-command="get5_endmatch " aria-live="polite">Хуулах</button></div><p class="dim">Нэг багийг ялагчаар дуусгах (auto-loss): араас нь team1 эсвэл team2. Үр дүнг сайт дээр гараар оруулна</p></li>
+        <li class="cheat"><div class="cmd"><code>css_endmatch</code><button type="button" class="copy" data-command="css_endmatch" aria-live="polite">Хуулах</button></div><p class="dim">Тоглолтыг цуцлах (ялагчгүй дуусгах); үр дүнг сайт дээр гараар оруулна</p></li>
+        <li class="cheat"><div class="cmd"><code>tv_status</code><button type="button" class="copy" data-command="tv_status" aria-live="polite">Хуулах</button></div><p class="dim">GOTV ажиллаж байгааг шалгах (SourceTV Online)</p></li>
+        <li class="cheat danger"><div class="cmd"><code>css_restart</code><button type="button" class="copy" data-command="css_restart" aria-live="polite">Хуулах</button></div><p class="dim">⚠ Тоглолтыг бүхэлд нь эхнээс нь эхлүүлнэ, оноо арилна. Зөвхөн маргаангүй шаардлагатай үед</p></li>
+      </ul>
+    </details>
     {{if $b.Tournament.LiveToken}}
     {{range .LiveLoads}}{{$l := .}}<div class="live-load">
       <p class="m-label"><span class="mcode">{{.M.Code}}</span><span>{{.M.Team1.Label}} — {{.M.Team2.Label}}</span><span>BO{{.M.BestOf}}</span>{{if .M.Live}}<a class="live-tag" href="/matches/{{.M.ID}}">Live</a>{{end}}</p>
       <div class="cmd"><code>{{.Command}}</code><button type="button" class="copy" data-command="{{.Command}}" aria-live="polite">Хуулах</button></div>
       {{template "livelink" .}}
+      {{template "late" .M}}
       {{with .Missing}}<p class="warn">Steam ID байхгүй тул MatchZy серверт оруулахгүй: {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
       {{with .M.Veto}}<div class="veto-admin">
         {{if .Done}}<p class="ok">Veto дууссан: {{range $i, $mp := .Plays}}{{if $i}} → {{end}}<b>{{maplabel $mp}}</b>{{end}}{{if .Served}} · серверт ачаалсан{{end}}</p>
@@ -295,8 +330,8 @@
         {{else}}<p class="warn">Veto дуусаагүй ({{len .Steps}} алхам хийсэн): одоо ачаалбал MatchZy тоглоом дотор veto хийнэ.{{with .Deadline}} {{(ub .).Format "15:04"}}-д үлдсэн алхмыг сайт санамсаргүй хийнэ.{{end}}</p>
         {{with .Turn}}<form method="post" action="/admin/matches/{{$l.M.ID}}/veto" class="veto-act">
           <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="n" value="{{$l.M.Veto.N}}">
-          <select name="choice" aria-label="Сонголт">{{if eq .Action "side"}}<option value="ct">CT</option><option value="t">T</option>{{else}}{{range $l.M.Veto.Left}}<option value="{{.}}">{{maplabel .}}</option>{{end}}{{end}}</select>
-          <button class="copy">{{if eq .Action "ban"}}Хасах{{else if eq .Action "pick"}}Сонгох{{else}}Тал сонгох{{end}}: {{if eq .Side 1}}{{$l.M.Team1.Label}}{{else}}{{$l.M.Team2.Label}}{{end}}</button>
+          <select name="choice" aria-label="Сонголт">{{if eq .Action "order"}}<option value="first">Эхэлж хасах</option><option value="second">Хоёрдугаарт хасах</option>{{else if eq .Action "side"}}<option value="ct">CT</option><option value="t">T</option>{{else}}{{range $l.M.Veto.Left}}<option value="{{.}}">{{maplabel .}}</option>{{end}}{{end}}</select>
+          <button class="copy">{{if eq .Action "ban"}}Хасах{{else if eq .Action "pick"}}Сонгох{{else if eq .Action "order"}}Дараалал сонгох{{else}}Тал сонгох{{end}}: {{if eq .Side 1}}{{$l.M.Team1.Label}}{{else}}{{$l.M.Team2.Label}}{{end}}</button>
         </form>{{end}}{{end}}
         {{if or .Steps .Served}}<form method="post" action="/admin/matches/{{$l.M.ID}}/veto/reset" class="veto-act">
           <input type="hidden" name="csrf" value="{{$csrf}}"><input name="note" placeholder="Шалтгаан" aria-label="Дахин эхлүүлэх шалтгаан" required>
@@ -394,6 +429,16 @@
     {{if $b.Opening}}
     <h2>1-р <em>тойрог</em></h2>
     <div class="g-matches">{{range $b.Opening}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div>
+    <details id="shift" class="slot-times">
+      <summary>Хуваарь хойшлуулах</summary>
+      <form method="post" action="/admin/bracket/shift" class="setup">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <p class="dim">Overtime эсвэл техникийн асуудлаас болж хуваарь хоцорвол: заасан цагаас хойших, тоглогдоогүй бүх тоглолт болон урьдчилан тавьсан цагуудыг хэдэн минутаар шилжүүлнэ. Дууссан тоглолт хөдлөхгүй. Veto-гийн хугацаа дагаж шилжинэ. Сөрөг тоо бичвэл урагшилна.</p>
+        <label class="shift-row"><span>Хэдэн цагаас</span><input type="datetime-local" name="from" required data-now></label>
+        <label class="shift-row"><span>Хэдэн минут</span><input type="number" name="minutes" min="-180" max="240" step="5" value="15" required></label>
+        <button class="btn">Хуваарь шилжүүлэх</button>
+      </form>
+    </details>
     {{with $b.SlotForms}}
     <details id="slot-times" class="slot-times"{{if not $b.Chance}} open{{end}}>
       <summary>Дараагийн тоглолтуудын цаг</summary>
@@ -504,6 +549,13 @@
       e.stopImmediatePropagation();
     }
   }, true);
+</script>
+{{template "latescript"}}
+<script>
+  document.querySelectorAll('input[data-now]').forEach(el => {
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+    if (!el.value) el.value = d.toISOString().slice(0, 16);
+  });
 </script>
 </body>
 </html>
