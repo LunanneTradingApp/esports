@@ -74,6 +74,9 @@ type Team struct {
 	// LogoAt is when the team's current logo was approved; nil while the team has none. Its time is in the
 	// logo's address, so a new logo is never served from a browser's cache of the old one.
 	LogoAt *time.Time
+	// VoiceURL is the team's private Discord voice channel (https://discord.com/channels/guild/channel); its
+	// players get a button to it on their match pages. Empty until an organizer sets it.
+	VoiceURL string `gorm:"not null;default:''" json:"-"`
 
 	CreatedAt time.Time
 	UpdatedAt time.Time

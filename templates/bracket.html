@@ -348,6 +348,13 @@
       <button class="copy">Сервер хадгалах</button>
       <span class="dim">Veto дуусмагц тухайн тоглолтын тоглогчид match page дээрээ Connect товч, connect мөрийг харна. Хаягийг хоосон хадгалбал карт алга болно. DatHost дээр нууц үгээ сольсон бол энд бас солино.</span>
     </form>
+    {{with .Voices}}<form id="voice" method="post" action="/admin/live/voice" class="voice-form">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <h3>Багийн Discord voice</h3>
+      <p class="dim">Discord дээр багийн voice суваг дээр right-click › <b>Copy Link</b> хийгээд энд тавина. Тухайн багийн тоглогчид match page дээрээ «Voice-д орох» товч харна.</p>
+      {{range .}}<label><span>{{.Team}}</span><input name="voice_{{.ID}}" value="{{.URL}}" placeholder="https://discord.com/channels/…" autocomplete="off" spellcheck="false"></label>{{end}}
+      <button class="copy">Voice холбоос хадгалах</button>
+    </form>{{end}}
     <form method="post" action="/admin/live/token" class="token-form">
       <input type="hidden" name="csrf" value="{{$csrf}}">
       <button class="copy">{{if $b.Tournament.LiveToken}}Шинэ token үүсгэх{{else}}Token үүсгэх{{end}}</button>

@@ -825,6 +825,20 @@
   .late.over .late-wait { display: none; }
   .late.over .late-over { display: inline; }
   .live-load .late { margin: 6px 0 0; }
+  /* the team's Discord voice: one button per team the viewer may enter */
+  .voice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: -8px 0 24px; padding: 14px 24px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 #5865f2; }
+  .vc-go { display: inline-flex; max-width: 100%; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px; background: #5865f2; color: #fff; border-radius: 6px; font-weight: 800; font-size: .9rem; text-decoration: none; transition: background .2s; }
+  .vc-go:hover { background: #4752c4; }
+  .vc-go:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .vc-go span { flex: none; white-space: nowrap; text-transform: uppercase; letter-spacing: .06em; font-size: .78rem; }
+  .vc-go b { min-width: 0; font-weight: 900; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vc-help { flex: 1 1 220px; margin: 0; max-width: none; color: var(--muted); font-size: .82rem; }
+  .vc-help b { color: var(--text); }
+  .voice + .connect { margin-top: -16px; }
+  @media (max-width: 600px) {
+    .voice { padding: 14px 16px; }
+    .vc-go { width: 100%; justify-content: center; }
+  }
   /* the match room's server card: one loud button to join, the console line beside it for when it fails */
   .connect { margin: -8px 0 24px; padding: 18px 24px 16px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 #3ddc84; }
   .cn-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 0; max-width: none; color: var(--muted); font-size: .9rem; }
@@ -1102,6 +1116,13 @@
   .server-form input { min-height: 40px; width: 200px; max-width: 100%; padding: 0 10px; background: var(--ink); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); font: inherit; font-size: .9rem; text-transform: none; letter-spacing: 0; }
   .server-form input[name=address] { width: 320px; max-width: 100%; }
   .server-form button { align-self: flex-end; }
+  .voice-form { display: grid; gap: 8px; margin-top: 24px; max-width: 640px; }
+  .voice-form h3 { margin: 0; font-size: .95rem; text-transform: uppercase; letter-spacing: .04em; }
+  .voice-form p { margin: 0 0 4px; }
+  .voice-form label { margin: 0; display: grid; grid-template-columns: minmax(0, 14ch) 1fr; align-items: center; gap: 12px; font-size: .85rem; font-weight: 700; }
+  .voice-form label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .voice-form input { min-height: 38px; min-width: 0; padding: 0 10px; background: var(--ink); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); font: inherit; font-size: .8rem; }
+  .voice-form button { justify-self: start; margin-top: 4px; }
   @media (prefers-reduced-motion: reduce) { .live-tag::before { animation: none; } }
 </style>
 </head>

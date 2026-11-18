@@ -812,6 +812,7 @@ type matchPage struct {
 	Admin   bool         // the viewer is an organizer, who can make the veto step for the team on turn
 	CSRF    string       // the viewer's form token
 	Connect *connectInfo // the server to join, for the match's players and organizers once the veto is done
+	Voices  []teamVoice  // the viewer's team's Discord voice channel; both teams' for an organizer
 }
 
 // Name is the label of the match's team 1 or 2; "" for a step neither team took, like the decider.
@@ -920,6 +921,12 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 		}
 	}
 	page.Connect = s.connectFor(b.Tournament, m, viewer)
+	if page.Voices, err = s.voicesFor(m, viewer); err != nil {
+		return nil, err
+	}
+	for _, v := range page.Voices {
+		page.Version += fmt.Sprintf(".t%d", len(v.URL)) // a link set later still reaches the open page
+	}
 	if page.Connect != nil {
 		page.Version += ".c" // the card appears when the server is set, not only when the match changes
 	}
@@ -939,8 +946,8 @@ func (s *Server) matchPageHandler(c fiber.Ctx) error {
 	}
 	c.Set("Cache-Control", "no-cache")
 	page.OBS = c.Query("obs") == "1"
-	if page.OBS { // the stream's overlay never carries the password
-		page.Connect = nil
+	if page.OBS { // the stream's overlay never carries the password or the teams' voice
+		page.Connect, page.Voices = nil, nil
 	}
 	if session != nil {
 		page.CSRF = session.CSRFToken
@@ -963,8 +970,8 @@ func (s *Server) matchBoard(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusNoContent)
 	}
 	page.OBS = c.Query("obs") == "1"
-	if page.OBS { // the stream's overlay never carries the password
-		page.Connect = nil
+	if page.OBS { // the stream's overlay never carries the password or the teams' voice
+		page.Connect, page.Voices = nil, nil
 	}
 	if session != nil {
 		page.CSRF = session.CSRFToken
