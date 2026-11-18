@@ -153,3 +153,55 @@ func TestMatchzyRealEndMatchNoWinner(t *testing.T) {
 		t.Fatalf("a match ended with no winner is %s", match.Status)
 	}
 }
+
+// MatchZy 0.9.3 always sends kast 0, so a KAST column would read 0% for everyone: the match page and the cup's
+// stats leave it out.
+func TestMatchzyRealNoKAST(t *testing.T) {
+	ts, m, token, _, _ := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	ts.config(t, m.ID, token)
+	ts.event(t, token, map[string]any{"event": "going_live", "matchid": m.ID, "map_number": 0})
+	ts.event(t, token, realRoundEnd(m.ID, 19, 9, "2", "team1", 13, 7))
+	ts.event(t, token, map[string]any{"event": "map_result", "matchid": m.ID, "map_number": 0, "winner": map[string]any{"side": "2", "team": "team1"},
+		"team1": map[string]any{"score": 13, "players": []any{}}, "team2": map[string]any{"score": 7, "players": []any{}}})
+	for _, path := range []string{fmt.Sprintf("/matches/%d", m.ID), "/stats"} {
+		page := body(t, ts.get(t, path))
+		if !strings.Contains(page, "A-0") {
+			t.Fatalf("%s shows no player lines", path)
+		}
+		if strings.Contains(page, ">KAST<") {
+			t.Fatalf("%s has a KAST column", path)
+		}
+	}
+}
+
+// MatchZy starts round 1 twice when the map goes live: the game log says it once.
+func TestMatchzyRealRoundStartOnce(t *testing.T) {
+	ts, m, token, _, _ := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	ts.config(t, m.ID, token)
+	ts.event(t, token, map[string]any{"event": "going_live", "matchid": m.ID, "map_number": 0})
+	ts.event(t, token, map[string]any{"event": "round_start", "matchid": m.ID, "map_number": 0, "round_number": 0})
+	ts.event(t, token, map[string]any{"event": "round_start", "matchid": m.ID, "map_number": 0, "round_number": 0})
+	starts := 0
+	for _, n := range ts.liveOf(t, m.ID).Notes {
+		if n.Kind == "start" {
+			starts++
+		}
+	}
+	if starts != 1 {
+		t.Fatalf("%d «round started» lines for round 1", starts)
+	}
+	// The next round still gets its own.
+	ts.event(t, token, realRoundEnd(m.ID, 0, 9, "2", "team1", 1, 0))
+	ts.event(t, token, map[string]any{"event": "round_start", "matchid": m.ID, "map_number": 0, "round_number": 1})
+	starts = 0
+	for _, n := range ts.liveOf(t, m.ID).Notes {
+		if n.Kind == "start" {
+			starts++
+		}
+	}
+	if starts != 2 {
+		t.Fatalf("%d «round started» lines after round 2 began", starts)
+	}
+}
