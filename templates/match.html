@@ -74,6 +74,7 @@
     });
   }, 1000);
 </script>
+{{template "latescript"}}
 </body>
 </html>
 {{end}}
@@ -154,6 +155,7 @@
       <div class="mh-team r{{if $m.Won 2}} win{{end}}">{{with $m.Team2}}<b>{{.Label}}</b>{{template "mono" .}}{{else}}<b class="dim">Тодроогүй</b>{{end}}</div>
     </div>
     <p class="mh-sub">{{with $m.Live}}{{with .MapName}}<b>{{.}}</b> · {{end}}{{if .Paused}}Тоглолт түр зогссон{{else if and (eq .Phase "veto") $m.Veto $m.Veto.Done}}Тоглогчид бэлтгэж байна{{else if eq .Phase "veto"}}Map veto явагдаж байна{{else}}R {{.Now}}{{end}}{{if gt $m.BestOf 1}} · map {{$m.Wins1}}:{{$m.Wins2}}{{end}}{{else}}{{if eq $m.Status "done"}}Дууссан{{else if eq $m.Status "bye"}}Bye{{else}}Эхлээгүй{{end}}{{end}}</p>
+    {{template "late" $m}}
     {{with $m.Games}}<p class="mh-maps">{{range .}}<span>{{with .Map}}{{.}} {{end}}<b>{{.Score1}}:{{.Score2}}</b></span>{{end}}</p>{{end}}
   </section>
 

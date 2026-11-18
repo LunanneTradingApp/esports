@@ -2,6 +2,20 @@
 
 {{define "side"}}{{if .T}}<div class="m-side{{if .Won}} win{{else if .Lost}} lost{{end}}" data-team="{{.T.ID}}">{{template "mono" .T}}<span class="tn" title="{{.T.Label}}" data-roll>{{if .Short}}{{.T.Short}}{{else}}{{.T.Label}}{{end}}</span>{{with .Tag}}<span class="ftag">{{.}}</span>{{end}}<b class="sc{{if .LiveScore}} live {{.Trend}}{{end}}">{{or .LiveScore .Score}}{{with .Series}}<small>({{.}})</small>{{end}}</b></div>{{else}}<div class="m-side tbd"><span class="mono empty" aria-hidden="true"></span><span class="tn">{{if .Bye}}Bye{{else if .Hint}}{{.Hint}}{{else}}Тодроогүй{{end}}</span><b class="sc"></b></div>{{end}}{{end}}
 
+{{/* The rules' 15-minute wait past a match's start time while it is not under way: the time left, then that the
+     wait is over and the captains choose 4v5 or a forfeit. */}}
+{{define "late"}}{{with .LateUntil}}<p class="late{{if $.LateOver}} over{{end}}" data-late-until="{{.UnixMilli}}" role="status"><span class="late-wait">Хүлээх хугацаа <b>{{$.LateLeft}}</b></span><span class="late-over">15 минут өнгөрсөн: 4 тоглогчтой баг 4v5 эсвэл auto-loss-оо сонгоно, зохион байгуулагч шийднэ</span></p>{{end}}{{end}}
+{{define "latescript"}}<script>
+  setInterval(() => {
+    document.querySelectorAll('[data-late-until]').forEach(el => {
+      const s = Math.max(0, Math.round((+el.dataset.lateUntil - Date.now()) / 1000));
+      el.classList.toggle('over', s === 0);
+      const b = el.querySelector('.late-wait b');
+      if (b) b.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    });
+  }, 1000);
+</script>{{end}}
+
 {{/* A match: a label line above the card (code, time or format, maps once played), then the two teams. */}}
 {{/* Whether the server a match was loaded on is reporting: its last word with the round and score, or a
      warning when it never spoke or went quiet. The admin page refreshes these lines as the server reports. */}}
@@ -217,6 +231,7 @@
 
 {{define "matchadmin"}}<div class="match-admin" id="ma{{.M.ID}}">
   {{template "matchcard" .M}}
+  {{template "late" .M}}
   {{if .M.Editable}}
   <details>
     <summary>{{if eq .M.Status "done"}}Үр дүн засах{{else}}Үр дүн оруулах{{end}}</summary>
@@ -288,6 +303,7 @@
       <p class="m-label"><span class="mcode">{{.M.Code}}</span><span>{{.M.Team1.Label}} — {{.M.Team2.Label}}</span><span>BO{{.M.BestOf}}</span>{{if .M.Live}}<a class="live-tag" href="/matches/{{.M.ID}}">Live</a>{{end}}</p>
       <div class="cmd"><code>{{.Command}}</code><button type="button" class="copy" data-command="{{.Command}}" aria-live="polite">Хуулах</button></div>
       {{template "livelink" .}}
+      {{template "late" .M}}
       {{with .Missing}}<p class="warn">Steam ID байхгүй тул MatchZy серверт оруулахгүй: {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
       {{with .M.Veto}}<div class="veto-admin">
         {{if .Done}}<p class="ok">Veto дууссан: {{range $i, $mp := .Plays}}{{if $i}} → {{end}}<b>{{maplabel $mp}}</b>{{end}}{{if .Served}} · серверт ачаалсан{{end}}</p>
@@ -394,6 +410,16 @@
     {{if $b.Opening}}
     <h2>1-р <em>тойрог</em></h2>
     <div class="g-matches">{{range $b.Opening}}{{template "matchadmin" (madmin . $csrf)}}{{end}}</div>
+    <details id="shift" class="slot-times">
+      <summary>Хуваарь хойшлуулах</summary>
+      <form method="post" action="/admin/bracket/shift" class="setup">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <p class="dim">Overtime эсвэл техникийн асуудлаас болж хуваарь хоцорвол: заасан цагаас хойших, тоглогдоогүй бүх тоглолт болон урьдчилан тавьсан цагуудыг хэдэн минутаар шилжүүлнэ. Дууссан тоглолт хөдлөхгүй. Veto-гийн хугацаа дагаж шилжинэ. Сөрөг тоо бичвэл урагшилна.</p>
+        <label class="shift-row"><span>Хэдэн цагаас</span><input type="datetime-local" name="from" required data-now></label>
+        <label class="shift-row"><span>Хэдэн минут</span><input type="number" name="minutes" min="-180" max="240" step="5" value="15" required></label>
+        <button class="btn">Хуваарь шилжүүлэх</button>
+      </form>
+    </details>
     {{with $b.SlotForms}}
     <details id="slot-times" class="slot-times"{{if not $b.Chance}} open{{end}}>
       <summary>Дараагийн тоглолтуудын цаг</summary>
@@ -504,6 +530,13 @@
       e.stopImmediatePropagation();
     }
   }, true);
+</script>
+{{template "latescript"}}
+<script>
+  document.querySelectorAll('input[data-now]').forEach(el => {
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+    if (!el.value) el.value = d.toISOString().slice(0, 16);
+  });
 </script>
 </body>
 </html>

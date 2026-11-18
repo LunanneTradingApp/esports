@@ -817,6 +817,16 @@
   .sb-tech b { color: var(--text); font-variant-numeric: tabular-nums; }
   .sb-tech .over, .sb-tech .over b { color: var(--red-text); }
   .sb-bomb.low { border-color: var(--red); color: var(--red-text); animation: pulse .5s ease-in-out infinite; }
+  /* The 15-minute wait past a match's start: amber while it runs, red once it is over. */
+  .late { display: flex; width: fit-content; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 10px auto 0; max-width: none; padding: 4px 12px; border: 1.5px solid #f0c05a; border-radius: 6px; color: #f0c05a; font-size: .85rem; font-weight: 800; }
+  .late b { color: #fff; font-variant-numeric: tabular-nums; }
+  .late .late-over { display: none; }
+  .late.over { border-color: var(--red); color: var(--red-text); }
+  .late.over .late-wait { display: none; }
+  .late.over .late-over { display: inline; }
+  .live-load .late { margin: 6px 0 0; }
+  .shift-row { display: grid; grid-template-columns: 9rem minmax(0, 16rem); align-items: center; gap: 12px; margin: 10px 0; }
+  .shift-row span { font-weight: 700; }
   /* The live scorebot, after HLTV's: one panel over the map's picture; a top bar with the round, the score in
      side colours and the bomb or pause; each team as a band in its side's colour with rows tinted the same,
      this round's dead faded out; the round history between the teams as bare marks in the winner's colour. */
