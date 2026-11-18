@@ -188,9 +188,9 @@ func TestMatchzyBestOfOne(t *testing.T) {
 	}
 	ts.event(t, token, map[string]any{"event": "map_picked", "matchid": id, "team": "decider", "map_name": "de_mirage", "map_number": 0})
 	ts.event(t, token, map[string]any{"event": "going_live", "matchid": id, "map_number": 0})
-	ts.event(t, token, map[string]any{"event": "round_end", "matchid": id, "map_number": 0, "round_number": 9, "round_time": 50000, "reason": 8,
+	ts.event(t, token, map[string]any{"event": "round_end", "matchid": id, "map_number": 0, "round_number": 8, "round_time": 50000, "reason": 8,
 		"winner": map[string]any{"side": "t", "team": "team1"}, "team1": statsTeam("A", 6, 9, 100), "team2": statsTeam("B", 3, 9, 200)})
-	ts.event(t, token, map[string]any{"event": "player_death", "matchid": id, "map_number": 0, "round_number": 10, "round_time": 3000,
+	ts.event(t, token, map[string]any{"event": "player_death", "matchid": id, "map_number": 0, "round_number": 9, "round_time": 3000,
 		"player":   map[string]any{"steamid": "200", "name": "B-0", "user_id": 3, "side": "ct", "is_bot": false},
 		"attacker": map[string]any{"steamid": "100", "name": "A-0", "user_id": 2, "side": "t", "is_bot": false},
 		"weapon":   map[string]any{"name": "ak47", "id": 7}, "headshot": true})
