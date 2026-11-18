@@ -115,3 +115,19 @@ func TestLateTimer(t *testing.T) {
 		t.Fatal("a late timer while the map is live")
 	}
 }
+
+// One organizer casts from GOTV and runs the server from the DatHost console: the admin page lists the MatchZy
+// commands a match may need, each ready to copy, with the console's css_ names.
+func TestConsoleCheatSheet(t *testing.T) {
+	ts, _, cookie, csrf := matchDayCup(t)
+	ts.post(t, "/admin/live/token", url.Values{"csrf": {csrf}}, cookie)
+	page := body(t, ts.get(t, "/admin/bracket", cookie))
+	if !strings.Contains(page, `id="console-cheats"`) {
+		t.Fatal("no console cheat sheet on the admin bracket")
+	}
+	for _, cmd := range []string{"css_start", "css_fp", "css_fup", "css_restore ", "css_asay ", "css_endmatch", "tv_status"} {
+		if !strings.Contains(page, fmt.Sprintf(`data-command="%s"`, cmd)) {
+			t.Errorf("cheat sheet lacks %q", cmd)
+		}
+	}
+}
