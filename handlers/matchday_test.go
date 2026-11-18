@@ -126,7 +126,8 @@ func TestConsoleCheatSheet(t *testing.T) {
 		t.Fatal("no console cheat sheet on the admin bracket")
 	}
 	for _, cmd := range []string{"css_start", "css_fp", "css_fup", "css_restore ", "css_asay ", "css_endmatch", "tv_status",
-		"status", "mp_backup_restore_list_files", "kickid ", "css_roundknife", "css_restart", "get5_endmatch "} {
+		"status", "mp_backup_restore_list_files", "kickid ", "css_roundknife", "css_restart", "get5_endmatch ",
+		"matchzy_addplayer ", "matchzy_removeplayer "} {
 		if !strings.Contains(page, fmt.Sprintf(`data-command="%s"`, cmd)) {
 			t.Errorf("cheat sheet lacks %q", cmd)
 		}
