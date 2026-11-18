@@ -29,6 +29,9 @@ type connectInfo struct {
 	Line    string       // the console line: connect host:port; password …
 	Steam   template.URL // steam://connect/host:port/password, which starts CS2 on the server
 	Secret  bool         // the line carries a password, so the page writes it hidden
+	// Waiting: the veto is done but the server still holds an earlier match; the card says so and carries
+	// neither address nor password, since joining now would only get the player kicked.
+	Waiting bool
 }
 
 // newConnect is the card for the cup's server; nil while no server is set.
@@ -46,8 +49,8 @@ func newConnect(cup models.Tournament) *connectInfo {
 	return c
 }
 
-// connectFor is the card viewer sees on match m: only the match's two teams and the organizers, only once the
-// veto is done (or the server took the match), and only until the match is decided.
+// connectFor is the card viewer sees on match m: only the match's two teams and the organizers, from the veto's
+// end until the match is decided. Until the organizer loads the match on the server it only says to wait.
 func (s *Server) connectFor(cup models.Tournament, m *matchView, viewer *models.Player) *connectInfo {
 	if viewer == nil || m.Status != models.MatchReady || m.Veto == nil || !(m.Veto.Done || m.Veto.Served) {
 		return nil
@@ -58,7 +61,11 @@ func (s *Server) connectFor(cup models.Tournament, m *matchView, viewer *models.
 	if !plays(m.Team1) && !plays(m.Team2) && !s.Admins[viewer.DiscordID] {
 		return nil
 	}
-	return newConnect(cup)
+	c := newConnect(cup)
+	if c != nil && !m.Veto.Served {
+		return &connectInfo{Waiting: true}
+	}
+	return c
 }
 
 // adminServer saves the cup's server address and password; an empty address takes the card off the pages.

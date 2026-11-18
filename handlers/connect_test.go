@@ -32,11 +32,13 @@ func (ts *testServer) memberLogin(t *testing.T, team *bracketTeam, i int) *http.
 	return cookie
 }
 
-// Once the veto is done, the match's players see the server as FACEIT's match room shows it: a Connect button
-// that starts the game on the server, and the console line to copy. Nobody else sees the password: not guests,
-// not other matches' players, not the stream's overlay.
+// Once the organizer has loaded the match on the server, its players see the server as FACEIT's match room shows
+// it: a Connect button that starts the game on the server, and the console line to copy. With the veto done but
+// the server still on an earlier match, the card says to wait, without the address or password: joining then
+// would only get them kicked. Nobody else sees the password: not guests, not other matches' players, not the
+// stream's overlay.
 func TestConnectCardForMatchPlayers(t *testing.T) {
-	ts, m, _, cookie, csrf := vetoCup(t, "1")
+	ts, m, token, cookie, csrf := vetoCup(t, "1")
 	if res := ts.setServer(t, cookie, csrf, "larkspur.dathost.net:26839", "secret77"); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("server settings: %d %s", res.StatusCode, body(t, res))
 	}
@@ -48,6 +50,18 @@ func TestConnectCardForMatchPlayers(t *testing.T) {
 		t.Fatal("the server shows before the veto is done")
 	}
 	ts.moves(t, m.ID, 0, bo1Bans...)
+
+	// Veto done, server not loaded with this match yet: wait.
+	for _, p := range []string{path, fmt.Sprintf("/matches/%d/board", m.ID)} {
+		page := body(t, ts.get(t, p, player))
+		if !strings.Contains(page, `id="connect"`) || !strings.Contains(page, "өмнөх тоглолт") {
+			t.Fatalf("no waiting card on %s", p)
+		}
+		if strings.Contains(page, "secret77") || strings.Contains(page, "steam://") || strings.Contains(page, "larkspur") {
+			t.Fatalf("the server shows on %s before the match is loaded", p)
+		}
+	}
+	ts.config(t, m.ID, token) // the organizer loads it
 
 	for name, c := range map[string]*http.Cookie{"team 1 captain": ts.memberLogin(t, m.Team1, 0), "team 2 player": player, "organizer": cookie} {
 		for _, p := range []string{path, fmt.Sprintf("/matches/%d/board", m.ID)} {
@@ -84,8 +98,9 @@ func TestConnectCardForMatchPlayers(t *testing.T) {
 
 // Without a password the line and the link carry the address alone; without an address there is no card.
 func TestConnectCardWithoutPassword(t *testing.T) {
-	ts, m, _, cookie, csrf := vetoCup(t, "1")
+	ts, m, token, cookie, csrf := vetoCup(t, "1")
 	ts.moves(t, m.ID, 0, bo1Bans...)
+	ts.config(t, m.ID, token)
 	path := fmt.Sprintf("/matches/%d", m.ID)
 	if page := body(t, ts.get(t, path, cookie)); strings.Contains(page, `id="connect"`) {
 		t.Fatal("a connect card with no server set")
