@@ -32,6 +32,9 @@ type connectInfo struct {
 	// Waiting: the veto is done but the server still holds an earlier match; the card says so and carries
 	// neither address nor password, since joining now would only get the player kicked.
 	Waiting bool
+	// Relay is the same server through the relay, offered under the Connect button for a high ping; nil when
+	// the organizer set none.
+	Relay *connectInfo
 }
 
 // newConnect is the card for the cup's server; nil while no server is set.
@@ -39,11 +42,19 @@ func newConnect(cup models.Tournament) *connectInfo {
 	if cup.ServerAddress == "" {
 		return nil
 	}
-	c := &connectInfo{Address: cup.ServerAddress, Line: "connect " + cup.ServerAddress,
-		Steam: template.URL("steam://connect/" + cup.ServerAddress)}
-	if cup.ServerPassword != "" {
-		c.Line += "; password " + cup.ServerPassword
-		c.Steam += template.URL("/" + cup.ServerPassword)
+	c := joinAt(cup.ServerAddress, cup.ServerPassword)
+	if cup.RelayAddress != "" {
+		c.Relay = joinAt(cup.RelayAddress, cup.ServerPassword)
+	}
+	return c
+}
+
+// joinAt is the Connect link and console line for one address of the server.
+func joinAt(address, password string) *connectInfo {
+	c := &connectInfo{Address: address, Line: "connect " + address, Steam: template.URL("steam://connect/" + address)}
+	if password != "" {
+		c.Line += "; password " + password
+		c.Steam += template.URL("/" + password)
 		c.Secret = true
 	}
 	return c
@@ -68,13 +79,18 @@ func (s *Server) connectFor(cup models.Tournament, m *matchView, viewer *models.
 	return c
 }
 
-// adminServer saves the cup's server address and password; an empty address takes the card off the pages.
+// adminServer saves the cup's server address, password and optional relay address; an empty address takes the
+// card off the pages.
 func (s *Server) adminServer(c fiber.Ctx) error {
 	address, password := strings.TrimSpace(c.FormValue("address")), strings.TrimSpace(c.FormValue("password"))
+	relay := strings.TrimSpace(c.FormValue("relay"))
 	if address == "" {
-		password = ""
+		password, relay = "", ""
 	} else if !serverAddress.MatchString(address) {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Серверийн хаягийг host:port хэлбэрээр бичнэ үү, жишээ нь larkspur.dathost.net:26839.")
+	}
+	if relay != "" && !serverAddress.MatchString(relay) {
+		return c.Status(fiber.StatusUnprocessableEntity).SendString("Relay-ийн хаягийг host:port хэлбэрээр бичнэ үү, жишээ нь 34.92.238.152:26839.")
 	}
 	if !serverPassword.MatchString(password) {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("Нууц үг 64 хүртэл тэмдэгт, зөвхөн латин үсэг, тоо, . _ - байна.")
@@ -84,10 +100,10 @@ func (s *Server) adminServer(c fiber.Ctx) error {
 		return err
 	}
 	if err := s.DB.Model(&models.Tournament{}).Where("id = ?", cup.ID).
-		Updates(map[string]any{"server_address": address, "server_password": password}).Error; err != nil {
+		Updates(map[string]any{"server_address": address, "server_password": password, "relay_address": relay}).Error; err != nil {
 		return err
 	}
-	log.Info().Str("organizer", organizer(c)).Str("address", address).Bool("password", password != "").Msg("Game server set")
+	log.Info().Str("organizer", organizer(c)).Str("address", address).Str("relay", relay).Bool("password", password != "").Msg("Game server set")
 	s.hub.notify(0)
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/admin/bracket#server")
 }
