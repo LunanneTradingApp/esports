@@ -69,6 +69,13 @@ func TestVetoEPTBestOfThree(t *testing.T) {
 		!slices.Equal(sides, []string{fmt.Sprintf("team%d_ct", lo), fmt.Sprintf("team%d_t", hi), "knife"}) {
 		t.Fatalf("bo3 %v %v", maps, sides)
 	}
+	// The board numbers the bans and picks 1–6: neither the order choice nor the side choices count.
+	want := map[string]int{"de_ancient": 1, "de_anubis": 2, "de_mirage": 3, "de_nuke": 4, "de_cache": 5, "de_dust2": 6, "de_inferno": 0}
+	for _, c := range v.Cards() {
+		if c.N != want[c.Map] {
+			t.Errorf("%s numbered %d, want %d", c.Map, c.N, want[c.Map])
+		}
+	}
 }
 
 // Past the deadline the site makes the order choice at random too, and the rest after it.

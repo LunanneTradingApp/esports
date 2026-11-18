@@ -443,7 +443,7 @@ func (s *Server) adminVetoDo(c fiber.Ctx, act func(tx *gorm.DB, m *matchView, v 
 type vetoCard struct {
 	Map        string
 	State      string // "open", "ban", "pick" or "decider"
-	N          int    // the step that banned or picked it, from 1; 0 when open
+	N          int    // which ban or pick it was, from 1; 0 when open
 	Side       int    // the team that banned or picked it
 	Random     bool   // the site made that step at the deadline
 	SideBy     int    // on a picked map: the team that chose its side
@@ -459,11 +459,11 @@ func (v *vetoView) Cards() []vetoCard {
 		cards[i] = vetoCard{Map: m, State: "open"}
 		at[m] = i
 	}
-	first := 0 // the order choice is no ban or pick: the board counts from the step after it
-	if len(v.Steps) > 0 && v.Steps[0].Action == "order" {
-		first = 1
-	}
+	k := 0 // the board numbers the bans and picks only: the order and side choices don't count
 	for n, s := range v.Steps {
+		if s.Action == "ban" || s.Action == "pick" {
+			k++
+		}
 		i, ok := at[s.Map]
 		if !ok {
 			continue
@@ -474,7 +474,7 @@ func (v *vetoView) Cards() []vetoCard {
 			c.SideBy, c.SideChoice = s.Side, s.Choice
 			continue
 		}
-		c.State, c.N, c.Side, c.Random = s.Action, s.N+1-first, s.Side, s.By == "random"
+		c.State, c.N, c.Side, c.Random = s.Action, k, s.Side, s.By == "random"
 	}
 	if v.Done {
 		for _, m := range v.Left {
