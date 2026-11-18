@@ -167,6 +167,7 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 	}); err != nil {
 		return err
 	}
+	s.hub.notify(m.ID) // the players' pages turn their waiting card into the Connect button
 	cfg := map[string]any{
 		"matchid":              m.ID,
 		"team1":                team1,
@@ -808,9 +809,10 @@ type matchPage struct {
 	Maps    []mapStats
 	OBS     bool
 	Version string
-	MySide  int    // 1 or 2 when the viewer captains that team of the match, for the veto; 0 otherwise
-	Admin   bool   // the viewer is an organizer, who can make the veto step for the team on turn
-	CSRF    string // the viewer's form token
+	MySide  int          // 1 or 2 when the viewer captains that team of the match, for the veto; 0 otherwise
+	Admin   bool         // the viewer is an organizer, who can make the veto step for the team on turn
+	CSRF    string       // the viewer's form token
+	Connect *connectInfo // the server to join, for the match's players and organizers once the veto is done
 }
 
 // Name is the label of the match's team 1 or 2; "" for a step neither team took, like the decider.
@@ -918,6 +920,10 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 			page.MySide, page.Admin = side, s.Admins[viewer.DiscordID]
 		}
 	}
+	page.Connect = s.connectFor(b.Tournament, m, viewer)
+	if page.Connect != nil {
+		page.Version += ".c" // the card appears when the server is set, not only when the match changes
+	}
 	return page, nil
 }
 
@@ -934,6 +940,9 @@ func (s *Server) matchPageHandler(c fiber.Ctx) error {
 	}
 	c.Set("Cache-Control", "no-cache")
 	page.OBS = c.Query("obs") == "1"
+	if page.OBS { // the stream's overlay never carries the password
+		page.Connect = nil
+	}
 	if session != nil {
 		page.CSRF = session.CSRFToken
 	}
@@ -955,6 +964,9 @@ func (s *Server) matchBoard(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusNoContent)
 	}
 	page.OBS = c.Query("obs") == "1"
+	if page.OBS { // the stream's overlay never carries the password
+		page.Connect = nil
+	}
 	if session != nil {
 		page.CSRF = session.CSRFToken
 	}

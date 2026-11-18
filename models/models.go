@@ -42,6 +42,10 @@ type Tournament struct {
 	// LiveToken lets the game server's MatchZy plugin load matches and send their events; empty until an
 	// organizer makes one.
 	LiveToken string `gorm:"not null;default:''" json:"-"`
+	// ServerAddress is the cup's game server as host:port, and ServerPassword its join password; a match's
+	// players see both on its page once the veto is done. Empty until an organizer sets them.
+	ServerAddress  string `gorm:"not null;default:''" json:"-"`
+	ServerPassword string `gorm:"not null;default:''" json:"-"`
 	// TeamsLockedAt is when an organizer locked team names and logos; nil while captains can change them.
 	TeamsLockedAt *time.Time
 

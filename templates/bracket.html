@@ -341,6 +341,13 @@
       </div>{{end}}
     </div>{{else}}<p class="dim">Одоогоор тоглоход бэлэн (хоёр баг нь тодорсон) тоглолт алга.</p>{{end}}
     {{else}}<p class="dim">Эхлээд token үүсгэнэ. Token нь серверээс ирэх мэдээллийг баталгаажуулна.</p>{{end}}
+    <form id="server" method="post" action="/admin/live/server" class="token-form server-form">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <label>Серверийн хаяг <input name="address" value="{{$b.Tournament.ServerAddress}}" placeholder="larkspur.dathost.net:26839" autocomplete="off" spellcheck="false"></label>
+      <label>Нууц үг <input name="password" type="password" value="{{$b.Tournament.ServerPassword}}" autocomplete="off" spellcheck="false"></label>
+      <button class="copy">Сервер хадгалах</button>
+      <span class="dim">Veto дуусмагц тухайн тоглолтын тоглогчид match page дээрээ Connect товч, connect мөрийг харна. Хаягийг хоосон хадгалбал карт алга болно. DatHost дээр нууц үгээ сольсон бол энд бас солино.</span>
+    </form>
     <form method="post" action="/admin/live/token" class="token-form">
       <input type="hidden" name="csrf" value="{{$csrf}}">
       <button class="copy">{{if $b.Tournament.LiveToken}}Шинэ token үүсгэх{{else}}Token үүсгэх{{end}}</button>
