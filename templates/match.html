@@ -159,25 +159,29 @@
   <div class="sr-maps">
     <h2 class="sr-h">Maps</h2>
     <ol class="veto-list">{{range $v.Steps}}<li><b>{{$p.Name .Side}}</b> {{if eq .Action "order"}}{{if eq .Choice "first"}}эхэлж хасахаар сонгосон{{else}}хоёрдугаарт хасахаар сонгосон{{end}}{{else}}{{if eq .Action "ban"}}хассан{{else if eq .Action "pick"}}сонгосон{{else}}эхлэх тал{{end}} {{maplabel .Map}}{{end}}{{if and .Choice (ne .Action "order")}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}{{if eq .By "random"}} <i>(санамсаргүй)</i>{{end}}</li>{{end}}{{range $v.Left}}<li>{{maplabel .}} үлдсэн</li>{{end}}</ol>
-    <ol class="strips">{{range $p.Strips}}<li class="strip-card">
+    <ol class="strips">{{range $p.Strips}}{{$st := .}}<li class="strip-card">
       <div class="strip is-{{.State}}">
         <img src="/media/map-{{.Map}}.webp" alt="" loading="lazy" decoding="async">
-        <span class="st-side">{{if eq .Pick 1}}<i>Pick</i>{{end}}<b>{{if eq .State "next"}}–{{else}}{{.Score1}}{{end}}</b></span>
         <span class="st-name">{{maplabel .Map}}{{if eq .State "live"}}<em>Live</em>{{else if and (eq .State "next") (eq .Pick 0)}}<small>{{if gt $p.M.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}} · тал Knife round-аар</small>{{end}}</span>
-        <span class="st-side r"><b>{{if eq .State "next"}}–{{else}}{{.Score2}}{{end}}</b>{{if eq .Pick 2}}<i>Pick</i>{{end}}</span>
       </div>
-      {{if or .Halves .Stats}}<p class="st-foot">{{with .Halves}}<span class="st-halves">({{.}})</span>{{end}}{{if .Stats}}<a class="st-stats" href="#map-{{.N}}">Stats</a>{{end}}</p>{{end}}
+      <div class="sc-row">
+        <span class="sc-team">{{with $p.M.Team1}}{{template "mono" .}}<b>{{.Label}}</b>{{end}}{{if eq .Pick 1}}<i class="sc-pick">Pick</i>{{end}}</span>
+        <b class="sc-score{{if eq .State "played"}}{{if gt .Score1 .Score2}} win{{else}} lose{{end}}{{end}}">{{if eq .State "next"}}–{{else}}{{.Score1}}{{end}}</b>
+        <span class="sc-mid">{{if .Stats}}<a class="st-stats" href="#map-{{.N}}">Stats</a>{{end}}{{with .Halves}}<span class="st-halves">({{range $i, $g := .}}{{if $i}}; {{end}}{{with $g.Label}}{{.}} {{end}}{{range $j, $h := $g.Scores}}{{if $j}} · {{end}}<b class="hs-{{$h.SideA}}">{{$h.A}}</b>:<b class="hs-{{$h.SideB}}">{{$h.B}}</b>{{end}}{{end}})</span>{{end}}</span>
+        <b class="sc-score{{if eq .State "played"}}{{if gt .Score2 .Score1}} win{{else}} lose{{end}}{{end}}">{{if eq .State "next"}}–{{else}}{{.Score2}}{{end}}</b>
+        <span class="sc-team r">{{if eq .Pick 2}}<i class="sc-pick">Pick</i>{{end}}{{with $p.M.Team2}}<b>{{.Label}}</b>{{template "mono" .}}{{end}}</span>
+      </div>
     </li>{{end}}</ol>
   </div>
   <div class="sr-side">
     <h2 class="sr-h">Мэдээлэл</h2>
     <dl class="sr-info">
-      <div><dt>Формат</dt><dd>Best of {{$p.M.BestOf}}</dd></div>
-      {{with $p.Stage}}<div><dt>Шат</dt><dd>{{.}}</dd></div>{{end}}
-      {{with $p.M.ScheduledAt}}<div><dt>Цаг</dt><dd>{{(ub .).Format "01.02 · 15:04"}}</dd></div>{{end}}
+      <div><dt><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8 1.8l6 3.2-6 3.2-6-3.2z"/><path d="M2 8l6 3.2L14 8M2 11l6 3.2 6-3.2"/></svg>Формат</dt><dd>Best of {{$p.M.BestOf}}</dd></div>
+      {{with $p.Stage}}<div><dt><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2h6v4a3 3 0 0 1-6 0zM5 3.5H2.5a2.5 2.5 0 0 0 2.6 2.9M11 3.5h2.5a2.5 2.5 0 0 1-2.6 2.9M8 9v3M5.5 14h5"/></svg>Шат</dt><dd>{{.}}</dd></div>{{end}}
+      {{with $p.M.ScheduledAt}}<div><dt><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>Цаг</dt><dd>{{(ub .).Format "01.02 · 15:04"}}</dd></div>{{end}}
     </dl>
     {{with $p.Watch}}<h2 class="sr-h">Үзэх</h2>
-    <a class="sr-watch" href="{{.}}" target="_blank" rel="noopener">{{if $p.StreamLive}}<span class="ms-dot" role="img" aria-label="Live"></span>{{end}}<b>LUNANNE</b><span>YouTube</span><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h7v7M13 3L4 12"/></svg></a>{{end}}
+    <a class="sr-watch" href="{{.}}" target="_blank" rel="noopener"><svg class="yt-mark" viewBox="0 0 24 17" width="24" height="17" aria-hidden="true"><rect width="24" height="17" rx="4.5" fill="#ff0000"/><path d="M9.6 4.8v7.4l6.4-3.7z" fill="#fff"/></svg><b>LUNANNE</b><span>YouTube</span>{{if $p.StreamLive}}<span class="sr-live"><span class="ms-dot" aria-hidden="true"></span>Live</span>{{end}}<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h7v7M13 3L4 12"/></svg></a>{{end}}
   </div>
 </section>{{end}}
 
