@@ -110,9 +110,15 @@ func (r roundMark) KindLabel() string {
 // Now is the round being played: one after the rounds played.
 func (v liveView) Now() int { return v.Round + 1 }
 
-// SideOf is the side the match's team plays now: from this round's latest kill by a player whose team is
-// known, else from the last round's winner; "" before anything tells.
+// During freeze time, project the last reported side to the round MatchZy has started.
+// A kill from a known player in that round is direct evidence of the current side.
 func (v liveView) SideOf(team int) string {
+	started := v.Round
+	for _, n := range v.Notes {
+		if n.Kind == "start" || n.Kind == "restore" {
+			started = max(started, n.Round)
+		}
+	}
 	teamOf := map[string]int{}
 	for _, l := range v.Lines {
 		teamOf[l.Steam] = l.Side
@@ -121,8 +127,8 @@ func (v liveView) SideOf(team int) string {
 		return map[string]string{"ct": "t", "t": "ct"}[side]
 	}
 	for _, k := range v.Kills { // newest first
-		if k.Round != v.Now() {
-			break
+		if k.Round != max(started, v.Now()) {
+			continue
 		}
 		for _, p := range [][2]string{{k.KSteam, k.KillerSide}, {k.VSteam, k.VictimSide}} {
 			if t, ok := teamOf[p[0]]; ok && p[1] != "" {
@@ -133,14 +139,33 @@ func (v liveView) SideOf(team int) string {
 			}
 		}
 	}
-	if len(v.Rounds) > 0 {
-		last := v.Rounds[len(v.Rounds)-1]
-		if last.Team == team {
-			return last.Side
+	for i := len(v.Rounds) - 1; i >= 0; i-- {
+		last := v.Rounds[i]
+		if last.N <= 0 || (last.Side != "ct" && last.Side != "t") || (last.Team != 1 && last.Team != 2) {
+			continue
 		}
-		return flip(last.Side)
+		side := last.Side
+		if last.Team != team {
+			side = flip(side)
+		}
+		if (sideSwapsBefore(started)-sideSwapsBefore(last.N))%2 != 0 {
+			side = flip(side)
+		}
+		return side
 	}
 	return ""
+}
+
+// MR12 / MR3: swap at regulation halftime and halfway through each overtime.
+// Entering a new overtime keeps the sides from the preceding round.
+func sideSwapsBefore(round int) int {
+	if round <= 12 {
+		return 0
+	}
+	if round < 28 {
+		return 1
+	}
+	return 2 + (round-28)/6
 }
 
 // bombTimer is how long the planted bomb ticks (the cup's mp_c4timer).

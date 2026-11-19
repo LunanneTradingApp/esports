@@ -90,6 +90,33 @@ func TestScorebotRoundsSidesDead(t *testing.T) {
 	}
 }
 
+func TestScorebotFreezeTimeSides(t *testing.T) {
+	for _, tc := range []struct {
+		round int
+		swap  bool
+	}{{12, false}, {13, true}, {24, false}, {25, false}, {28, true}, {31, false}, {34, true}, {40, true}} {
+		t.Run(fmt.Sprint(tc.round), func(t *testing.T) {
+			for _, old := range []string{"t", "ct"} {
+				other := map[string]string{"ct": "t", "t": "ct"}[old]
+				v := liveView{Round: tc.round - 1, Rounds: []roundMark{{N: tc.round - 1, Team: 2, Side: old}}}
+				if got := v.SideOf(2); got != old {
+					t.Fatalf("round end: got %s, want %s", got, old)
+				}
+				for _, kind := range []string{"start", "restore"} {
+					v.Notes = []liveNote{{Kind: kind, Round: tc.round}}
+					want1, want2 := other, old
+					if tc.swap {
+						want1, want2 = old, other
+					}
+					if a, b := v.SideOf(1), v.SideOf(2); a != want1 || b != want2 {
+						t.Fatalf("%s: sides %s/%s, want %s/%s", kind, a, b, want1, want2)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestScorebotRoundKinds(t *testing.T) {
 	for reason, want := range map[int]string{1: "bomb", 7: "defuse", 8: "kill", 9: "kill", 12: "time", 17: "kill"} {
 		if got := roundKind(reason); got != want {
