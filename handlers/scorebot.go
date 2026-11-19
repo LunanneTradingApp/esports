@@ -567,32 +567,23 @@ func renameLine(l *liveLine, players map[string]sitePlayer) {
 		return
 	}
 	l.Avatar = p.avatar
-	if p.Discord != "" {
-		l.Game = cmp.Or(p.Steam, l.Name)
-		if l.Name != "" && l.Name != l.Game && l.Name != p.Discord {
-			l.Alias = l.Name
-		}
-		l.Name = p.Discord
+	if p.Discord == "" {
+		return
 	}
-}
-
-// The event already supplies the game name. Add the registered identities for the match log.
-func (p sitePlayer) forLog(game string) sitePlayer {
-	if p.Steam == game {
-		p.Steam = ""
+	game := l.Name
+	if game == "" || game == p.Discord {
+		// MatchZy can send the roster name in place of the player's in-game name.
+		game = p.Steam
 	}
-	return p
+	if game != p.Discord {
+		l.Game = game
+	}
+	l.Name = p.Discord
 }
 
 func (v *liveView) rename(players map[string]sitePlayer) {
 	for i := range v.Lines {
 		renameLine(&v.Lines[i], players)
-	}
-	for i := range v.Kills {
-		k := &v.Kills[i]
-		k.KProfile = players[k.KSteam].forLog(k.Killer)
-		k.VProfile = players[k.VSteam].forLog(k.Victim)
-		k.AsProfile = players[k.AsSteam].forLog(k.Assister)
 	}
 }
 

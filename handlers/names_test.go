@@ -8,22 +8,19 @@ import (
 	"lunanne-esports/models"
 )
 
-func TestMatchShowsBothNamesWhenIdentical(t *testing.T) {
+func TestMatchUsesSteamNameWhenEventRepeatsDiscord(t *testing.T) {
 	ts, m, _ := scoreCup(t)
 	ts.DB.Model(&models.Player{}).Where("id = ?", m.Team1.Members[0].PlayerID).
 		Updates(map[string]any{"steam_id": "100", "discord_name": "A-0", "steam_name": "A-0"})
-	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
-	for _, want := range []string{`<small class="ign">Steam · A-0</small>`, `<small class="gl-discord">Discord · A-0</small>`} {
-		if !strings.Contains(page, want) {
-			t.Fatalf("missing name in match page: %s", want)
-		}
+	path := fmt.Sprintf("/matches/%d", m.ID)
+	page := body(t, ts.get(t, path))
+	if !strings.Contains(page, `<td class="who">A-0</td>`) {
+		t.Fatal("the player should appear once when the names match")
 	}
 	ts.DB.Model(&models.Player{}).Where("steam_id = ?", "100").Update("steam_name", "<ding>")
-	page = body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
-	for _, class := range []string{"ign", "gl-discord"} {
-		if !strings.Contains(page, `<small class="`+class+`">Steam · &lt;ding&gt;</small>`) {
-			t.Fatalf("registered Steam name missing from %s", class)
-		}
+	page = body(t, ts.get(t, path))
+	if !strings.Contains(page, `<td class="who">A-0<small class="ign">&lt;ding&gt;</small></td>`) {
+		t.Fatal("missing the distinct Steam name under the site name")
 	}
 }
 
@@ -67,7 +64,7 @@ func TestLiveNamesFromSite(t *testing.T) {
 	ts, m, token := scoreCup(t)
 	var p models.Player
 	ts.DB.First(&p, m.Team1.Members[0].PlayerID)
-	ts.DB.Model(&p).Updates(map[string]any{"steam_id": "100", "discord_name": "Site Name"})
+	ts.DB.Model(&p).Updates(map[string]any{"steam_id": "100", "discord_name": "Site Name", "steam_name": "Old profile name"})
 	ts.event(t, token, kill(m.ID, 2, "100", "A-0", "ct", "200", "B-0", "t"))
 	v := ts.liveOf(t, m.ID)
 	var line liveLine

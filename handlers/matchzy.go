@@ -357,8 +357,7 @@ type liveLine struct {
 	FirstKills  int    `json:"fk"`
 	FirstDeaths int    `json:"fd"`
 	Multi       [5]int `json:"multi"` // rounds with 1…5 kills
-	Game        string `json:"-"`     // Steam profile name, falling back to the match event
-	Alias       string `json:"-"`     // distinct name seen in this match
+	Game        string `json:"-"`     // the in-game (Steam) name, when the site shows another
 	Avatar      string `json:"-"`     // the player's picture on the site, for the live roster
 }
 
@@ -418,26 +417,25 @@ func (l liveLine) Good() bool { return l.rating() >= 1.0 }
 
 // liveKill is one kill of the feed.
 type liveKill struct {
-	KProfile, VProfile, AsProfile sitePlayer `json:"-"`
-	Killer                        string     `json:"killer"`
-	KillerSide                    string     `json:"ks"` // "ct", "t" or "" for the world
-	Victim                        string     `json:"victim"`
-	VictimSide                    string     `json:"vs"`
-	Weapon                        string     `json:"weapon"`
-	Headshot                      bool       `json:"hs"`
-	Round                         int        `json:"round"`
-	WeaponID                      string     `json:"wid,omitempty"` // the game's name, for the icon: ak47, m4a1_silencer
-	NoScope                       bool       `json:"ns,omitempty"`
-	Smoke                         bool       `json:"sm,omitempty"`
-	Blind                         bool       `json:"bl,omitempty"`
-	Wall                          bool       `json:"wb,omitempty"`
-	Assister                      string     `json:"as,omitempty"`
-	AsSteam                       string     `json:"ast,omitempty"`
-	AssistSide                    string     `json:"ass,omitempty"`
-	Flash                         bool       `json:"fa,omitempty"` // the assist was a flash
-	At                            int64      `json:"at,omitempty"` // when the site heard of it, for the game log's order
-	KSteam                        string     `json:"kst,omitempty"`
-	VSteam                        string     `json:"vst,omitempty"`
+	Killer     string `json:"killer"`
+	KillerSide string `json:"ks"` // "ct", "t" or "" for the world
+	Victim     string `json:"victim"`
+	VictimSide string `json:"vs"`
+	Weapon     string `json:"weapon"`
+	Headshot   bool   `json:"hs"`
+	Round      int    `json:"round"`
+	WeaponID   string `json:"wid,omitempty"` // the game's name, for the icon: ak47, m4a1_silencer
+	NoScope    bool   `json:"ns,omitempty"`
+	Smoke      bool   `json:"sm,omitempty"`
+	Blind      bool   `json:"bl,omitempty"`
+	Wall       bool   `json:"wb,omitempty"`
+	Assister   string `json:"as,omitempty"`
+	AsSteam    string `json:"ast,omitempty"`
+	AssistSide string `json:"ass,omitempty"`
+	Flash      bool   `json:"fa,omitempty"` // the assist was a flash
+	At         int64  `json:"at,omitempty"` // when the site heard of it, for the game log's order
+	KSteam     string `json:"kst,omitempty"`
+	VSteam     string `json:"vst,omitempty"`
 }
 
 // vetoStep is one ban, pick or side choice.
@@ -1017,7 +1015,6 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 			if l.MapNumber+1 == page.Maps[i].N {
 				page.Maps[i].Hist = newLiveView(models.LiveMatch{Phase: "done", Map: rawMap[page.Maps[i].N], Rounds: l.Rounds, Kills: l.Kills, Notes: l.Notes})
 				page.Maps[i].Hist.whole = true
-				page.Maps[i].Hist.rename(names)
 			}
 		}
 		g := gameAt(m.Games, page.Maps[i].N)
