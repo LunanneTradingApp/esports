@@ -734,25 +734,59 @@
 
   /* The series, as HLTV lays it out: the veto and the maps on the left, information and where to watch on the
      right; one column on a phone. */
-  .series { margin-top: 24px; display: grid; gap: 22px; }
+  .series { margin-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
   @media (min-width: 900px) { .series { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; } }
   .sr-maps, .sr-side { display: grid; gap: 10px; align-content: start; }
   .sr-side .sr-h + * { margin-bottom: 12px; }
   .sr-h { margin: 0; font-size: 1rem; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
   .strip-card { display: grid; }
-  .st-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; max-width: none; padding: 6px 12px; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); border-top: 0; color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
+  .strip-card .strip { grid-template-columns: minmax(0, 1fr); justify-items: center; min-height: 58px; }
+  /* The card's row, as HLTV's: logo and name, the score green for the winner and red for the loser, the
+     STATS link and the half scores between, each half coloured by the side the team played (CT blue, T yellow). */
+  .sc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr); align-items: center; gap: 10px 12px; padding: 8px 12px; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+  .sc-team { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .sc-team.r { justify-content: flex-end; text-align: right; }
+  .sc-team b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; font-weight: 800; }
+  .sc-team .mono { flex: none; width: 24px; height: 24px; }
+  .sc-pick { flex: none; padding: 0 6px; border-radius: 3px; background: #3b4b63; color: #fff; font-size: .6rem; font-style: normal; font-weight: 900; letter-spacing: .08em; line-height: 17px; text-transform: uppercase; }
+  .sc-score { min-width: 1.6em; text-align: center; font-size: 1.35rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .sc-score.win { color: #3ddc84; }
+  .sc-score.lose { color: #ff5a5a; }
+  .sc-mid { display: grid; justify-items: center; gap: 4px; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .st-halves b { font-weight: 800; }
+  .hs-ct { color: #5aa9ff; }
+  .hs-t { color: #f0c05a; }
+  .hs-part { white-space: nowrap; }
+  @media (max-width: 600px) {
+    .sc-team b { display: none; }
+    /* teams and scores on one line, STATS and the half scores on the next, so a long overtime never sits on
+       the logos */
+    .sc-row { grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-areas: "t1 s1 . s2 t2" "mid mid mid mid mid"; gap: 6px 10px; padding: 8px 10px; }
+    .sc-row > :nth-child(1) { grid-area: t1; }
+    .sc-row > :nth-child(2) { grid-area: s1; }
+    .sc-row > :nth-child(3) { grid-area: mid; }
+    .sc-row > :nth-child(4) { grid-area: s2; }
+    .sc-row > :nth-child(5) { grid-area: t2; }
+    .sc-mid { grid-auto-flow: column; justify-content: center; align-items: center; gap: 8px; }
+    .sc-score { font-size: 1.15rem; }
+    .sc-mid { white-space: normal; text-align: center; } /* a long overtime line breaks between halves, not over the logos */
+    .sc-pick { padding: 0 4px; font-size: .55rem; }
+  }
   .st-halves { font-weight: 700; }
-  .st-stats { margin-left: auto; padding: 2px 8px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-size: .7rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; }
+  .st-stats { padding: 2px 8px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-size: .7rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; }
   .st-stats:hover { background: var(--ink); }
   .sr-info { display: grid; gap: 0; margin: 0; padding: 4px 14px; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
   .sr-info div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.06); font-size: .88rem; }
   .sr-info div:first-child { border-top: 0; }
-  .sr-info dt { color: var(--muted); }
+  .sr-info dt { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .sr-info dt svg { color: var(--muted); opacity: .8; }
   .sr-info dd { margin: 0; font-weight: 800; text-align: right; }
   .sr-watch { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); color: var(--text); text-decoration: none; font-size: .9rem; }
   .sr-watch:hover { box-shadow: inset 0 0 0 1px var(--red); }
   .sr-watch span:not(.ms-dot) { color: var(--muted); }
-  .sr-watch svg { margin-left: auto; color: var(--muted); }
+  .sr-watch > svg:last-child { margin-left: auto; color: var(--muted); }
+  .sr-watch .yt-mark { flex: none; }
+  .sr-live { display: inline-flex; align-items: center; gap: 6px; color: #ff6b6b !important; font-size: .72rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
   .strips { list-style: none; display: grid; gap: 8px; }
   .strip { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 76px; padding: 0 18px; overflow: hidden; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
   .strip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
@@ -760,11 +794,6 @@
   .strip > span { position: relative; }
   .strip.is-next img { filter: grayscale(.7) brightness(.55); }
   .strip.is-live { box-shadow: inset 0 0 0 2px var(--red); }
-  .st-side { display: flex; align-items: center; gap: 10px; }
-  .st-side.r { justify-content: flex-end; }
-  .st-side b { font-size: 1.7rem; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; line-height: 1; }
-  .is-next .st-side b { color: var(--muted); }
-  .st-side i { padding: 0 6px; background: rgba(255,255,255,.14); color: #fff; font-size: .62rem; font-style: normal; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; line-height: 18px; }
   .st-name { display: grid; justify-items: center; gap: 2px; text-align: center; font-size: 1.15rem; font-weight: 900; font-style: italic; text-transform: uppercase; text-shadow: 0 2px 10px rgba(0,0,0,.5); }
   .st-name em, .st-name small { font-style: normal; font-size: .62rem; font-weight: 900; letter-spacing: .1em; text-shadow: none; }
   .st-name em { padding: 0 7px; background: var(--red); color: #fff; line-height: 18px; }
@@ -999,7 +1028,6 @@
   .gl-box > li:first-child { margin-top: 0; }
   @media (max-width: 600px) {
     .strip { min-height: 64px; padding: 0 12px; }
-    .st-side b { font-size: 1.35rem; }
     .st-name { font-size: 1rem; }
   }
 

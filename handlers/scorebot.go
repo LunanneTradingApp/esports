@@ -245,45 +245,87 @@ type mapStrip struct {
 	State          string // "played", "live" or "next"
 	Score1, Score2 int
 	Pick           int // the team that picked it; 0 for the map left over
-	Halves         string // the half scores, «8:4; 5:0», as HLTV writes them under a map; "" without a round history
+	Halves         []halfPart // the half scores, «(8:4; 5:0)» under the map as HLTV writes them; nil without a round history
 	Stats          bool   // the page has the map's stats lower down, for the card's STATS link
 }
 
-// halfLine is a map's half scores from its round history: «8:4; 5:0», with each overtime as «OT1 2:1 · 1:2».
-func halfLine(v *liveView) string {
-	line, _, _ := halfScores(v)
-	return line
+// sideScore is one half's score with the side team 1 played in it ("ct", "t", or "" when unknown), so the
+// card colours each number by its team's side, as HLTV does.
+type sideScore struct {
+	A, B  int
+	SideA string
 }
 
-// halfScores is halfLine with the rounds each team won in it, to check the line against the map's score.
-func halfScores(v *liveView) (line string, won1, won2 int) {
+// SideB is the side team 2 played in the half.
+func (s sideScore) SideB() string { return map[string]string{"ct": "t", "t": "ct"}[s.SideA] }
+
+// halfPart is one label of a map's half scores: a regulation half, or an overtime with both its halves.
+type halfPart struct {
+	Label  string // "" for a regulation half, «OT1», «OT2»… for an overtime
+	Scores []sideScore
+}
+
+// halfParts are a map's half scores from its round history, each with the side team 1 played; nil without one.
+func halfParts(v *liveView) []halfPart {
 	if v == nil || len(v.Rounds) == 0 {
-		return "", 0, 0
+		return nil
 	}
-	var parts []string
-	for i, g := range roundHist(nil, nil, v).Groups() {
-		var sc []string
-		for _, h := range g.Scores {
-			sc = append(sc, fmt.Sprintf("%d:%d", h[0], h[1]))
-			won1, won2 = won1+h[0], won2+h[1]
+	h := roundHist(nil, nil, v)
+	sides := make([]string, len(h.Halves))
+	for _, r := range v.Rounds {
+		i := histHalf(r.N)
+		if i < 0 || i >= len(sides) || sides[i] != "" || (r.Side != "ct" && r.Side != "t") {
+			continue
 		}
-		if i < 2 {
-			parts = append(parts, strings.Join(sc, " · "))
-		} else {
-			parts = append(parts, g.Name+" "+strings.Join(sc, " · "))
+		switch r.Team {
+		case 1:
+			sides[i] = r.Side
+		case 2:
+			sides[i] = map[string]string{"ct": "t", "t": "ct"}[r.Side]
 		}
 	}
-	return strings.Join(parts, "; "), won1, won2
+	var out []halfPart
+	for i, sc := range h.Halves {
+		s := sideScore{A: sc[0], B: sc[1], SideA: sides[i]}
+		switch {
+		case i < 2:
+			out = append(out, halfPart{Scores: []sideScore{s}})
+		case i%2 == 0:
+			out = append(out, halfPart{Label: fmt.Sprintf("OT%d", i/2), Scores: []sideScore{s}})
+		default:
+			out[len(out)-1].Scores = append(out[len(out)-1].Scores, s)
+		}
+	}
+	return out
 }
 
-// halvesFor is the half line only when it adds up to the score on the card: a result re-entered by hand or a
-// lost round report would otherwise put two different scores side by side.
-func halvesFor(v *liveView, score1, score2 int) string {
-	line, w1, w2 := halfScores(v)
-	if w1 != score1 || w2 != score2 {
-		return ""
+// halfLine is a map's half scores as text: «8:4; 5:0», with each overtime as «OT1 2:1 · 1:2».
+func halfLine(v *liveView) string {
+	var parts []string
+	for _, p := range halfParts(v) {
+		var sc []string
+		for _, s := range p.Scores {
+			sc = append(sc, fmt.Sprintf("%d:%d", s.A, s.B))
+		}
+		parts = append(parts, strings.TrimSpace(p.Label+" "+strings.Join(sc, " · ")))
 	}
-	return line
+	return strings.Join(parts, "; ")
+}
+
+// halvesFor is the half scores only when they add up to the score on the card: a result re-entered by hand or
+// a lost round report would otherwise put two different scores side by side.
+func halvesFor(v *liveView, score1, score2 int) []halfPart {
+	parts := halfParts(v)
+	w1, w2 := 0, 0
+	for _, p := range parts {
+		for _, s := range p.Scores {
+			w1, w2 = w1+s.A, w2+s.B
+		}
+	}
+	if len(parts) == 0 || w1 != score1 || w2 != score2 {
+		return nil
+	}
+	return parts
 }
 
 // Strips are the series' maps from the web veto; none before the veto is finished.

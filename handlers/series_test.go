@@ -10,11 +10,26 @@ import (
 	"lunanne-esports/models"
 )
 
-// rounds makes a map's round history from the winners in order (1 or 2), team 1 on CT in the first half.
+// rounds makes a map's round history from the winners in order (1 or 2): team 1 on CT in the first half, T in
+// the second, and in overtime the second half's sides first, then swapped every three rounds.
 func rounds(winners ...int) []roundMark {
 	var out []roundMark
 	for i, w := range winners {
-		out = append(out, roundMark{N: i + 1, Team: w, Side: "ct", Kind: "kill"})
+		n := i + 1
+		side1 := "ct"
+		switch {
+		case n > 24:
+			if ((n-25)/3)%2 == 0 {
+				side1 = "t"
+			}
+		case n > 12:
+			side1 = "t"
+		}
+		side := side1
+		if w == 2 {
+			side = map[string]string{"ct": "t", "t": "ct"}[side1]
+		}
+		out = append(out, roundMark{N: n, Team: w, Side: side, Kind: "kill"})
 	}
 	return out
 }
@@ -62,8 +77,8 @@ func TestStripHalvesOnPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
-	if !strings.Contains(page, "(8:4; 5:0)") {
-		t.Fatal("no half scores on the map card")
+	if !strings.Contains(page, `<b class="hs-ct">8</b>:<b class="hs-t">4</b>`) || !strings.Contains(page, `<b class="hs-t">5</b>:<b class="hs-ct">0</b>`) {
+		t.Fatal("no half scores on the map card, coloured by the side each team played")
 	}
 	if !strings.Contains(page, `href="#map-1"`) || !strings.Contains(page, `id="map-1"`) {
 		t.Fatal("no STATS link to the map's stats")
@@ -121,10 +136,53 @@ func TestStripHalvesMustMatchScore(t *testing.T) {
 	ts.DB.Create(&models.MapLog{MatchID: m.ID, MapNumber: 0, Rounds: string(raw), Kills: "[]", Notes: "[]"})
 	ts.DB.Create(&models.MapStat{MatchID: m.ID, MapNumber: 0, Map: "de_mirage", Steam: "76561198000000001", Name: "p", Side: 1, Rounds: 22, Kills: 10})
 	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
-	if strings.Contains(page, "(8:4; 5:0)") {
+	if strings.Contains(page, `class="hs-ct">8<`) {
 		t.Fatal("half scores that contradict the 13:9 on the card")
 	}
 	if !strings.Contains(page, `href="#map-1"`) {
 		t.Fatal("the STATS link went with the half scores")
+	}
+}
+
+// Each half's score is coloured by the side each team played in it, as HLTV does: CT blue, T yellow.
+func TestHalfSides(t *testing.T) {
+	reg := append(append(repeat(1, 8), repeat(2, 4)...), repeat(1, 5)...)
+	parts := halfParts(&liveView{Rounds: rounds(reg...)})
+	if len(parts) != 2 || parts[0].Scores[0] != (sideScore{A: 8, B: 4, SideA: "ct"}) || parts[1].Scores[0] != (sideScore{A: 5, B: 0, SideA: "t"}) {
+		t.Fatalf("regulation %+v", parts)
+	}
+	ot := append(append(append(repeat(1, 6), repeat(2, 6)...), append(repeat(1, 6), repeat(2, 6)...)...), 1, 1, 2, 2, 1, 2)
+	parts = halfParts(&liveView{Rounds: rounds(ot...)})
+	if len(parts) != 3 || parts[2].Label != "OT1" || parts[2].Scores[0].SideA != "t" || parts[2].Scores[1].SideA != "ct" {
+		t.Fatalf("overtime %+v", parts)
+	}
+}
+
+// The map card's row, as HLTV's: each team's logo and name, its score green for the winner and red for the
+// loser, and the pick on the team that picked the map.
+func TestMapCardRow(t *testing.T) {
+	ts, m, token, cookie, csrf := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	ts.config(t, m.ID, token)
+	ts.result(t, cookie, csrf, m.ID, url.Values{"a1": {"13"}, "b1": {"4"}})
+	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
+	card := page[strings.Index(page, `class="strip-card"`):]
+	card = card[:strings.Index(card, "</li>")]
+	if !strings.Contains(card, `class="sc-row"`) || !strings.Contains(card, m.Team1.Label) || !strings.Contains(card, m.Team2.Label) {
+		t.Fatal("no team row under the map")
+	}
+	if !strings.Contains(card, `class="sc-score win">13<`) || !strings.Contains(card, `class="sc-score lose">4<`) {
+		t.Fatal("scores not marked by winner and loser")
+	}
+}
+
+// The Watch row carries YouTube's mark.
+func TestWatchIcon(t *testing.T) {
+	ts, m, token, cookie, csrf := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	ts.config(t, m.ID, token)
+	ts.setStream(t, cookie, csrf, "https://youtu.be/dQw4w9WgXcQ")
+	if page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID))); !strings.Contains(page, `class="yt-mark"`) {
+		t.Fatal("no YouTube mark in the Watch box")
 	}
 }
