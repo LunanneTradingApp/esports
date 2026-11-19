@@ -3,8 +3,12 @@
 {{define "match"}}{{template "top" "Тоглолт"}}
 <body{{if .OBS}} class="obs obs-match"{{end}}>
 {{if not .OBS}}<header class="bar">{{template "brand"}}<nav><a href="/bracket">Bracket</a><a href="/players">Тоглогчид</a></nav></header>{{end}}
-<main class="wide">
+<main class="wide{{if not .OBS}} has-stream{{end}}">
   {{template "matchboard" .}}
+  {{if not .OBS}}<section id="mstream" class="mstream" aria-label="Шууд дамжуулалт"{{if not .StreamLive}} hidden{{end}}>
+    <div class="ms-frame">{{if .StreamLive}}<iframe src="{{.Stream}}" title="Шууд дамжуулалт · YouTube" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>{{end}}</div>
+    <p class="ms-label"><span class="ms-dot" aria-hidden="true"></span>Шууд дамжуулалт · YouTube</p>
+  </section>{{end}}
 </main>
 <script src="/static/htmx.min.js"></script>
 {{template "sfx"}}
@@ -27,6 +31,22 @@
       was = now;
     });
   })();
+  // The stream: the board says whether the match is live; the video goes in once when it turns live and out
+  // when it stops, outside the board, so a refresh never restarts it.
+  document.addEventListener('htmx:afterSettle', () => {
+    const s = document.getElementById('mstream'), b = document.getElementById('mboard');
+    if (!s || !b) return;
+    const src = b.dataset.stream || '', live = b.dataset.live === 'true' && src !== '';
+    const frame = s.querySelector('.ms-frame'), cur = frame.querySelector('iframe');
+    if (live && (!cur || cur.getAttribute('src') !== src)) { // a changed link replaces the video
+      const f = document.createElement('iframe');
+      f.src = src; f.title = 'Шууд дамжуулалт · YouTube';
+      f.allow = 'autoplay; encrypted-media; picture-in-picture'; f.allowFullscreen = true;
+      f.referrerPolicy = 'strict-origin-when-cross-origin'; // the site sends none; YouTube refuses an embed without it
+      frame.replaceChildren(f);
+    } else if (!live) frame.replaceChildren();
+    s.hidden = !live;
+  });
   // The server says when this match changes; the board fetches itself at once (its polling is the fallback).
   if (window.EventSource) {
     new EventSource('/live?match={{.M.ID}}').addEventListener('change', () => {
@@ -152,7 +172,7 @@
      headshot. */}}
 {{define "kicon"}}<svg class="ki ki-{{.}}" viewBox="0 0 16 16" width="13" height="13" role="img" aria-label="{{if eq . "blind"}}Сохор байхдаа{{else if eq . "flash"}}Flash-аар туслав{{else if eq . "noscope"}}No-scope{{else if eq . "smoke"}}Утаан дундуур{{else if eq . "wall"}}Хана нэвт{{else}}Headshot{{end}}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{{if eq . "blind"}}<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path d="M2.5 2.5l11 11"/>{{else if eq . "flash"}}<path d="M9.5 1.5L4 9h4l-1.5 5.5L12 7H8z"/>{{else if eq . "noscope"}}<circle cx="8" cy="8" r="5.5"/><path d="M8 4v2M8 10v2M4 8h2M10 8h2M3 13L13 3"/>{{else if eq . "smoke"}}<path d="M4.5 12.5h7a3 3 0 0 0 .4-6A3.8 3.8 0 0 0 4.6 6 3.3 3.3 0 0 0 4.5 12.5z"/>{{else if eq . "wall"}}<path d="M6 2v12M6 5h0M6 8h0M6 11h0"/><path d="M2 8h12M11 5l3 3-3 3"/>{{else}}<circle cx="8" cy="8" r="4.5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/>{{end}}</svg>{{end}}
 
-{{define "matchboard"}}{{$p := .}}{{$m := .M}}<div id="mboard" class="mboard"{{if eq $m.Status "ready"}} hx-get="/matches/{{$m.ID}}/board?v={{.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="refresh, every {{if or $m.Live (and $m.Veto $m.Veto.Turn)}}10s{{else}}30s{{end}}" hx-swap="outerHTML"{{end}}>
+{{define "matchboard"}}{{$p := .}}{{$m := .M}}<div id="mboard" class="mboard" data-live="{{.StreamLive}}" data-stream="{{.Stream}}"{{if eq $m.Status "ready"}} hx-get="/matches/{{$m.ID}}/board?v={{.Version}}{{if .OBS}}&amp;obs=1{{end}}" hx-trigger="refresh, every {{if or $m.Live (and $m.Veto $m.Veto.Turn)}}10s{{else}}30s{{end}}" hx-swap="outerHTML"{{end}}>
   <section class="mhead">
     <p class="m-label">{{with $m.Live}}<span class="live-tag">{{if .Paused}}Пауз{{else if and (eq .Phase "veto") $m.Veto $m.Veto.Done}}Warmup{{else if eq .Phase "veto"}}Veto{{else}}Live{{end}}</span>{{end}}<a class="mcode" href="/bracket#m{{$m.ID}}">{{$m.Code}}</a><span>BO{{$m.BestOf}}</span>{{with $m.ScheduledAt}}<span>{{(ub .).Format "01.02 · 15:04"}}</span>{{end}}</p>
     <div class="mh-row">

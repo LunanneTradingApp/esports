@@ -861,6 +861,24 @@
   .cn-line code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; color: var(--text); }
   .cn-line .copy { flex: none; }
   .cn-help { margin: 12px 0 0; max-width: none; color: var(--muted); font-size: .82rem; line-height: 1.5; }
+  /* The stream sits under the score: the board's sections become the page's own items, so the video, which
+     stays outside the board that refreshes, can be ordered between the header and the rest. */
+  main.has-stream { display: flex; flex-direction: column; }
+  main.has-stream > .mboard { display: contents; }
+  main.has-stream > .mboard > * { order: 2; }
+  main.has-stream > .mboard > .mhead { order: 0; }
+  /* A flex column does not collapse margins: the board's tucks become plain top margins, giving the same
+     gaps as before (16 under the header, 8 between voice and server card, 24 before what follows). */
+  main.has-stream > .mboard > :is(.mhead, .voice, .connect) { margin-bottom: 0; }
+  main.has-stream > .mboard > :is(.voice, .connect) { margin-top: 16px; }
+  main.has-stream > .mboard > .voice + .connect { margin-top: 8px; }
+  main.has-stream > .mboard > p { margin-top: 24px; }
+  .mstream { order: 1; margin: 24px 0 0; }
+  .mstream[hidden] { display: none; }
+  .ms-frame { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+  .ms-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .ms-label { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; max-width: none; color: var(--muted); font-size: .82rem; font-weight: 700; }
+  .ms-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff3b3b; box-shadow: 0 0 0 3px rgba(255,59,59,.2); }
   .cn-alt { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
   .cn-alt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; max-width: none; color: var(--muted); font-size: .85rem; }
   .cn-alt-head b { color: var(--text); font-weight: 800; }

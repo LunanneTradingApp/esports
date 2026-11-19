@@ -50,6 +50,9 @@ type Tournament struct {
 	// whose ISP takes a long road to ServerAddress (Univision's goes through Singapore). Same password. Empty
 	// when there is none.
 	RelayAddress string `gorm:"not null;default:''" json:"-"`
+	// StreamURL is the cup's YouTube stream (a video link or a channel ID); match pages embed it while their
+	// match is live. Empty when there is none.
+	StreamURL string `gorm:"not null;default:''" json:"-"`
 	// TeamsLockedAt is when an organizer locked team names and logos; nil while captains can change them.
 	TeamsLockedAt *time.Time
 
