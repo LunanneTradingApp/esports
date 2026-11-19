@@ -428,15 +428,30 @@ type histView struct {
 	Played int // the last round played; 0 before the first
 }
 
-// HalfName names half i under the history: the two halves, then each overtime half.
-func (h histView) HalfName(i int) string {
-	switch i {
-	case 0:
-		return "1-р хагас"
-	case 1:
-		return "2-р хагас"
+// halfGroup is one label under the history: a regulation half with its score, or an overtime with the scores of
+// its halves of three.
+type halfGroup struct {
+	Name   string
+	Scores [][2]int
+}
+
+// Groups are the labels under the history: the two halves, then each overtime with both its halves, so a map
+// that went to a second overtime reads «OT1 2:1 · 1:2», «OT2 2:1 · 2:0».
+func (h histView) Groups() []halfGroup {
+	var out []halfGroup
+	for i, sc := range h.Halves {
+		switch {
+		case i == 0:
+			out = append(out, halfGroup{Name: "1-р хагас", Scores: [][2]int{sc}})
+		case i == 1:
+			out = append(out, halfGroup{Name: "2-р хагас", Scores: [][2]int{sc}})
+		case i%2 == 0:
+			out = append(out, halfGroup{Name: fmt.Sprintf("OT%d", i/2), Scores: [][2]int{sc}})
+		default:
+			out[len(out)-1].Scores = append(out[len(out)-1].Scores, sc)
+		}
 	}
-	return fmt.Sprintf("OT %d", i-1)
+	return out
 }
 
 // histHalf is the half a round belongs to: 0 and 1 in regulation, then one per overtime half of three.
