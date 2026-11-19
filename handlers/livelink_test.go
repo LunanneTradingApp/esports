@@ -47,7 +47,7 @@ func TestLiveLinkStates(t *testing.T) {
 	// Reporting: the server's last word, the round and the score.
 	ts.event(t, token, map[string]any{"event": "series_start", "matchid": m.ID, "num_maps": 1, "team1": map[string]any{"name": "a"}, "team2": map[string]any{"name": "b"}})
 	ts.event(t, token, map[string]any{"event": "going_live", "matchid": m.ID, "map_number": 0})
-	ts.event(t, token, map[string]any{"event": "round_end", "matchid": m.ID, "map_number": 0, "round_number": 3, "reason": 8,
+	ts.event(t, token, map[string]any{"event": "round_end", "matchid": m.ID, "map_number": 0, "round_number": 2, "reason": 8,
 		"winner": map[string]any{"side": "ct", "team": "team1"}, "team1": statsTeam("A", 2, 3, 100), "team2": statsTeam("B", 1, 3, 200)})
 	at(95 * time.Second)
 	l := ts.linkOf(t, m.ID)

@@ -21,13 +21,13 @@ func scoreCup(t *testing.T) (*testServer, matchView, string) {
 	ts.event(t, token, map[string]any{"event": "series_start", "matchid": m.ID, "num_maps": 1, "team1": map[string]any{"name": "a"}, "team2": map[string]any{"name": "b"}})
 	ts.event(t, token, map[string]any{"event": "going_live", "matchid": m.ID, "map_number": 0})
 	ts.event(t, token, kill(m.ID, 1, "100", "A-0", "ct", "200", "B-0", "t"))
-	ts.event(t, token, map[string]any{"event": "round_end", "matchid": m.ID, "map_number": 0, "round_number": 1, "reason": 8,
+	ts.event(t, token, map[string]any{"event": "round_end", "matchid": m.ID, "map_number": 0, "round_number": 0, "reason": 8,
 		"winner": map[string]any{"side": "ct", "team": "team1"}, "team1": statsTeam("A", 1, 1, 100), "team2": statsTeam("B", 0, 1, 200)})
 	return ts, m, token
 }
 
 func kill(id uint, round int, ks, kn, kside, vs, vn, vside string) map[string]any {
-	return map[string]any{"event": "player_death", "matchid": id, "map_number": 0, "round_number": round,
+	return map[string]any{"event": "player_death", "matchid": id, "map_number": 0, "round_number": round - 1, // MatchZy counts rounds from 0
 		"attacker": map[string]any{"steamid": ks, "name": kn, "side": kside}, "player": map[string]any{"steamid": vs, "name": vn, "side": vside},
 		"weapon": map[string]any{"name": "ak47"}, "headshot": true}
 }
@@ -76,7 +76,7 @@ func TestScorebotRoundsSidesDead(t *testing.T) {
 	if v := ts.liveOf(t, m.ID); !v.Dead["101"] || len(v.Dead) != 1 {
 		t.Fatalf("dead %v", v.Dead)
 	}
-	ts.event(t, token, map[string]any{"event": "round_end", "matchid": m.ID, "map_number": 0, "round_number": 2, "reason": 1,
+	ts.event(t, token, map[string]any{"event": "round_end", "matchid": m.ID, "map_number": 0, "round_number": 1, "reason": 1,
 		"winner": map[string]any{"side": "t", "team": "team2"}, "team1": statsTeam("A", 1, 2, 100), "team2": statsTeam("B", 1, 2, 200)})
 	ts.event(t, token, kill(m.ID, 3, "100", "A-0", "t", "200", "B-0", "ct"))
 	v = ts.liveOf(t, m.ID)

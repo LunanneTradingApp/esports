@@ -288,7 +288,8 @@ type mzEvent struct {
 	NoScope    bool `json:"no_scope"`
 	ThruSmoke  bool `json:"thru_smoke"`
 	Blind      bool `json:"attacker_blind"`
-	Penetrated bool `json:"penetrated"`
+	Penetrated int  `json:"penetrated"` // how many objects the bullet went through
+	Suicide    bool `json:"suicide"`
 	Assist     *struct {
 		Player *mzPlayer `json:"player"`
 		Flash  bool      `json:"flash_assist"`
@@ -299,6 +300,31 @@ type mzEvent struct {
 		Side string `json:"side"`
 		Team string `json:"team"`
 	} `json:"winner"`
+}
+
+// normalize reads MatchZy 0.9.3's event as the site counts (seen on the cup's server, 2026-11-18): rounds from 1
+// (MatchZy counts them from 0), a side as ct or t (MatchZy sends the game's team number, "2" T and "3" CT), and a
+// bomb site in capitals.
+func (e *mzEvent) normalize() {
+	switch e.Event {
+	case "round_start", "round_end", "player_death", "bomb_planted", "bomb_defused", "bomb_exploded", "backup_loaded":
+		e.Round++
+	}
+	if e.Winner != nil {
+		e.Winner.Side = sideName(e.Winner.Side)
+	}
+	e.Site = strings.ToUpper(e.Site)
+}
+
+// sideName is "t" or "ct" for the game's team number or name; anything else (no side) stays as it is.
+func sideName(side string) string {
+	switch side {
+	case "2", "t", "T":
+		return "t"
+	case "3", "ct", "CT":
+		return "ct"
+	}
+	return side
 }
 
 // match is the event's match ID; MatchZy sends it as a number, a string is taken too.
@@ -504,6 +530,7 @@ func (s *Server) apiMatchzyEvents(c fiber.Ctx) error {
 	if err := json.Unmarshal(c.Body(), &e); err != nil || e.Event == "" {
 		return c.Status(fiber.StatusUnprocessableEntity).SendString("bad event")
 	}
+	e.normalize()
 	id := e.match()
 	if id == 0 {
 		return c.SendStatus(fiber.StatusNoContent) // not about a match (or MatchZy's own scrim mode)
@@ -600,7 +627,10 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		if e.Team1 == nil || e.Team2 == nil {
 			return nil
 		}
-		live.Phase, live.MapNumber, live.Round, live.Paused = "live", e.MapNumber, e.Round, false
+		live.Phase, live.MapNumber, live.Paused = "live", e.MapNumber, false
+		if e.Winner != nil && sideOf(e.Winner.Team) != 0 {
+			live.Round = e.Round // a restore ends its round with no winner: nothing more has been played
+		}
 		live.Map = cmp.Or(maps[e.MapNumber], live.Map)
 		live.Score1, live.Score2 = e.Team1.Score, e.Team2.Score
 		live.BombAt, live.BombSite = nil, ""
@@ -615,8 +645,8 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 			live.Rounds = string(out)
 		}
 	case "player_death":
-		if e.Player == nil || e.Player.Bot {
-			return nil
+		if e.Player == nil || e.Player.Bot || (e.Suicide && e.Weapon.Name == "world") {
+			return nil // a restore respawns everyone as a suicide by the world
 		}
 		var kills []liveKill
 		_ = json.Unmarshal([]byte(cmp.Or(live.Kills, "[]")), &kills)
@@ -624,7 +654,7 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		if e.Attacker != nil {
 			k.Killer, k.KillerSide, k.KSteam = e.Attacker.Name, e.Attacker.Side, e.Attacker.Steam
 		}
-		k.NoScope, k.Smoke, k.Blind, k.Wall, k.At = e.NoScope, e.ThruSmoke, e.Blind, e.Penetrated, s.logTick()
+		k.NoScope, k.Smoke, k.Blind, k.Wall, k.At = e.NoScope, e.ThruSmoke, e.Blind, e.Penetrated > 0, s.logTick()
 		if e.Assist != nil && e.Assist.Player != nil {
 			k.Assister, k.AssistSide, k.Flash, k.AsSteam = e.Assist.Player.Name, e.Assist.Player.Side, e.Assist.Flash, e.Assist.Player.Steam
 		}
@@ -645,11 +675,19 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		if e.Team1 == nil || e.Team2 == nil {
 			return nil
 		}
+		if e.Team1.Score == e.Team2.Score || (e.Winner != nil && e.Winner.Team == "none") {
+			return nil // css_endmatch ends the map with no winner: nothing to record
+		}
 		live.Map = cmp.Or(maps[e.MapNumber], live.Map)
 		live.Score1, live.Score2 = e.Team1.Score, e.Team2.Score
-		lines, _ := json.Marshal(eventLines(e))
-		live.Players = string(lines)
-		return s.recordMap(tx, m, live, e)
+		lines := eventLines(e)
+		if len(lines) == 0 { // MatchZy 0.9.3 sends map_result with no players: the last round_end has the map's lines
+			_ = json.Unmarshal([]byte(cmp.Or(live.Players, "[]")), &lines)
+		} else {
+			out, _ := json.Marshal(lines)
+			live.Players = string(out)
+		}
+		return s.recordMap(tx, m, live, e, lines)
 	case "series_end":
 		live.Phase, live.Paused = "done", false
 	}
@@ -670,7 +708,7 @@ func eventLines(e mzEvent) []liveLine {
 // recordMap saves a finished map as the organizer's result form would: in a best of one it decides the match;
 // in a longer match the map is added and the match is decided once a team has won enough maps. The same map
 // sent again changes nothing. Each player's line on the map is kept for the match page.
-func (s *Server) recordMap(tx *gorm.DB, m *models.Match, live *models.LiveMatch, e mzEvent) error {
+func (s *Server) recordMap(tx *gorm.DB, m *models.Match, live *models.LiveMatch, e mzEvent, lines []liveLine) error {
 	n := strconv.Itoa(e.MapNumber)
 	if slices.Contains(strings.Split(live.Recorded, ","), n) {
 		return nil
@@ -721,7 +759,7 @@ func (s *Server) recordMap(tx *gorm.DB, m *models.Match, live *models.LiveMatch,
 	if err := tx.Where("match_id = ? AND map_number = ?", m.ID, e.MapNumber).Delete(&models.MapStat{}).Error; err != nil {
 		return err
 	}
-	for _, l := range eventLines(e) {
+	for _, l := range lines {
 		row := models.MapStat{MatchID: m.ID, MapNumber: e.MapNumber, Map: live.Map, Side: l.Side, Steam: l.Steam, Name: l.Name,
 			Rounds: l.Rounds, Kills: l.Kills, Deaths: l.Deaths, Assists: l.Assists, Damage: l.Damage, Headshots: l.Headshots,
 			KAST: l.KAST, FirstKills: l.FirstKills, FirstDeaths: l.FirstDeaths,

@@ -132,6 +132,10 @@ func TestConsoleCheatSheet(t *testing.T) {
 			t.Errorf("cheat sheet lacks %q", cmd)
 		}
 	}
+	// After a series MatchZy can refuse the next match's start as «already started»: the sheet says how to get out.
+	if !strings.Contains(page, "already started") || !strings.Contains(page, "css_endmatch") {
+		t.Error("the sheet does not say what to do when the start is refused as already started")
+	}
 	// Restarting wipes the score: it is marked as dangerous.
 	if !strings.Contains(page, `class="cheat danger"`) {
 		t.Error("css_restart is not marked dangerous")

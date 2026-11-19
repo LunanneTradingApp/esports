@@ -128,6 +128,9 @@ func (s *Server) applyNote(live *models.LiveMatch, e mzEvent) error {
 	switch e.Event {
 	case "round_start":
 		live.BombAt, live.BombSite = nil, ""
+		if len(notes) > 0 && notes[0].Kind == "start" && notes[0].Round == n.Round {
+			return nil // MatchZy starts round 1 twice when the map goes live: the log says it once
+		}
 	case "bomb_planted":
 		live.BombAt, live.BombSite = &now, e.Site
 	case "bomb_defused":
