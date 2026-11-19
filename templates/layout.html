@@ -639,8 +639,8 @@
   .mz-stats td.diff.pos, .mz-stats td.rt.hi { color: #4fd17f; }
   .mz-stats td.diff.neg, .mz-stats td.rt.lo { color: #ff6b6b; }
   .mz-stats td.rt { font-weight: 900; color: var(--text); }
-  .mz-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px 24px; margin-top: 24px; }
-  .killfeed ol, .veto ol { list-style: none; display: grid; gap: 4px; }
+  .glive { min-width: 0; margin-top: 24px; }
+  .killfeed ol { list-style: none; display: grid; gap: 4px; }
   .killfeed li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 10px; background: var(--panel); font-size: .88rem; font-weight: 700; }
   .killfeed li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .killfeed li span:last-child { text-align: right; }
@@ -648,11 +648,6 @@
   .kf-t { color: #f0c05a; }
   .kf-wpn { color: var(--muted); font-weight: 600; font-size: .78rem; }
   .kf-wpn abbr { margin-left: 6px; color: var(--red-text); text-decoration: none; font-weight: 900; }
-  .veto li { display: grid; grid-template-columns: minmax(0, 1fr) 6ch minmax(0, 1fr); gap: 10px; padding: 6px 10px; background: var(--panel); font-size: .88rem; }
-  .veto li b { text-transform: uppercase; font-size: .72rem; letter-spacing: .1em; color: var(--muted); }
-  .veto li.v-pick b { color: #fff; }
-  .veto li.v-ban span:last-child { color: var(--muted); text-decoration: line-through; }
-  .veto li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .webveto { margin-top: 32px; padding: 0 0 8px; }
   .wv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding-bottom: 18px; }
   .wv-team { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--muted); font-weight: 800; transition: color .3s; }

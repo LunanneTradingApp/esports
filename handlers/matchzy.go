@@ -892,15 +892,16 @@ type mapStats struct {
 func (m mapStats) Team(side int) []liveLine { return teamLines(m.Lines, side) }
 
 type matchPage struct {
-	M       matchView
-	Maps    []mapStats
-	OBS     bool
-	Version string
-	MySide  int          // 1 or 2 when the viewer captains that team of the match, for the veto; 0 otherwise
-	Admin   bool         // the viewer is an organizer, who can make the veto step for the team on turn
-	CSRF    string       // the viewer's form token
-	Connect *connectInfo // the server to join, for the match's players and organizers once the veto is done
-	Voices  []teamVoice  // the viewer's team's Discord voice channel; both teams' for an organizer
+	ServerVeto []vetoStep
+	M          matchView
+	Maps       []mapStats
+	OBS        bool
+	Version    string
+	MySide     int          // 1 or 2 when the viewer captains that team of the match, for the veto; 0 otherwise
+	Admin      bool         // the viewer is an organizer, who can make the veto step for the team on turn
+	CSRF       string       // the viewer's form token
+	Connect    *connectInfo // the server to join, for the match's players and organizers once the veto is done
+	Voices     []teamVoice  // the viewer's team's Discord voice channel; both teams' for an organizer
 	// Stream is the cup's YouTube embed, shown under the score while the match is live (StreamLive); the
 	// video sits outside the board that refreshes, so it never restarts. Empty on the overlay.
 	Stream     template.URL
@@ -996,6 +997,15 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 		return nil, err
 	}
 	page := &matchPage{M: *m}
+	if m.Live != nil {
+		page.ServerVeto = m.Live.Veto
+	} else if m.Status == models.MatchDone && (m.Veto == nil || !m.Veto.Done) {
+		var saved models.LiveMatch
+		if err := s.DB.Select("veto").Where("match_id = ?", m.ID).Limit(1).Find(&saved).Error; err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal([]byte(saved.Veto), &page.ServerVeto)
+	}
 	rawMap := map[int]string{} // de_mirage, by map number from 1, for the picture behind the map's log
 	for _, r := range rows {
 		rawMap[r.MapNumber+1] = r.Map

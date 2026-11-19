@@ -158,8 +158,11 @@
 {{define "series"}}{{$p := .}}{{$v := .M.Veto}}<section class="series">
   <div class="sr-maps">
     <h2 class="sr-h">Maps</h2>
-    {{if and $v $v.Done}}<ol class="veto-list">{{range $v.Steps}}<li><b>{{$p.Name .Side}}</b> {{if eq .Action "order"}}{{if eq .Choice "first"}}эхэлж хасахаар сонгосон{{else}}хоёрдугаарт хасахаар сонгосон{{end}}{{else}}{{if eq .Action "ban"}}хассан{{else if eq .Action "pick"}}сонгосон{{else}}эхлэх тал{{end}} {{maplabel .Map}}{{end}}{{if and .Choice (ne .Action "order")}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}{{if eq .By "random"}} <i>(санамсаргүй)</i>{{end}}</li>{{end}}{{range $v.Left}}<li>{{maplabel .}} үлдсэн</li>{{end}}</ol>{{end}}
-    <ol class="strips">{{range $p.Strips}}<li class="strip-card">
+    {{if and $v $v.Done}}<ol class="veto-list">{{range $v.Steps}}<li><b>{{$p.Name .Side}}</b> {{if eq .Action "order"}}{{if eq .Choice "first"}}эхэлж хасахаар сонгосон{{else}}хоёрдугаарт хасахаар сонгосон{{end}}{{else}}{{if eq .Action "ban"}}хассан{{else if eq .Action "pick"}}сонгосон{{else}}эхлэх тал{{end}} {{maplabel .Map}}{{end}}{{if and .Choice (ne .Action "order")}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}{{if eq .By "random"}} <i>(санамсаргүй)</i>{{end}}</li>{{end}}{{range $v.Left}}<li>{{maplabel .}} үлдсэн</li>{{end}}</ol>
+    {{else if $p.ServerVeto}}<ol class="veto-list">{{range $p.ServerVeto}}
+      <li>{{if and (eq .Action "pick") (eq .Side 0)}}{{.Map}} үлдсэн{{else}}<b>{{$p.Name .Side}}</b> {{if eq .Action "ban"}}хассан{{else if eq .Action "pick"}}сонгосон{{else}}эхлэх тал{{end}} {{.Map}}{{end}}</li>
+    {{end}}</ol>{{end}}
+    {{with $p.Strips}}<ol class="strips">{{range .}}<li class="strip-card">
       <div class="strip is-{{.State}}">
         <img src="/media/map-{{.Map}}.webp" alt="" loading="lazy" decoding="async">
         <span class="st-name">{{maplabel .Map}}{{if eq .State "live"}}<em>Live</em>{{else if and (eq .State "next") (eq .Pick 0)}}<small>{{if gt $p.M.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}} · тал Knife round-аар</small>{{end}}</span>
@@ -171,7 +174,7 @@
         <b class="sc-score{{if eq .State "played"}}{{if gt .Score2 .Score1}} win{{else}} lose{{end}}{{end}}">{{if eq .State "next"}}–{{else}}{{.Score2}}{{end}}</b>
         <span class="sc-team r">{{if eq .Pick 2}}<i class="sc-pick">Pick</i>{{end}}{{with $p.M.Team2}}<b>{{.Label}}</b>{{template "mono" .}}{{end}}</span>
       </div>
-    </li>{{end}}</ol>
+    </li>{{end}}</ol>{{end}}
   </div>
   <div class="sr-side">
     <h2 class="sr-h">Мэдээлэл</h2>
@@ -234,7 +237,7 @@
 
   {{if not $p.OBS}}
     {{with $m.Veto}}{{if and (not .Done) (not .Locked)}}{{template "webveto" $p}}{{end}}{{end}}
-    {{if $p.Strips}}{{template "series" $p}}{{end}}
+    {{if or $p.Strips $p.ServerVeto}}{{template "series" $p}}{{end}}
   {{end}}
 
   {{with $m.Live}}{{$l := .}}
@@ -249,7 +252,6 @@
     {{template "roundhist" (rhist $m.Team1 $m.Team2 .)}}
     {{if .Lines}}<div class="sb-team {{$l.SideOf 2}}">{{template "statteam" (livetab $m.Team2 (.Team 2) .Dead)}}</div>{{end}}
   </section>{{end}}
-  <div class="mz-side">
     {{if .Log}}<section class="gamelog glive"{{with .Map}} style="--map: url(/media/map-{{.}}.webp)"{{end}}><h2>Game <em>log</em></h2>
       <div class="gl-hud">
         <div class="hud-team {{$l.SideOf 1}}">{{with $m.Team1}}<b>{{.Short}}</b>{{template "mono" .}}{{end}}<span class="hud-sc">{{.Score1}}</span></div>
@@ -259,8 +261,6 @@
       {{template "glbox" .}}
       {{if .Lines}}<div class="roster"><div class="ro-team {{$l.SideOf 1}}">{{template "roslots" (livetab $m.Team1 (.Team 1) .Dead)}}</div><div class="ro-team {{$l.SideOf 2}}">{{template "roslots" (livetab $m.Team2 (.Team 2) .Dead)}}</div></div>{{end}}
     </section>{{end}}
-    {{if .Veto}}<section class="veto"><h2>Map <em>veto</em></h2><ol>{{range .Veto}}<li class="v-{{.Action}}"><span>{{or ($p.Name .Side) "Үлдсэн map"}}</span><b>{{.Action}}</b><span>{{.Map}}</span></li>{{end}}</ol></section>{{end}}
-  </div>
   {{end}}
 
   {{range .Maps}}<section class="mz-map" id="map-{{.N}}">
