@@ -145,3 +145,58 @@ func TestServerSettings(t *testing.T) {
 		t.Fatalf("not cleared: %q %q", cup.ServerAddress, cup.ServerPassword)
 	}
 }
+
+// setRelay saves the server with a second, relayed address for players whose ISP takes a long road to it.
+func (ts *testServer) setRelay(t *testing.T, cookie *http.Cookie, csrf, address, password, relay string) *http.Response {
+	t.Helper()
+	return ts.post(t, "/admin/live/server", url.Values{"csrf": {csrf}, "address": {address}, "password": {password}, "relay": {relay}}, cookie)
+}
+
+// With a relay set, the card offers it under the Connect button for players with a high ping: its own Connect
+// link and console line, with the same password. Without one, the card has no such block.
+func TestConnectCardRelay(t *testing.T) {
+	ts, m, token, cookie, csrf := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	ts.config(t, m.ID, token)
+	path := fmt.Sprintf("/matches/%d", m.ID)
+	player := ts.memberLogin(t, m.Team2, 3)
+
+	ts.setServer(t, cookie, csrf, "149.40.54.214:26839", "secret77")
+	if page := body(t, ts.get(t, path, player)); strings.Contains(page, `class="cn-alt"`) {
+		t.Fatal("a relay block with no relay set")
+	}
+
+	if res := ts.setRelay(t, cookie, csrf, "149.40.54.214:26839", "secret77", " 34.92.238.152:26839 "); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("relay settings: %d %s", res.StatusCode, body(t, res))
+	}
+	page := body(t, ts.get(t, path, player))
+	if !strings.Contains(page, `href="steam://connect/149.40.54.214:26839/secret77"`) {
+		t.Fatal("the main Connect button went")
+	}
+	if !strings.Contains(page, `class="cn-alt"`) || !strings.Contains(page, "Ping өндөр") ||
+		!strings.Contains(page, `href="steam://connect/34.92.238.152:26839/secret77"`) ||
+		!strings.Contains(page, `data-command="connect 34.92.238.152:26839; password secret77"`) {
+		t.Fatal("no relay Connect button and line under the main one")
+	}
+	if strings.Contains(page, ">connect 34.92.238.152:26839; password secret77<") {
+		t.Fatal("the relay line writes the password out")
+	}
+
+	// Others still see nothing; the admin form keeps the relay; a bad relay is refused; clearing the server
+	// clears the relay too.
+	if page := body(t, ts.get(t, path)); strings.Contains(page, "34.92.238.152") {
+		t.Fatal("a guest sees the relay")
+	}
+	if page := body(t, ts.get(t, "/admin/bracket", cookie)); !strings.Contains(page, `name="relay" value="34.92.238.152:26839"`) {
+		t.Fatal("no relay field on the admin form")
+	}
+	if res := ts.setRelay(t, cookie, csrf, "149.40.54.214:26839", "secret77", "1.2.3.4:27015; quit"); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("a bad relay: %d", res.StatusCode)
+	}
+	ts.setRelay(t, cookie, csrf, "", "", "34.92.238.152:26839")
+	var cup models.Tournament
+	ts.DB.First(&cup)
+	if cup.RelayAddress != "" {
+		t.Fatalf("relay kept without a server: %q", cup.RelayAddress)
+	}
+}

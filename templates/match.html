@@ -183,6 +183,13 @@
       <div class="cn-line"><code>connect {{.Address}}{{if .Secret}}; password ••••••••{{end}}</code><button type="button" class="copy" data-command="{{.Line}}" aria-live="polite">Хуулах</button></div>
     </div>
     <p class="cn-help">Connect товч ажиллахгүй бол: мөрийг хуулаад CS2 дотор <kbd>~</kbd> товчоор консол нээж, paste хийгээд Enter дарна. Нууц үгийг багийнхаасаа өөр хүнд бүү өг.</p>
+    {{with .Relay}}<div class="cn-alt">
+      <p class="cn-alt-head"><b>Ping өндөр байна уу?</b><span>Энэ хаягаар орж үзээрэй. Сервер нь ижил, зөвхөн өөр замаар холбогдоно (Univision зэрэг интернэтэд ping багасдаг).</span></p>
+      <div class="cn-row">
+        <a class="cn-go cn-go-alt" href="{{.Steam}}"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M4 2.5v11l9.5-5.5z"/></svg>Connect</a>
+        <div class="cn-line"><code>connect {{.Address}}{{if .Secret}}; password ••••••••{{end}}</code><button type="button" class="copy" data-command="{{.Line}}" aria-live="polite">Хуулах</button></div>
+      </div>
+    </div>{{end}}
   </section>{{end}}{{end}}
 
   {{/* Not on the overlay (its frame is for the scoreboard), and not once MatchZy took over an unfinished veto

@@ -347,8 +347,9 @@
       <input type="hidden" name="csrf" value="{{$csrf}}">
       <label>Серверийн хаяг <input name="address" value="{{$b.Tournament.ServerAddress}}" placeholder="larkspur.dathost.net:26839" autocomplete="off" spellcheck="false"></label>
       <label>Нууц үг <input name="password" type="password" value="{{$b.Tournament.ServerPassword}}" autocomplete="off" spellcheck="false"></label>
+      <label>Relay хаяг (заавал биш) <input name="relay" value="{{$b.Tournament.RelayAddress}}" placeholder="34.92.238.152:26839" autocomplete="off" spellcheck="false"></label>
       <button class="copy">Сервер хадгалах</button>
-      <span class="dim">Veto дуусмагц тухайн тоглолтын тоглогчид match page дээрээ Connect товч, connect мөрийг харна. Хаягийг хоосон хадгалбал карт алга болно. DatHost дээр нууц үгээ сольсон бол энд бас солино.</span>
+      <span class="dim">Veto дуусмагц тухайн тоглолтын тоглогчид match page дээрээ Connect товч, connect мөрийг харна. Хаягийг хоосон хадгалбал карт алга болно. DatHost дээр нууц үгээ сольсон бол энд бас солино. Relay хаяг тавибал Connect товчны доор «Ping өндөр байна уу?» гэсэн хоёр дахь товч гарна.</span>
     </form>
     {{with .Voices}}<form id="voice" method="post" action="/admin/live/voice" class="voice-form">
       <input type="hidden" name="csrf" value="{{$csrf}}">

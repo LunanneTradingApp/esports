@@ -46,6 +46,10 @@ type Tournament struct {
 	// players see both on its page once the veto is done. Empty until an organizer sets them.
 	ServerAddress  string `gorm:"not null;default:''" json:"-"`
 	ServerPassword string `gorm:"not null;default:''" json:"-"`
+	// RelayAddress is a second way to the same server, host:port of a UDP relay on another network, for players
+	// whose ISP takes a long road to ServerAddress (Univision's goes through Singapore). Same password. Empty
+	// when there is none.
+	RelayAddress string `gorm:"not null;default:''" json:"-"`
 	// TeamsLockedAt is when an organizer locked team names and logos; nil while captains can change them.
 	TeamsLockedAt *time.Time
 
