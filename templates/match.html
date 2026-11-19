@@ -235,7 +235,7 @@
 {{/* A map's round history: each round's winner and how it was won, team 1 above, team 2 below. */}}
 {{define "roundhist"}}{{if .Played}}<div class="rh" role="img" aria-label="Round бүрийн үр дүн">
       {{range .Rows}}<div class="rh-row"><span class="rh-team">{{with .T}}{{template "mono" .}}{{end}}</span>{{range .Cells}}{{if .Sep}}<i class="rh-sep"></i>{{end}}{{if .Win}}<span class="rh-round {{.Side}}" title="{{.N}}-р round · {{.KindLabel}}">{{if eq .Kind "bomb"}}{{template "rhicon" "explode"}}{{else}}{{template "rhicon" .Kind}}{{end}}</span>{{else}}<span class="rh-empty"></span>{{end}}{{end}}</div>{{end}}
-      <p class="rh-halves">{{range $i, $h := .Halves}}<span>{{$.HalfName $i}} <b>{{index $h 0}}:{{index $h 1}}</b></span>{{end}}</p>
+      <p class="rh-halves">{{range .Groups}}<span>{{.Name}} {{range $j, $h := .Scores}}{{if $j}}<i aria-hidden="true">·</i>{{end}}<b>{{index $h 0}}:{{index $h 1}}</b>{{end}}</span>{{end}}</p>
     </div>{{end}}{{end}}
 
 {{/* A map's game log, newest round first, as HLTV's. */}}

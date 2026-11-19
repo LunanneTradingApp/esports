@@ -249,6 +249,26 @@ func TestRoundHistoryHalves(t *testing.T) {
 	}
 }
 
+// Under the history, overtime is named by overtime, not by its halves of three: a 19:16 map that went to a
+// second overtime reads «OT1 2:1 · 1:2», «OT2 2:1 · 2:0», so nobody counts four overtimes.
+func TestRoundHistoryOvertimeGroups(t *testing.T) {
+	h := histView{Halves: [][2]int{{8, 4}, {4, 8}, {2, 1}, {1, 2}, {2, 1}, {2, 0}}}
+	g := h.Groups()
+	want := []halfGroup{
+		{Name: "1-р хагас", Scores: [][2]int{{8, 4}}},
+		{Name: "2-р хагас", Scores: [][2]int{{4, 8}}},
+		{Name: "OT1", Scores: [][2]int{{2, 1}, {1, 2}}},
+		{Name: "OT2", Scores: [][2]int{{2, 1}, {2, 0}}},
+	}
+	if fmt.Sprint(g) != fmt.Sprint(want) {
+		t.Fatalf("groups %v, want %v", g, want)
+	}
+	// An overtime still in its first half shows that half alone.
+	if g := (histView{Halves: [][2]int{{6, 6}, {6, 6}, {1, 0}}}).Groups(); len(g) != 3 || g[2].Name != "OT1" || len(g[2].Scores) != 1 {
+		t.Fatalf("first overtime half: %v", g)
+	}
+}
+
 // The scoreboard's colours, as HLTV's: +/− and rating above or below par.
 func TestScoreTones(t *testing.T) {
 	if (liveLine{Kills: 20, Deaths: 10}).DiffTone() != "pos" || (liveLine{Kills: 5, Deaths: 10}).DiffTone() != "neg" || (liveLine{Kills: 5, Deaths: 5}).DiffTone() != "" {
