@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"html/template"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,7 +23,16 @@ var voiceLink = regexp.MustCompile(`^https://(?:ptb\.|canary\.)?discord(?:app)?\
 type teamVoice struct {
 	ID   uint
 	Team string
-	URL  string
+	URL  string       // the channel on Discord's website
+	App  template.URL // the same channel in the Discord app (discord://-/channels/…), which a web link does not open
+}
+
+// voiceApp is a channel link as the Discord app opens it.
+func voiceApp(link string) template.URL {
+	if _, path, ok := strings.Cut(link, "/channels/"); ok {
+		return template.URL("discord://-/channels/" + path)
+	}
+	return ""
 }
 
 // voicesFor are the voice buttons viewer sees on match m: their own team's, or both teams' for an organizer;
@@ -49,7 +59,7 @@ func (s *Server) voicesFor(m *matchView, viewer *models.Player) ([]teamVoice, er
 	for _, t := range []*bracketTeam{m.Team1, m.Team2} {
 		for _, row := range teams {
 			if row.ID == t.ID {
-				out = append(out, teamVoice{ID: t.ID, Team: t.Label, URL: row.VoiceURL})
+				out = append(out, teamVoice{ID: t.ID, Team: t.Label, URL: row.VoiceURL, App: voiceApp(row.VoiceURL)})
 			}
 		}
 	}
