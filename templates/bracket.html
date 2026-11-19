@@ -351,6 +351,12 @@
       <button class="copy">Сервер хадгалах</button>
       <span class="dim">Veto дуусмагц тухайн тоглолтын тоглогчид match page дээрээ Connect товч, connect мөрийг харна. Хаягийг хоосон хадгалбал карт алга болно. DatHost дээр нууц үгээ сольсон бол энд бас солино. Relay хаяг тавибал Connect товчны доор «Ping өндөр байна уу?» гэсэн хоёр дахь товч гарна.</span>
     </form>
+    <form id="stream" method="post" action="/admin/live/stream" class="token-form server-form">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <label>YouTube stream <input name="stream" value="{{$b.Tournament.StreamURL}}" placeholder="https://youtu.be/… эсвэл UC…" autocomplete="off" spellcheck="false"></label>
+      <button class="copy">Stream хадгалах</button>
+      <span class="dim">Stream-ийн холбоос эсвэл сувгийн ID (UC…). Тоглолт live үед match page дээр оноон доор гарна. Хоосон хадгалбал алга болно.</span>
+    </form>
     {{with .Voices}}<form id="voice" method="post" action="/admin/live/voice" class="voice-form">
       <input type="hidden" name="csrf" value="{{$csrf}}">
       <h3>Багийн Discord voice</h3>
