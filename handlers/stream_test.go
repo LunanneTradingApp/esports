@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"regexp"
 	"net/http"
 	"net/url"
 	"strings"
@@ -86,8 +87,8 @@ func TestMatchPageStream(t *testing.T) {
 
 	ts.event(t, token, map[string]any{"event": "series_start", "matchid": m.ID, "num_maps": 1})
 	ts.event(t, token, map[string]any{"event": "going_live", "matchid": m.ID, "map_number": 0})
-	if page := body(t, ts.get(t, path)); strings.Contains(page, `id="mstream"`) {
-		t.Fatal("a stream block with no stream set")
+	if page := body(t, ts.get(t, path)); strings.Contains(page, "<iframe") || !strings.Contains(page, `data-live="false"`) {
+		t.Fatal("a video with no stream set")
 	}
 	ts.setStream(t, cookie, csrf, "https://youtu.be/dQw4w9WgXcQ")
 
@@ -123,7 +124,41 @@ func TestMatchPageStreamBeforeLive(t *testing.T) {
 	if !strings.Contains(page, `id="mstream"`) || strings.Contains(page, "<iframe") || !strings.Contains(page, `data-live="false"`) {
 		t.Fatal("before going live: want the empty stream block and a board that says not live")
 	}
-	if !strings.Contains(page, `data-src="https://www.youtube.com/embed/live_stream?channel=UCabcdefghijklmnopqrstuv&amp;autoplay=1&amp;mute=1&amp;playsinline=1"`) {
+	if !strings.Contains(page, `data-stream="https://www.youtube.com/embed/live_stream?channel=UCabcdefghijklmnopqrstuv&amp;autoplay=1&amp;mute=1&amp;playsinline=1"`) {
 		t.Fatal("the block does not carry the embed address for the script")
+	}
+}
+
+// A stream set, changed or cleared while viewers already sit on the match page reaches them with the board's
+// next refresh: the board's version carries the stream, and the board tells the page which video to show.
+func TestMatchPageStreamSetLater(t *testing.T) {
+	ts, m, token, cookie, csrf := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	ts.config(t, m.ID, token)
+	ts.event(t, token, map[string]any{"event": "series_start", "matchid": m.ID, "num_maps": 1})
+	ts.event(t, token, map[string]any{"event": "going_live", "matchid": m.ID, "map_number": 0})
+	path := fmt.Sprintf("/matches/%d", m.ID)
+	version := regexp.MustCompile(`/board\?v=([^"&]+)`)
+	page := body(t, ts.get(t, path))
+	if !strings.Contains(page, `id="mstream"`) || !strings.Contains(page, `class="wide has-stream"`) {
+		t.Fatal("an open page has no place for a stream set later")
+	}
+	v := version.FindStringSubmatch(page)
+	if v == nil {
+		t.Fatal("no board version on the page")
+	}
+
+	ts.setStream(t, cookie, csrf, "https://youtu.be/dQw4w9WgXcQ")
+	res := ts.get(t, fmt.Sprintf("/matches/%d/board?v=%s", m.ID, v[1]))
+	b := body(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(b, `data-stream="https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&amp;mute=1&amp;playsinline=1"`) || !strings.Contains(b, `data-live="true"`) {
+		t.Fatalf("the stream set later does not reach the open page: %d", res.StatusCode)
+	}
+
+	v = version.FindStringSubmatch(b)
+	ts.setStream(t, cookie, csrf, "")
+	res = ts.get(t, fmt.Sprintf("/matches/%d/board?v=%s", m.ID, v[1]))
+	if b := body(t, res); res.StatusCode != http.StatusOK || !strings.Contains(b, `data-stream=""`) || !strings.Contains(b, `data-live="false"`) {
+		t.Fatalf("a cleared stream stays on the open page: %d", res.StatusCode)
 	}
 }

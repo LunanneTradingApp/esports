@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"html/template"
 	"math"
 	"slices"
@@ -976,6 +977,7 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 	}
 	page.Stream, _ = streamEmbed(b.Tournament.StreamURL)
 	page.StreamLive = page.Stream != "" && m.Live != nil && m.Live.Phase == "live"
+	page.Version += fmt.Sprintf(".s%x", crc32.ChecksumIEEE([]byte(page.Stream))) // a stream set later reaches the open page
 	return page, nil
 }
 

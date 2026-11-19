@@ -867,7 +867,13 @@
   main.has-stream > .mboard { display: contents; }
   main.has-stream > .mboard > * { order: 2; }
   main.has-stream > .mboard > .mhead { order: 0; }
-  .mstream { order: 1; margin: 0 0 18px; }
+  /* A flex column does not collapse margins: the board's tucks become plain top margins, giving the same
+     gaps as before (16 under the header, 8 between voice and server card, 24 before what follows). */
+  main.has-stream > .mboard > :is(.mhead, .voice, .connect) { margin-bottom: 0; }
+  main.has-stream > .mboard > :is(.voice, .connect) { margin-top: 16px; }
+  main.has-stream > .mboard > .voice + .connect { margin-top: 8px; }
+  main.has-stream > .mboard > p { margin-top: 24px; }
+  .mstream { order: 1; margin: 24px 0 0; }
   .mstream[hidden] { display: none; }
   .ms-frame { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
   .ms-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
