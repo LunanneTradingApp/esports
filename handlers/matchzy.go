@@ -357,7 +357,8 @@ type liveLine struct {
 	FirstKills  int    `json:"fk"`
 	FirstDeaths int    `json:"fd"`
 	Multi       [5]int `json:"multi"` // rounds with 1…5 kills
-	Game        string `json:"-"`     // the in-game (Steam) name, when the site shows another
+	Game        string `json:"-"`     // Steam profile name, falling back to the match event
+	Alias       string `json:"-"`     // distinct name seen in this match
 	Avatar      string `json:"-"`     // the player's picture on the site, for the live roster
 }
 
@@ -417,25 +418,26 @@ func (l liveLine) Good() bool { return l.rating() >= 1.0 }
 
 // liveKill is one kill of the feed.
 type liveKill struct {
-	Killer     string `json:"killer"`
-	KillerSide string `json:"ks"` // "ct", "t" or "" for the world
-	Victim     string `json:"victim"`
-	VictimSide string `json:"vs"`
-	Weapon     string `json:"weapon"`
-	Headshot   bool   `json:"hs"`
-	Round      int    `json:"round"`
-	WeaponID   string `json:"wid,omitempty"` // the game's name, for the icon: ak47, m4a1_silencer
-	NoScope    bool   `json:"ns,omitempty"`
-	Smoke      bool   `json:"sm,omitempty"`
-	Blind      bool   `json:"bl,omitempty"`
-	Wall       bool   `json:"wb,omitempty"`
-	Assister   string `json:"as,omitempty"`
-	AsSteam    string `json:"ast,omitempty"`
-	AssistSide string `json:"ass,omitempty"`
-	Flash      bool   `json:"fa,omitempty"` // the assist was a flash
-	At         int64  `json:"at,omitempty"` // when the site heard of it, for the game log's order
-	KSteam     string `json:"kst,omitempty"`
-	VSteam     string `json:"vst,omitempty"`
+	KProfile, VProfile, AsProfile sitePlayer `json:"-"`
+	Killer                        string     `json:"killer"`
+	KillerSide                    string     `json:"ks"` // "ct", "t" or "" for the world
+	Victim                        string     `json:"victim"`
+	VictimSide                    string     `json:"vs"`
+	Weapon                        string     `json:"weapon"`
+	Headshot                      bool       `json:"hs"`
+	Round                         int        `json:"round"`
+	WeaponID                      string     `json:"wid,omitempty"` // the game's name, for the icon: ak47, m4a1_silencer
+	NoScope                       bool       `json:"ns,omitempty"`
+	Smoke                         bool       `json:"sm,omitempty"`
+	Blind                         bool       `json:"bl,omitempty"`
+	Wall                          bool       `json:"wb,omitempty"`
+	Assister                      string     `json:"as,omitempty"`
+	AsSteam                       string     `json:"ast,omitempty"`
+	AssistSide                    string     `json:"ass,omitempty"`
+	Flash                         bool       `json:"fa,omitempty"` // the assist was a flash
+	At                            int64      `json:"at,omitempty"` // when the site heard of it, for the game log's order
+	KSteam                        string     `json:"kst,omitempty"`
+	VSteam                        string     `json:"vst,omitempty"`
 }
 
 // vetoStep is one ban, pick or side choice.
@@ -447,6 +449,7 @@ type vetoStep struct {
 
 // liveView is what the pages show of a match being played.
 type liveView struct {
+	mapOrder              map[int]string
 	whole                 bool // a finished map's log: every round, not just the latest
 	Phase                 string
 	MapNumber             int
@@ -470,6 +473,7 @@ type liveView struct {
 
 func newLiveView(l models.LiveMatch) *liveView {
 	v := &liveView{Phase: l.Phase, MapNumber: l.MapNumber, Map: l.Map, Round: l.Round, Score1: l.Score1, Score2: l.Score2, Paused: l.Paused, At: l.UpdatedAt}
+	_ = json.Unmarshal([]byte(l.Maps), &v.mapOrder)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Players, "[]")), &v.Lines)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Kills, "[]")), &v.Kills)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Veto, "[]")), &v.Veto)
@@ -837,7 +841,7 @@ func (s *Server) attachLive(b *bracketState) error {
 	if err := s.DB.Find(&rows).Error; err != nil {
 		return err
 	}
-	names, faces, err := s.sitePlayers()
+	names, err := s.sitePlayers()
 	if err != nil {
 		return err
 	}
@@ -855,9 +859,6 @@ func (s *Server) attachLive(b *bracketState) error {
 		m.Live = newLiveView(r)
 		m.Live.now = now
 		m.Live.rename(names)
-		for i := range m.Live.Lines {
-			m.Live.Lines[i].Avatar = faces[m.Live.Lines[i].Steam]
-		}
 		fmt.Fprintf(&stamp, ".%d:%d", m.ID, r.UpdatedAt.UnixNano())
 	})
 	b.Version += stamp.String()
@@ -992,7 +993,7 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 	if err := s.DB.Where("match_id = ?", id).Order("map_number").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	names, err := s.siteNames()
+	names, err := s.sitePlayers()
 	if err != nil {
 		return nil, err
 	}
@@ -1016,6 +1017,7 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 			if l.MapNumber+1 == page.Maps[i].N {
 				page.Maps[i].Hist = newLiveView(models.LiveMatch{Phase: "done", Map: rawMap[page.Maps[i].N], Rounds: l.Rounds, Kills: l.Kills, Notes: l.Notes})
 				page.Maps[i].Hist.whole = true
+				page.Maps[i].Hist.rename(names)
 			}
 		}
 		g := gameAt(m.Games, page.Maps[i].N)

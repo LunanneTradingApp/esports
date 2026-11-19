@@ -836,7 +836,7 @@
   .gl-box { list-style: none; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-height: 360px; overflow-y: auto; padding: 12px; background: #0e0e11; box-shadow: inset 0 0 0 1px var(--line); font-size: .78rem; font-weight: 700; line-height: 1.2; scrollbar-width: thin; }
   .gl-box li { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 8px; border: 1.5px solid; border-radius: 6px; background: #17171b; white-space: nowrap; }
   .gl-box b { overflow: hidden; text-overflow: ellipsis; }
-  .gl-box .gl-kill { border-color: #c4283f; }
+  .gl-box .gl-kill { border-color: #c4283f; flex: none; padding-block: 3px; }
   .gl-kill b.ct { color: #7fb2ff; }
   .gl-kill b.t { color: #f0c05a; }
   .gl-wpn { color: #c9c9cf; font-weight: 600; }
@@ -1004,6 +1004,7 @@
   .ro-kda { display: flex; gap: 5px; font-size: .66rem; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.85); }
   .ro-kda b:nth-child(3) { color: #9aa4ad; }
   .ro-nick { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .7rem; font-weight: 600; color: #aab3bb; }
+  .gl-discord { display: block; font-size: .68rem; color: var(--muted); font-weight: 500; }
   .ro-slot.dead { opacity: .32; filter: grayscale(1); }
   @media (prefers-reduced-motion: reduce) { .ro-slot { transition: none; } }
   .gl-box .gl-over b { flex: none; overflow: visible; }
@@ -1014,7 +1015,7 @@
     .mz-stats.live th.who { width: 32%; }
     .mz-stats.live th:last-child { width: 52px; }
     .mz-stats.live th, .mz-stats.live td { padding: 4px; }
-    .mz-stats.live .ign { display: none; }
+    .mz-stats.live .ign { display: block; margin-left: 0; }
     /* Round results and notes wrap as text; kill lines keep their icons on one line. */
     .gl-box li:not(.gl-kill) { display: block; flex: none; white-space: normal; padding-block: 2px; line-height: 1.45; }
     .hud-team { gap: 6px; padding: 8px; }

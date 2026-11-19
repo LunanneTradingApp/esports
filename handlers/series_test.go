@@ -10,6 +10,16 @@ import (
 	"lunanne-esports/models"
 )
 
+func TestServerMapsWithoutWebVeto(t *testing.T) {
+	page := matchPage{M: matchView{BestOf: 3, Games: []models.MatchGame{{N: 1, Map: "Mirage", Score1: 11, Score2: 13}},
+		Live: &liveView{Phase: "live", MapNumber: 1, Map: "de_inferno", Score1: 2, Score2: 1}}}
+	cards := page.Strips()
+	if len(cards) != 2 || cards[0].Map != "de_mirage" || cards[0].State != "played" || cards[0].Score2 != 13 ||
+		cards[1].Map != "de_inferno" || cards[1].State != "live" || cards[1].Score1 != 2 {
+		t.Fatalf("unexpected played/live cards: %+v", cards)
+	}
+}
+
 // rounds makes a map's round history from the winners in order (1 or 2): team 1 on CT in the first half, T in
 // the second, and in overtime the second half's sides first, then swapped every three rounds.
 func rounds(winners ...int) []roundMark {

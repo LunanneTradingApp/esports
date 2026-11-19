@@ -8,6 +8,25 @@ import (
 	"lunanne-esports/models"
 )
 
+func TestMatchShowsBothNamesWhenIdentical(t *testing.T) {
+	ts, m, _ := scoreCup(t)
+	ts.DB.Model(&models.Player{}).Where("id = ?", m.Team1.Members[0].PlayerID).
+		Updates(map[string]any{"steam_id": "100", "discord_name": "A-0", "steam_name": "A-0"})
+	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
+	for _, want := range []string{`<small class="ign">Steam · A-0</small>`, `<small class="gl-discord">Discord · A-0</small>`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("missing name in match page: %s", want)
+		}
+	}
+	ts.DB.Model(&models.Player{}).Where("steam_id = ?", "100").Update("steam_name", "<ding>")
+	page = body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
+	for _, class := range []string{"ign", "gl-discord"} {
+		if !strings.Contains(page, `<small class="`+class+`">Steam · &lt;ding&gt;</small>`) {
+			t.Fatalf("registered Steam name missing from %s", class)
+		}
+	}
+}
+
 // Pictures: the Discord avatar, unless it is Discord's default one; then the Steam avatar; with neither, the
 // coloured default logo Discord gives that person.
 func TestShownAvatarSkipsDefault(t *testing.T) {
