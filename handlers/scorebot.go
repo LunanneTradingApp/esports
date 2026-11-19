@@ -19,12 +19,63 @@ import (
 
 // roundMark is one finished round: the team that won it, on which side, how, and the score after it.
 type roundMark struct {
-	N      int    `json:"n"`
-	Team   int    `json:"team"` // the match's team 1 or 2
-	Side   string `json:"side"` // "ct" or "t"
-	Kind   string `json:"kind"` // "kill", "bomb", "defuse" or "time"
-	Score1 int    `json:"s1"`
-	Score2 int    `json:"s2"`
+	Players string `json:"players,omitempty"` // reported cumulative stats of players present at round end
+	N       int    `json:"n"`
+	Team    int    `json:"team"` // the match's team 1 or 2
+	Side    string `json:"side"` // "ct" or "t"
+	Kind    string `json:"kind"` // "kill", "bomb", "defuse" or "time"
+	Score1  int    `json:"s1"`
+	Score2  int    `json:"s2"`
+}
+
+// Rebuild the lines from the retained timeline after a restore or a late round.
+func roundPlayers(rounds []roundMark) string {
+	var players []liveLine
+	seen := map[string]bool{}
+	for i := len(rounds) - 1; i >= 0; i-- {
+		var lines []liveLine
+		_ = json.Unmarshal([]byte(rounds[i].Players), &lines)
+		for _, l := range lines {
+			if !seen[l.Steam] {
+				players = append(players, l)
+				seen[l.Steam] = true
+			}
+		}
+	}
+	out, _ := json.Marshal(players)
+	return string(out)
+}
+
+// A single missing round can be scored from the two adjacent results. The
+// scoreboard does not tell us how it ended. Keep that distinction in the feed.
+func visibleRounds(rounds []roundMark) []roundMark {
+	var result []roundMark
+	var previous roundMark
+	for _, next := range rounds {
+		if next.N == previous.N+2 && previous.Score1+previous.Score2 == previous.N && next.Score1+next.Score2 == next.N {
+			s1, s2 := next.Score1, next.Score2
+			switch next.Team {
+			case 1:
+				s1--
+			case 2:
+				s2--
+			}
+			missing := roundMark{N: next.N - 1, Score1: s1, Score2: s2, Kind: "score"}
+			switch {
+			case s1 == previous.Score1+1 && s2 == previous.Score2:
+				missing.Team = 1
+			case s2 == previous.Score2+1 && s1 == previous.Score1:
+				missing.Team = 2
+			}
+			if missing.Team != 0 && (next.Team == 1 || next.Team == 2) {
+				result = append(result, missing)
+			}
+		}
+		next.Players = "" // internal restore snapshot
+		result = append(result, next)
+		previous = next
+	}
+	return result
 }
 
 // roundKind reads the game's round end reason: the bomb went off, it was defused, time ran out, or a team
@@ -44,6 +95,8 @@ func roundKind(reason int) string {
 // KindLabel says how a round was won.
 func (r roundMark) KindLabel() string {
 	switch r.Kind {
+	case "score":
+		return "Оноогоор нөхсөн"
 	case "bomb":
 		return "Бөмбөг дэлбэрсэн"
 	case "defuse":
@@ -151,9 +204,9 @@ func (s *Server) applyNote(live *models.LiveMatch, e mzEvent) error {
 		live.Round, live.BombAt, live.BombSite = e.Round-1, nil, ""
 		if len(rounds) > 0 {
 			last := rounds[len(rounds)-1]
-			live.Score1, live.Score2 = last.Score1, last.Score2
+			live.Score1, live.Score2, live.Players = last.Score1, last.Score2, roundPlayers(rounds)
 		} else {
-			live.Score1, live.Score2 = 0, 0
+			live.Score1, live.Score2, live.Players = 0, 0, ""
 		}
 	}
 	notes = append([]liveNote{n}, notes...)
@@ -244,9 +297,9 @@ type mapStrip struct {
 	Map            string
 	State          string // "played", "live" or "next"
 	Score1, Score2 int
-	Pick           int // the team that picked it; 0 for the map left over
+	Pick           int        // the team that picked it; 0 for the map left over
 	Halves         []halfPart // the half scores, «(8:4; 5:0)» under the map as HLTV writes them; nil without a round history
-	Stats          bool   // the page has the map's stats lower down, for the card's STATS link
+	Stats          bool       // the page has the map's stats lower down, for the card's STATS link
 }
 
 // sideScore is one half's score with the side team 1 played in it ("ct", "t", or "" when unknown), so the
