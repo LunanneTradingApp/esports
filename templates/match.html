@@ -156,13 +156,29 @@
 {{/* The series once the web veto is done: each map as a strip with its picture, the score and who picked it,
      and the veto as a short list. */}}
 {{define "series"}}{{$p := .}}{{$v := .M.Veto}}<section class="series">
-  <ol class="strips">{{range $p.Strips}}<li class="strip is-{{.State}}">
-    <img src="/media/map-{{.Map}}.webp" alt="" loading="lazy" decoding="async">
-    <span class="st-side">{{if eq .Pick 1}}<i>Pick</i>{{end}}<b>{{if eq .State "next"}}–{{else}}{{.Score1}}{{end}}</b></span>
-    <span class="st-name">{{maplabel .Map}}{{if eq .State "live"}}<em>Live</em>{{else if and (eq .State "next") (eq .Pick 0)}}<small>{{if gt $p.M.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}} · тал Knife round-аар</small>{{end}}</span>
-    <span class="st-side r"><b>{{if eq .State "next"}}–{{else}}{{.Score2}}{{end}}</b>{{if eq .Pick 2}}<i>Pick</i>{{end}}</span>
-  </li>{{end}}</ol>
-  <details class="veto-list"><summary>Map veto</summary><ol>{{range $v.Steps}}<li><b>{{$p.Name .Side}}</b> {{if eq .Action "order"}}{{if eq .Choice "first"}}эхэлж хасахаар сонгосон{{else}}хоёрдугаарт хасахаар сонгосон{{end}}{{else}}{{if eq .Action "ban"}}хассан{{else if eq .Action "pick"}}сонгосон{{else}}эхлэх тал{{end}} {{maplabel .Map}}{{end}}{{if and .Choice (ne .Action "order")}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}{{if eq .By "random"}} <i>(санамсаргүй)</i>{{end}}</li>{{end}}{{range $v.Left}}<li>{{maplabel .}} үлдсэн</li>{{end}}</ol></details>
+  <div class="sr-maps">
+    <h2 class="sr-h">Maps</h2>
+    <ol class="veto-list">{{range $v.Steps}}<li><b>{{$p.Name .Side}}</b> {{if eq .Action "order"}}{{if eq .Choice "first"}}эхэлж хасахаар сонгосон{{else}}хоёрдугаарт хасахаар сонгосон{{end}}{{else}}{{if eq .Action "ban"}}хассан{{else if eq .Action "pick"}}сонгосон{{else}}эхлэх тал{{end}} {{maplabel .Map}}{{end}}{{if and .Choice (ne .Action "order")}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}{{if eq .By "random"}} <i>(санамсаргүй)</i>{{end}}</li>{{end}}{{range $v.Left}}<li>{{maplabel .}} үлдсэн</li>{{end}}</ol>
+    <ol class="strips">{{range $p.Strips}}<li class="strip-card">
+      <div class="strip is-{{.State}}">
+        <img src="/media/map-{{.Map}}.webp" alt="" loading="lazy" decoding="async">
+        <span class="st-side">{{if eq .Pick 1}}<i>Pick</i>{{end}}<b>{{if eq .State "next"}}–{{else}}{{.Score1}}{{end}}</b></span>
+        <span class="st-name">{{maplabel .Map}}{{if eq .State "live"}}<em>Live</em>{{else if and (eq .State "next") (eq .Pick 0)}}<small>{{if gt $p.M.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}} · тал Knife round-аар</small>{{end}}</span>
+        <span class="st-side r"><b>{{if eq .State "next"}}–{{else}}{{.Score2}}{{end}}</b>{{if eq .Pick 2}}<i>Pick</i>{{end}}</span>
+      </div>
+      {{if or .Halves .Stats}}<p class="st-foot">{{with .Halves}}<span class="st-halves">({{.}})</span>{{end}}{{if .Stats}}<a class="st-stats" href="#map-{{.N}}">Stats</a>{{end}}</p>{{end}}
+    </li>{{end}}</ol>
+  </div>
+  <div class="sr-side">
+    <h2 class="sr-h">Мэдээлэл</h2>
+    <dl class="sr-info">
+      <div><dt>Формат</dt><dd>Best of {{$p.M.BestOf}}</dd></div>
+      {{with $p.Stage}}<div><dt>Шат</dt><dd>{{.}}</dd></div>{{end}}
+      {{with $p.M.ScheduledAt}}<div><dt>Цаг</dt><dd>{{(ub .).Format "01.02 · 15:04"}}</dd></div>{{end}}
+    </dl>
+    {{with $p.Watch}}<h2 class="sr-h">Үзэх</h2>
+    <a class="sr-watch" href="{{.}}" target="_blank" rel="noopener">{{if $p.StreamLive}}<span class="ms-dot" aria-label="Live"></span>{{end}}<b>LUNANNE</b><span>YouTube</span><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h7v7M13 3L4 12"/></svg></a>{{end}}
+  </div>
 </section>{{end}}
 
 {{/* How a round was won, drawn in one stroke: eliminated, bomb exploded, bomb defused, time ran out. */}}
@@ -242,7 +258,7 @@
   </div>
   {{end}}
 
-  {{range .Maps}}<section class="mz-map">
+  {{range .Maps}}<section class="mz-map" id="map-{{.N}}">
     <h2>Map {{.N}}{{with .Map}} · {{.}}{{end}} <em>{{.Score1}}:{{.Score2}}</em></h2>
     {{template "statteam" (stattab $m.Team1 (.Team 1))}}
     {{template "statteam" (stattab $m.Team2 (.Team 2))}}

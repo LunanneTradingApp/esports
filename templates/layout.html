@@ -732,7 +732,27 @@
     button.wv-card:hover, button.wv-card:focus-visible, .wv-side:hover, .wv-side:focus-visible, button.wv-card:hover .wv-img, button.wv-card:focus-visible .wv-img { transform: none; }
   }
 
-  .series { margin-top: 24px; display: grid; gap: 10px; }
+  /* The series, as HLTV lays it out: the veto and the maps on the left, information and where to watch on the
+     right; one column on a phone. */
+  .series { margin-top: 24px; display: grid; gap: 22px; }
+  @media (min-width: 900px) { .series { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; } }
+  .sr-maps, .sr-side { display: grid; gap: 10px; align-content: start; }
+  .sr-side .sr-h + * { margin-bottom: 12px; }
+  .sr-h { margin: 0; font-size: 1rem; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
+  .strip-card { display: grid; }
+  .st-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; max-width: none; padding: 6px 12px; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); border-top: 0; color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
+  .st-halves { font-weight: 700; }
+  .st-stats { margin-left: auto; padding: 2px 8px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-size: .7rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; }
+  .st-stats:hover { background: var(--ink); }
+  .sr-info { display: grid; gap: 0; margin: 0; padding: 4px 14px; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+  .sr-info div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.06); font-size: .88rem; }
+  .sr-info div:first-child { border-top: 0; }
+  .sr-info dt { color: var(--muted); }
+  .sr-info dd { margin: 0; font-weight: 800; text-align: right; }
+  .sr-watch { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); color: var(--text); text-decoration: none; font-size: .9rem; }
+  .sr-watch:hover { box-shadow: inset 0 0 0 1px var(--red); }
+  .sr-watch span:not(.ms-dot) { color: var(--muted); }
+  .sr-watch svg { margin-left: auto; color: var(--muted); }
   .strips { list-style: none; display: grid; gap: 8px; }
   .strip { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 76px; padding: 0 18px; overflow: hidden; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
   .strip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
@@ -749,9 +769,7 @@
   .st-name em, .st-name small { font-style: normal; font-size: .62rem; font-weight: 900; letter-spacing: .1em; text-shadow: none; }
   .st-name em { padding: 0 7px; background: var(--red); color: #fff; line-height: 18px; }
   .st-name small { color: #c9c9cf; text-transform: none; letter-spacing: .02em; font-weight: 700; }
-  .veto-list { color: var(--muted); font-size: .86rem; }
-  .veto-list summary { cursor: pointer; width: max-content; font-weight: 800; color: var(--text); text-transform: uppercase; font-style: italic; letter-spacing: .02em; }
-  .veto-list ol { margin: 8px 0 0 1.4em; display: grid; gap: 2px; }
+  .veto-list { margin: 0; padding: 10px 14px 10px 2.2em; display: grid; gap: 3px; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); color: var(--muted); font-size: .86rem; }
   .veto-list b { color: var(--text); }
 
   .sb { margin-top: 28px; }

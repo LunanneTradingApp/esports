@@ -58,6 +58,21 @@ func streamEmbed(raw string) (template.URL, bool) {
 	return template.URL("https://www.youtube.com/embed/" + id + "?" + opts), true
 }
 
+// streamWatch is where the Watch box sends a viewer: the video on YouTube, or the channel's live page; "" for
+// nothing or anything that is not YouTube.
+func streamWatch(raw string) string {
+	embed, ok := streamEmbed(raw)
+	if !ok || embed == "" {
+		return ""
+	}
+	e := string(embed)
+	if ch, found := strings.CutPrefix(e, "https://www.youtube.com/embed/live_stream?channel="); found {
+		return "https://www.youtube.com/channel/" + strings.SplitN(ch, "&", 2)[0] + "/live"
+	}
+	id := strings.SplitN(strings.TrimPrefix(e, "https://www.youtube.com/embed/"), "?", 2)[0]
+	return "https://www.youtube.com/watch?v=" + id
+}
+
 // adminStream saves the cup's stream link; an empty one takes the stream off the match pages.
 func (s *Server) adminStream(c fiber.Ctx) error {
 	stream := strings.TrimSpace(c.FormValue("stream"))

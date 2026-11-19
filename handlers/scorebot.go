@@ -245,6 +245,28 @@ type mapStrip struct {
 	State          string // "played", "live" or "next"
 	Score1, Score2 int
 	Pick           int // the team that picked it; 0 for the map left over
+	Halves         string // the half scores, «8:4; 5:0», as HLTV writes them under a map; "" without a round history
+	Stats          bool   // the page has the map's stats lower down, for the card's STATS link
+}
+
+// halfLine is a map's half scores from its round history: «8:4; 5:0», with each overtime as «OT1 2:1 · 1:2».
+func halfLine(v *liveView) string {
+	if v == nil || len(v.Rounds) == 0 {
+		return ""
+	}
+	var parts []string
+	for i, g := range roundHist(nil, nil, v).Groups() {
+		var sc []string
+		for _, h := range g.Scores {
+			sc = append(sc, fmt.Sprintf("%d:%d", h[0], h[1]))
+		}
+		if i < 2 {
+			parts = append(parts, strings.Join(sc, " · "))
+		} else {
+			parts = append(parts, g.Name+" "+strings.Join(sc, " · "))
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 // Strips are the series' maps from the web veto; none before the veto is finished.
@@ -266,6 +288,15 @@ func (p matchPage) Strips() []mapStrip {
 			s.State, s.Score1, s.Score2 = "played", g.Score1, g.Score2
 		} else if l := p.M.Live; l != nil && l.Phase == "live" && l.MapNumber == i {
 			s.State, s.Score1, s.Score2 = "live", l.Score1, l.Score2
+			s.Halves = halfLine(l)
+		}
+		for _, ms := range p.Maps {
+			if ms.N == i+1 {
+				s.Stats = len(ms.Lines) > 0
+				if s.State == "played" {
+					s.Halves = halfLine(ms.Hist)
+				}
+			}
 		}
 		out = append(out, s)
 	}

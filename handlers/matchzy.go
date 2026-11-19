@@ -858,6 +858,31 @@ type matchPage struct {
 	// video sits outside the board that refreshes, so it never restarts. Empty on the overlay.
 	Stream     template.URL
 	StreamLive bool
+	Watch      string // the stream on YouTube, for the Watch box; "" with no stream
+	Stage      string // the match's stage for the Information box: «1-р тойрог», «Хагас шигшээ», «Финал»…
+}
+
+// stageLabel names a match's stage as the bracket does; the playoff's rounds count from its last round.
+func stageLabel(b *bracketState, m *matchView) string {
+	switch m.Stage {
+	case models.StageOpening:
+		return "1-р тойрог"
+	case models.StageChance:
+		return "2-р боломж"
+	case models.StageGroup:
+		return "Групп"
+	case models.StageThird:
+		return "3-р байр"
+	case models.StagePlayoff:
+		last := m.Round
+		b.eachMatch(func(o *matchView) {
+			if o.Stage == models.StagePlayoff {
+				last = max(last, o.Round)
+			}
+		})
+		return roundName(m.Round, last)
+	}
+	return ""
 }
 
 // Name is the label of the match's team 1 or 2; "" for a step neither team took, like the decider.
@@ -977,6 +1002,7 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 	}
 	page.Stream, _ = streamEmbed(b.Tournament.StreamURL)
 	page.StreamLive = page.Stream != "" && m.Live != nil && m.Live.Phase == "live"
+	page.Watch, page.Stage = streamWatch(b.Tournament.StreamURL), stageLabel(&b, m)
 	page.Version += fmt.Sprintf(".s%x", crc32.ChecksumIEEE([]byte(page.Stream))) // a stream set later reaches the open page
 	return page, nil
 }
@@ -995,7 +1021,7 @@ func (s *Server) matchPageHandler(c fiber.Ctx) error {
 	c.Set("Cache-Control", "no-cache")
 	page.OBS = c.Query("obs") == "1"
 	if page.OBS { // the stream's overlay never carries the password, the teams' voice or the stream itself
-		page.Connect, page.Voices, page.Stream, page.StreamLive = nil, nil, "", false
+		page.Connect, page.Voices, page.Stream, page.StreamLive, page.Watch = nil, nil, "", false, ""
 	}
 	if session != nil {
 		page.CSRF = session.CSRFToken
@@ -1019,7 +1045,7 @@ func (s *Server) matchBoard(c fiber.Ctx) error {
 	}
 	page.OBS = c.Query("obs") == "1"
 	if page.OBS { // the stream's overlay never carries the password, the teams' voice or the stream itself
-		page.Connect, page.Voices, page.Stream, page.StreamLive = nil, nil, "", false
+		page.Connect, page.Voices, page.Stream, page.StreamLive, page.Watch = nil, nil, "", false, ""
 	}
 	if session != nil {
 		page.CSRF = session.CSRFToken
