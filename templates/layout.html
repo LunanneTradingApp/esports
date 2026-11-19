@@ -734,7 +734,7 @@
 
   /* The series, as HLTV lays it out: the veto and the maps on the left, information and where to watch on the
      right; one column on a phone. */
-  .series { margin-top: 24px; display: grid; gap: 22px; }
+  .series { margin-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
   @media (min-width: 900px) { .series { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; } }
   .sr-maps, .sr-side { display: grid; gap: 10px; align-content: start; }
   .sr-side .sr-h + * { margin-bottom: 12px; }
@@ -756,8 +756,22 @@
   .st-halves b { font-weight: 800; }
   .hs-ct { color: #5aa9ff; }
   .hs-t { color: #f0c05a; }
-  @media (max-width: 600px) { .sc-team b { display: none; } .sc-row { gap: 8px; } .sc-score { font-size: 1.15rem; } }
-  .st-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; max-width: none; padding: 6px 12px; background: #141417; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); border-top: 0; color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
+  .hs-part { white-space: nowrap; }
+  @media (max-width: 600px) {
+    .sc-team b { display: none; }
+    /* teams and scores on one line, STATS and the half scores on the next, so a long overtime never sits on
+       the logos */
+    .sc-row { grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-areas: "t1 s1 . s2 t2" "mid mid mid mid mid"; gap: 6px 10px; padding: 8px 10px; }
+    .sc-row > :nth-child(1) { grid-area: t1; }
+    .sc-row > :nth-child(2) { grid-area: s1; }
+    .sc-row > :nth-child(3) { grid-area: mid; }
+    .sc-row > :nth-child(4) { grid-area: s2; }
+    .sc-row > :nth-child(5) { grid-area: t2; }
+    .sc-mid { grid-auto-flow: column; justify-content: center; align-items: center; gap: 8px; }
+    .sc-score { font-size: 1.15rem; }
+    .sc-mid { white-space: normal; text-align: center; } /* a long overtime line breaks between halves, not over the logos */
+    .sc-pick { padding: 0 4px; font-size: .55rem; }
+  }
   .st-halves { font-weight: 700; }
   .st-stats { padding: 2px 8px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-size: .7rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; }
   .st-stats:hover { background: var(--ink); }
@@ -780,11 +794,6 @@
   .strip > span { position: relative; }
   .strip.is-next img { filter: grayscale(.7) brightness(.55); }
   .strip.is-live { box-shadow: inset 0 0 0 2px var(--red); }
-  .st-side { display: flex; align-items: center; gap: 10px; }
-  .st-side.r { justify-content: flex-end; }
-  .st-side b { font-size: 1.7rem; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; line-height: 1; }
-  .is-next .st-side b { color: var(--muted); }
-  .st-side i { padding: 0 6px; background: rgba(255,255,255,.14); color: #fff; font-size: .62rem; font-style: normal; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; line-height: 18px; }
   .st-name { display: grid; justify-items: center; gap: 2px; text-align: center; font-size: 1.15rem; font-weight: 900; font-style: italic; text-transform: uppercase; text-shadow: 0 2px 10px rgba(0,0,0,.5); }
   .st-name em, .st-name small { font-style: normal; font-size: .62rem; font-weight: 900; letter-spacing: .1em; text-shadow: none; }
   .st-name em { padding: 0 7px; background: var(--red); color: #fff; line-height: 18px; }
@@ -1019,7 +1028,6 @@
   .gl-box > li:first-child { margin-top: 0; }
   @media (max-width: 600px) {
     .strip { min-height: 64px; padding: 0 12px; }
-    .st-side b { font-size: 1.35rem; }
     .st-name { font-size: 1rem; }
   }
 

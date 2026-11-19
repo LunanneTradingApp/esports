@@ -159,7 +159,7 @@
   <div class="sr-maps">
     <h2 class="sr-h">Maps</h2>
     <ol class="veto-list">{{range $v.Steps}}<li><b>{{$p.Name .Side}}</b> {{if eq .Action "order"}}{{if eq .Choice "first"}}эхэлж хасахаар сонгосон{{else}}хоёрдугаарт хасахаар сонгосон{{end}}{{else}}{{if eq .Action "ban"}}хассан{{else if eq .Action "pick"}}сонгосон{{else}}эхлэх тал{{end}} {{maplabel .Map}}{{end}}{{if and .Choice (ne .Action "order")}} · {{if eq .Choice "ct"}}CT{{else}}T{{end}}{{end}}{{if eq .By "random"}} <i>(санамсаргүй)</i>{{end}}</li>{{end}}{{range $v.Left}}<li>{{maplabel .}} үлдсэн</li>{{end}}</ol>
-    <ol class="strips">{{range $p.Strips}}{{$st := .}}<li class="strip-card">
+    <ol class="strips">{{range $p.Strips}}<li class="strip-card">
       <div class="strip is-{{.State}}">
         <img src="/media/map-{{.Map}}.webp" alt="" loading="lazy" decoding="async">
         <span class="st-name">{{maplabel .Map}}{{if eq .State "live"}}<em>Live</em>{{else if and (eq .State "next") (eq .Pick 0)}}<small>{{if gt $p.M.BestOf 1}}Шийдвэрлэх map{{else}}Тоглох map{{end}} · тал Knife round-аар</small>{{end}}</span>
@@ -167,7 +167,7 @@
       <div class="sc-row">
         <span class="sc-team">{{with $p.M.Team1}}{{template "mono" .}}<b>{{.Label}}</b>{{end}}{{if eq .Pick 1}}<i class="sc-pick">Pick</i>{{end}}</span>
         <b class="sc-score{{if eq .State "played"}}{{if gt .Score1 .Score2}} win{{else}} lose{{end}}{{end}}">{{if eq .State "next"}}–{{else}}{{.Score1}}{{end}}</b>
-        <span class="sc-mid">{{if .Stats}}<a class="st-stats" href="#map-{{.N}}">Stats</a>{{end}}{{with .Halves}}<span class="st-halves">({{range $i, $g := .}}{{if $i}}; {{end}}{{with $g.Label}}{{.}} {{end}}{{range $j, $h := $g.Scores}}{{if $j}} · {{end}}<b class="hs-{{$h.SideA}}">{{$h.A}}</b>:<b class="hs-{{$h.SideB}}">{{$h.B}}</b>{{end}}{{end}})</span>{{end}}</span>
+        <span class="sc-mid">{{if .Stats}}<a class="st-stats" href="#map-{{.N}}">Stats</a>{{end}}{{with .Halves}}<span class="st-halves">({{range $i, $g := .}}{{if $i}}; {{end}}<span class="hs-part">{{with $g.Label}}{{.}} {{end}}{{range $j, $h := $g.Scores}}{{if $j}} · {{end}}<b class="hs-{{$h.SideA}}">{{$h.A}}</b>:<b class="hs-{{$h.SideB}}">{{$h.B}}</b>{{end}}</span>{{end}})</span>{{end}}</span>
         <b class="sc-score{{if eq .State "played"}}{{if gt .Score2 .Score1}} win{{else}} lose{{end}}{{end}}">{{if eq .State "next"}}–{{else}}{{.Score2}}{{end}}</b>
         <span class="sc-team r">{{if eq .Pick 2}}<i class="sc-pick">Pick</i>{{end}}{{with $p.M.Team2}}<b>{{.Label}}</b>{{template "mono" .}}{{end}}</span>
       </div>
