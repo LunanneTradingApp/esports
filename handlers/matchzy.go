@@ -870,7 +870,7 @@ func stageLabel(b *bracketState, m *matchView) string {
 	case models.StageChance:
 		return "2-р боломж"
 	case models.StageGroup:
-		return "Групп"
+		return fmt.Sprintf("%c групп", 'A'+m.GroupNo-1)
 	case models.StageThird:
 		return "3-р байр"
 	case models.StagePlayoff:

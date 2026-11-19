@@ -251,14 +251,21 @@ type mapStrip struct {
 
 // halfLine is a map's half scores from its round history: «8:4; 5:0», with each overtime as «OT1 2:1 · 1:2».
 func halfLine(v *liveView) string {
+	line, _, _ := halfScores(v)
+	return line
+}
+
+// halfScores is halfLine with the rounds each team won in it, to check the line against the map's score.
+func halfScores(v *liveView) (line string, won1, won2 int) {
 	if v == nil || len(v.Rounds) == 0 {
-		return ""
+		return "", 0, 0
 	}
 	var parts []string
 	for i, g := range roundHist(nil, nil, v).Groups() {
 		var sc []string
 		for _, h := range g.Scores {
 			sc = append(sc, fmt.Sprintf("%d:%d", h[0], h[1]))
+			won1, won2 = won1+h[0], won2+h[1]
 		}
 		if i < 2 {
 			parts = append(parts, strings.Join(sc, " · "))
@@ -266,7 +273,17 @@ func halfLine(v *liveView) string {
 			parts = append(parts, g.Name+" "+strings.Join(sc, " · "))
 		}
 	}
-	return strings.Join(parts, "; ")
+	return strings.Join(parts, "; "), won1, won2
+}
+
+// halvesFor is the half line only when it adds up to the score on the card: a result re-entered by hand or a
+// lost round report would otherwise put two different scores side by side.
+func halvesFor(v *liveView, score1, score2 int) string {
+	line, w1, w2 := halfScores(v)
+	if w1 != score1 || w2 != score2 {
+		return ""
+	}
+	return line
 }
 
 // Strips are the series' maps from the web veto; none before the veto is finished.
@@ -288,13 +305,13 @@ func (p matchPage) Strips() []mapStrip {
 			s.State, s.Score1, s.Score2 = "played", g.Score1, g.Score2
 		} else if l := p.M.Live; l != nil && l.Phase == "live" && l.MapNumber == i {
 			s.State, s.Score1, s.Score2 = "live", l.Score1, l.Score2
-			s.Halves = halfLine(l)
+			s.Halves = halvesFor(l, l.Score1, l.Score2)
 		}
 		for _, ms := range p.Maps {
 			if ms.N == i+1 {
 				s.Stats = len(ms.Lines) > 0
 				if s.State == "played" {
-					s.Halves = halfLine(ms.Hist)
+					s.Halves = halvesFor(ms.Hist, s.Score1, s.Score2)
 				}
 			}
 		}

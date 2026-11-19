@@ -108,3 +108,23 @@ func TestStreamWatch(t *testing.T) {
 		}
 	}
 }
+
+// Half scores that do not add up to the map's score (a result re-entered by hand, a round report lost) stay
+// off the card rather than contradict it.
+func TestStripHalvesMustMatchScore(t *testing.T) {
+	ts, m, token, cookie, csrf := vetoCup(t, "1")
+	ts.moves(t, m.ID, 0, bo1Bans...)
+	ts.config(t, m.ID, token)
+	ts.result(t, cookie, csrf, m.ID, url.Values{"a1": {"13"}, "b1": {"9"}}) // the log below says 13:4
+	reg := append(append(repeat(1, 8), repeat(2, 4)...), repeat(1, 5)...)
+	raw, _ := json.Marshal(rounds(reg...))
+	ts.DB.Create(&models.MapLog{MatchID: m.ID, MapNumber: 0, Rounds: string(raw), Kills: "[]", Notes: "[]"})
+	ts.DB.Create(&models.MapStat{MatchID: m.ID, MapNumber: 0, Map: "de_mirage", Steam: "76561198000000001", Name: "p", Side: 1, Rounds: 22, Kills: 10})
+	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
+	if strings.Contains(page, "(8:4; 5:0)") {
+		t.Fatal("half scores that contradict the 13:9 on the card")
+	}
+	if !strings.Contains(page, `href="#map-1"`) {
+		t.Fatal("the STATS link went with the half scores")
+	}
+}
