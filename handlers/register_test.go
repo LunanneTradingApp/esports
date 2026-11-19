@@ -275,3 +275,31 @@ func TestRegisterIneligibleWithoutMonths(t *testing.T) {
 		t.Fatal("ineligible step still mentions the 2-month rule")
 	}
 }
+
+// The rules say how a tied map is settled, as the server plays it (MatchZy live.cfg): MR3 overtime with $10,000,
+// again until there is a winner.
+func TestRulesOvertime(t *testing.T) {
+	ts := newTestServer(t)
+	ts.Now = func() time.Time { return rules.Close }
+	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible, PayCode: code()}))
+	page := body(t, ts.get(t, "/register", cookie))
+	for _, want := range []string{"<strong>Overtime.</strong>", "12–12", "MR3", "$10,000", "ялагч гартал"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("rules lack %q", want)
+		}
+	}
+}
+
+// The server rule says where players find how to join: the match page's Connect card, not Discord.
+func TestRulesServerConnect(t *testing.T) {
+	ts := newTestServer(t)
+	ts.Now = func() time.Time { return rules.Close }
+	cookie, _ := ts.login(t, ts.addPlayer(t, models.Player{DiscordID: "100", Status: rules.StatusEligible, PayCode: code()}))
+	page := body(t, ts.get(t, "/register", cookie))
+	if strings.Contains(page, "Discord-оор өгнө") {
+		t.Error("the rules still say the server is given on Discord")
+	}
+	if !strings.Contains(page, "Connect") {
+		t.Error("the rules do not point to the Connect card")
+	}
+}
