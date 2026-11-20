@@ -100,28 +100,32 @@ func (b *bracketState) eachMatch(fn func(*matchView)) {
 
 // rosterSteam is a team's players as MatchZy takes them, Steam ID to name, and the names of players the site
 // has no Steam ID for: MatchZy cannot let those in.
-func rosterSteam(db *gorm.DB, t *bracketTeam) (map[string]string, []string, error) {
+func rosterSteam(db *gorm.DB, t *bracketTeam) (map[string]string, string, []string, error) {
 	ids := make([]uint, len(t.Members))
 	for i, m := range t.Members {
 		ids[i] = m.PlayerID
 	}
 	var players []models.Player
 	if err := db.Where("id IN ?", ids).Find(&players).Error; err != nil {
-		return nil, nil, err
+		return nil, "", nil, err
 	}
 	steam := map[uint]string{}
 	for _, p := range players {
 		steam[p.ID] = p.SteamID
 	}
+	var captain string
 	roster, missing := map[string]string{}, []string{}
 	for _, m := range t.Members {
 		if id := steam[m.PlayerID]; id != "" {
 			roster[id] = m.Name
+			if m.Round == 0 {
+				captain = id
+			}
 		} else {
 			missing = append(missing, m.Name)
 		}
 	}
-	return roster, missing, nil
+	return roster, captain, missing, nil
 }
 
 // matchzyConfig is the match as MatchZy loads it with matchzy_loadmatch_url: its teams and Steam IDs, the maps
@@ -143,8 +147,8 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 		return c.Status(fiber.StatusConflict).SendString("match not ready")
 	}
 	team := func(t *bracketTeam) (map[string]any, error) {
-		roster, _, err := rosterSteam(s.DB, t)
-		return map[string]any{"id": strconv.FormatUint(uint64(t.ID), 10), "name": t.Label, "players": roster}, err
+		roster, captain, _, err := rosterSteam(s.DB, t)
+		return map[string]any{"id": strconv.FormatUint(uint64(t.ID), 10), "name": t.Label, "players": roster, "captain": captain}, err
 	}
 	team1, err := team(m.Team1)
 	if err != nil {
@@ -180,7 +184,7 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 		"veto_first":           "team1",
 		"side_type":            "standard",
 		"players_per_team":     5,
-		"min_players_to_ready": 10,
+		"min_players_to_ready": 5,
 		"clinch_series":        true,
 		"cvars": map[string]string{
 			"matchzy_remote_log_url":          s.BaseURL + "/api/matchzy/events",
@@ -190,7 +194,9 @@ func (s *Server) matchzyConfig(c fiber.Ctx) error {
 			"tv_enable":                      "1",
 			"matchzy_demo_recording_enabled": "true",
 			// The rules give a team 10 minutes of technical pauses a map: after 10 minutes the other team may resume.
-			"matchzy_tech_pause_time": "600",
+			"matchzy_tech_pause_time":   "600",
+			"matchzy_ready_mode":        "0",
+			"matchzy_allow_force_ready": "0",
 		},
 	}
 	if veto != nil && veto.Done {
@@ -452,9 +458,9 @@ type liveView struct {
 	Veto                  []vetoStep
 	Rounds                []roundMark
 	Notes                 []liveNote
-	Bomb                  *bombView       // the bomb planted this round; nil when none is
-	PauseTeam             int             // the team whose pause is running
-	PauseType             string          // "technical", "tactical", "admin" or "backup"
+	Bomb                  *bombView // the bomb planted this round; nil when none is
+	PauseTeam             int       // the team whose pause is running
+	PauseType             string    // "technical", "tactical", "admin" or "backup"
 	PauseSince            *time.Time
 	techUsed              [3]int // each team's finished technical pause seconds on this map
 	now                   time.Time
@@ -468,6 +474,7 @@ func newLiveView(l models.LiveMatch) *liveView {
 	_ = json.Unmarshal([]byte(cmp.Or(l.Kills, "[]")), &v.Kills)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Veto, "[]")), &v.Veto)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Rounds, "[]")), &v.Rounds)
+	v.Rounds = visibleRounds(v.Rounds)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Notes, "[]")), &v.Notes)
 	if l.BombAt != nil {
 		v.Bomb = &bombView{Site: l.BombSite, Ends: l.BombAt.Add(bombTimer)}
@@ -586,6 +593,19 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		mp, _ := json.Marshal(maps)
 		live.Veto, live.Maps = string(v), string(mp)
 	}
+	startMap := func() {
+		live.Phase, live.MapNumber, live.Round, live.Score1, live.Score2, live.Paused = "live", e.MapNumber, 0, 0, 0, false
+		live.Map, live.Kills, live.Players, live.Rounds, live.Notes = maps[e.MapNumber], "", "", "", ""
+		live.BombAt, live.BombSite = nil, ""
+		live.PauseTeam, live.PauseType, live.PauseSince, live.TechUsed1, live.TechUsed2 = 0, "", nil, 0, 0
+	}
+	if (e.Event == "round_end" || e.Event == "map_result") && e.MapNumber > live.MapNumber {
+		startMap()
+	}
+	if e.MapName != "" && (e.Event == "going_live" || e.Event == "round_end" || e.Event == "map_result") {
+		maps[e.MapNumber] = e.MapName
+		saveVeto()
+	}
 	switch e.Event {
 	case "series_start":
 		var games int64
@@ -621,31 +641,43 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 			live.Phase = "veto"
 		}
 	case "going_live":
-		live.Phase, live.MapNumber, live.Round, live.Score1, live.Score2, live.Paused = "live", e.MapNumber, 0, 0, 0, false
-		live.Map, live.Kills, live.Players, live.Rounds, live.Notes = cmp.Or(maps[e.MapNumber], live.Map), "", "", "", ""
-		live.BombAt, live.BombSite = nil, ""
-		live.PauseTeam, live.PauseType, live.PauseSince, live.TechUsed1, live.TechUsed2 = 0, "", nil, 0, 0
+		startMap()
 	case "round_end":
-		if e.Team1 == nil || e.Team2 == nil {
+		if e.Team1 == nil || e.Team2 == nil || e.MapNumber != live.MapNumber {
 			return nil
 		}
-		live.Phase, live.MapNumber, live.Paused = "live", e.MapNumber, false
-		if e.Winner != nil && sideOf(e.Winner.Team) != 0 {
-			live.Round = e.Round // a restore ends its round with no winner: nothing more has been played
+		winner := e.Winner != nil && sideOf(e.Winner.Team) != 0
+		var rounds []roundMark
+		_ = json.Unmarshal([]byte(live.Rounds), &rounds)
+		i, found := slices.BinarySearchFunc(rounds, e.Round, func(r roundMark, n int) int { return cmp.Compare(r.N, n) })
+		received := eventLines(e)
+		if e.Round < live.Round && !winner {
+			return nil
 		}
-		live.Map = cmp.Or(maps[e.MapNumber], live.Map)
-		live.Score1, live.Score2 = e.Team1.Score, e.Team2.Score
-		live.BombAt, live.BombSite = nil, ""
-		lines, _ := json.Marshal(eventLines(e))
-		live.Players = string(lines)
-		if e.Winner != nil && sideOf(e.Winner.Team) != 0 {
-			var rounds []roundMark
-			_ = json.Unmarshal([]byte(cmp.Or(live.Rounds, "[]")), &rounds)
-			rounds = slices.DeleteFunc(rounds, func(r roundMark) bool { return r.N >= e.Round }) // a restored round is played again
-			rounds = append(rounds, roundMark{N: e.Round, Team: sideOf(e.Winner.Team), Side: e.Winner.Side, Kind: roundKind(e.Reason), Score1: e.Team1.Score, Score2: e.Team2.Score})
+		if winner {
+			snapshot, _ := json.Marshal(received)
+			mark := roundMark{N: e.Round, Team: sideOf(e.Winner.Team), Side: e.Winner.Side, Kind: roundKind(e.Reason), Score1: e.Team1.Score, Score2: e.Team2.Score, Players: string(snapshot)}
+			if found {
+				rounds[i] = mark
+			} else {
+				rounds = slices.Insert(rounds, i, mark)
+			}
 			out, _ := json.Marshal(rounds)
 			live.Rounds = string(out)
 		}
+		if e.Round < live.Round {
+			live.Players = roundPlayers(rounds)
+			return nil
+		}
+		if winner {
+			live.Round = e.Round
+		}
+		live.Phase, live.Paused = "live", false
+		live.Map = cmp.Or(maps[e.MapNumber], live.Map)
+		live.Score1, live.Score2 = e.Team1.Score, e.Team2.Score
+		live.BombAt, live.BombSite = nil, ""
+		lines, _ := json.Marshal(mapPlayerLines(live.Players, received))
+		live.Players = string(lines)
 	case "player_death":
 		if e.Player == nil || e.Player.Bot || (e.Suicide && e.Weapon.Name == "world") {
 			return nil // a restore respawns everyone as a suicide by the world
@@ -682,13 +714,13 @@ func (s *Server) applyEvent(tx *gorm.DB, m *models.Match, live *models.LiveMatch
 		}
 		live.Map = cmp.Or(maps[e.MapNumber], live.Map)
 		live.Score1, live.Score2 = e.Team1.Score, e.Team2.Score
-		lines := eventLines(e)
-		if len(lines) == 0 { // MatchZy 0.9.3 sends map_result with no players: the last round_end has the map's lines
-			_ = json.Unmarshal([]byte(cmp.Or(live.Players, "[]")), &lines)
-		} else {
-			out, _ := json.Marshal(lines)
-			live.Players = string(out)
+		previous := ""
+		if live.MapNumber == e.MapNumber {
+			previous = live.Players
 		}
+		lines := mapPlayerLines(previous, eventLines(e))
+		out, _ := json.Marshal(lines)
+		live.Players = string(out)
 		return s.recordMap(tx, m, live, e, lines)
 	case "series_end":
 		live.Phase, live.Paused = "done", false
@@ -705,6 +737,22 @@ func eventLines(e mzEvent) []liveLine {
 		}
 	}
 	return out
+}
+
+// A round event contains cumulative lines for the players still connected.
+func mapPlayerLines(previous string, lines []liveLine) []liveLine {
+	seen := make(map[string]bool, len(lines))
+	for _, l := range lines {
+		seen[l.Steam] = true
+	}
+	var prior []liveLine
+	_ = json.Unmarshal([]byte(previous), &prior)
+	for _, l := range prior {
+		if l.Steam != "" && !seen[l.Steam] {
+			lines = append(lines, l)
+		}
+	}
+	return lines
 }
 
 // recordMap saves a finished map as the organizer's result form would: in a best of one it decides the match;
@@ -1077,7 +1125,7 @@ func (s *Server) liveLoads(b bracketState) ([]liveLoad, error) {
 		l := liveLoad{M: *m, Command: fmt.Sprintf(`matchzy_loadmatch_url "%s/api/matchzy/match/%d" "Authorization" "Bearer %s"`, s.BaseURL, m.ID, token)}
 		for _, t := range []*bracketTeam{m.Team1, m.Team2} {
 			var missing []string
-			if _, missing, err = rosterSteam(s.DB, t); err != nil {
+			if _, _, missing, err = rosterSteam(s.DB, t); err != nil {
 				return
 			}
 			l.Missing = append(l.Missing, missing...)

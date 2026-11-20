@@ -111,18 +111,22 @@ func TestMatchzyConfig(t *testing.T) {
 	var cfg struct {
 		MatchID int `json:"matchid"`
 		Team1   struct {
+			Captain string            `json:"captain"`
 			Name    string            `json:"name"`
 			Players map[string]string `json:"players"`
 		} `json:"team1"`
 		Team2 struct {
+			Captain string            `json:"captain"`
 			Name    string            `json:"name"`
 			Players map[string]string `json:"players"`
 		} `json:"team2"`
-		NumMaps    int               `json:"num_maps"`
-		Maplist    []string          `json:"maplist"`
-		SkipVeto   bool              `json:"skip_veto"`
-		Cvars      map[string]string `json:"cvars"`
-		Spectators *struct {
+		PlayersPerTeam int               `json:"players_per_team"`
+		MinReady       int               `json:"min_players_to_ready"`
+		NumMaps        int               `json:"num_maps"`
+		Maplist        []string          `json:"maplist"`
+		SkipVeto       bool              `json:"skip_veto"`
+		Cvars          map[string]string `json:"cvars"`
+		Spectators     *struct {
 			Players map[string]string `json:"players"`
 		} `json:"spectators"`
 	}
@@ -131,6 +135,16 @@ func TestMatchzyConfig(t *testing.T) {
 	}
 	if cfg.MatchID != int(m.ID) || cfg.NumMaps != 3 || len(cfg.Maplist) != 7 || cfg.SkipVeto || cfg.Team1.Name != m.Team1.Label || cfg.Team2.Name != m.Team2.Label {
 		t.Fatalf("config %+v", cfg)
+	}
+	if cfg.MinReady != 5 || cfg.PlayersPerTeam != 5 || cfg.Cvars["matchzy_ready_mode"] != "0" || cfg.Cvars["matchzy_allow_force_ready"] != "0" {
+		t.Fatal("expected five individual readies per side")
+	}
+	for i, team := range []*bracketTeam{m.Team1, m.Team2} {
+		for _, member := range team.Members {
+			if member.Round == 0 && []string{cfg.Team1.Captain, cfg.Team2.Captain}[i] != fmt.Sprintf("7656119800000%04d", member.PlayerID) {
+				t.Fatal("wrong captain", i)
+			}
+		}
 	}
 	// Every player has a Steam ID but the last one made, who is left out.
 	if got := len(cfg.Team1.Players) + len(cfg.Team2.Players); got != 9 {

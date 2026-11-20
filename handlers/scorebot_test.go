@@ -296,3 +296,36 @@ func TestScorebotHLTVLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingRoundAndDepartedPlayer(t *testing.T) {
+	ts, m, token := scoreCup(t)
+	send := func(n int, name string, partial bool) {
+		t.Helper()
+		team := statsTeam("A", n, n, 100)
+		if partial {
+			team["players"] = team["players"].([]map[string]any)[1:]
+		}
+		ts.event(t, token, map[string]any{"event": "round_end", "matchid": m.ID, "map_number": 0, "map_name": name, "round_number": n - 1, "reason": 8, "winner": map[string]any{"team": "team1", "side": "ct"}, "team1": team, "team2": statsTeam("B", 0, n, 200)})
+	}
+	send(3, "de_dust2", true)
+	v := ts.liveOf(t, m.ID)
+	if len(v.Lines) != 10 || len(v.Rounds) != 3 || v.Rounds[1].Kind != "score" || v.Rounds[1].Score1 != 2 || v.Rounds[1].Team != 1 || v.Rounds[1].Side != "" {
+		t.Fatalf("gap %+v", v.Rounds)
+	}
+	send(2, "de_dust2", false)
+	v = ts.liveOf(t, m.ID)
+	if v.Round != 3 || v.Score1 != 3 || len(v.Rounds) != 3 || v.Rounds[1].Kind != "kill" {
+		t.Fatalf("late event %+v", v.Rounds)
+	}
+	ts.event(t, token, map[string]any{"event": "backup_loaded", "matchid": m.ID, "map_number": 0, "round_number": 1})
+	v = ts.liveOf(t, m.ID)
+	if v.Round != 1 || len(v.Lines) != 10 || v.Lines[0].Rounds != 1 {
+		t.Fatalf("restore %+v", v.Lines)
+	}
+	send(2, "de_dust2", true)
+	ts.event(t, token, map[string]any{"event": "map_result", "matchid": m.ID, "map_number": 0, "team1": map[string]any{"score": 2}, "team2": map[string]any{"score": 0}})
+	var stat models.MapStat
+	if err := ts.DB.Where("match_id=? AND steam=?", m.ID, "100").First(&stat).Error; err != nil || stat.Name != "A-0" || stat.Kills != 15 || stat.Rounds != 1 || stat.Map != "de_dust2" {
+		t.Fatalf("archived player %+v, %v", stat, err)
+	}
+}
