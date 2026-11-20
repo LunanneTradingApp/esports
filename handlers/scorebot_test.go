@@ -90,6 +90,33 @@ func TestScorebotRoundsSidesDead(t *testing.T) {
 	}
 }
 
+func TestScorebotFreezeTimeSides(t *testing.T) {
+	for _, tc := range []struct {
+		round int
+		swap  bool
+	}{{12, false}, {13, true}, {24, false}, {25, false}, {28, true}, {31, false}, {34, true}, {40, true}} {
+		t.Run(fmt.Sprint(tc.round), func(t *testing.T) {
+			for _, old := range []string{"t", "ct"} {
+				other := map[string]string{"ct": "t", "t": "ct"}[old]
+				v := liveView{Round: tc.round - 1, Rounds: []roundMark{{N: tc.round - 1, Team: 2, Side: old}}}
+				if got := v.SideOf(2); got != old {
+					t.Fatalf("round end: got %s, want %s", got, old)
+				}
+				for _, kind := range []string{"start", "restore"} {
+					v.Notes = []liveNote{{Kind: kind, Round: tc.round}}
+					want1, want2 := other, old
+					if tc.swap {
+						want1, want2 = old, other
+					}
+					if a, b := v.SideOf(1), v.SideOf(2); a != want1 || b != want2 {
+						t.Fatalf("%s: sides %s/%s, want %s/%s", kind, a, b, want1, want2)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestScorebotRoundKinds(t *testing.T) {
 	for reason, want := range map[int]string{1: "bomb", 7: "defuse", 8: "kill", 9: "kill", 12: "time", 17: "kill"} {
 		if got := roundKind(reason); got != want {
@@ -101,8 +128,12 @@ func TestScorebotRoundKinds(t *testing.T) {
 // The live page: the map strip with the map's picture, the veto as a short list, the round, the round
 // history and the game log.
 func TestScorebotPage(t *testing.T) {
-	ts, m, _ := scoreCup(t)
+	ts, m, token := scoreCup(t)
+	ts.event(t, token, map[string]any{"event": "map_picked", "matchid": m.ID, "map_name": "de_nuke", "team": "decider", "map_number": 0})
 	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", m.ID)))
+	if strings.Count(page, `<ol class="veto-list">`) != 1 || strings.Count(page, "Nuke үлдсэн") != 1 || strings.Contains(page, `<section class="veto">`) {
+		t.Fatal("the web and server vetoes should share one history in Maps")
+	}
 	for _, want := range []string{`class="strip is-live"`, "map-de_nuke.webp", `class="veto-list"`, "R 2", `class="rh-round ct"`, `class="gl-over`, "Бүгдийг алсан", `class="sb-team ct"`} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("page has no %q", want)

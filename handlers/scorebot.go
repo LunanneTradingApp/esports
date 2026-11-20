@@ -110,9 +110,15 @@ func (r roundMark) KindLabel() string {
 // Now is the round being played: one after the rounds played.
 func (v liveView) Now() int { return v.Round + 1 }
 
-// SideOf is the side the match's team plays now: from this round's latest kill by a player whose team is
-// known, else from the last round's winner; "" before anything tells.
+// During freeze time, project the last reported side to the round MatchZy has started.
+// A kill from a known player in that round is direct evidence of the current side.
 func (v liveView) SideOf(team int) string {
+	started := v.Round
+	for _, n := range v.Notes {
+		if n.Kind == "start" || n.Kind == "restore" {
+			started = max(started, n.Round)
+		}
+	}
 	teamOf := map[string]int{}
 	for _, l := range v.Lines {
 		teamOf[l.Steam] = l.Side
@@ -121,8 +127,8 @@ func (v liveView) SideOf(team int) string {
 		return map[string]string{"ct": "t", "t": "ct"}[side]
 	}
 	for _, k := range v.Kills { // newest first
-		if k.Round != v.Now() {
-			break
+		if k.Round != max(started, v.Now()) {
+			continue
 		}
 		for _, p := range [][2]string{{k.KSteam, k.KillerSide}, {k.VSteam, k.VictimSide}} {
 			if t, ok := teamOf[p[0]]; ok && p[1] != "" {
@@ -133,14 +139,33 @@ func (v liveView) SideOf(team int) string {
 			}
 		}
 	}
-	if len(v.Rounds) > 0 {
-		last := v.Rounds[len(v.Rounds)-1]
-		if last.Team == team {
-			return last.Side
+	for i := len(v.Rounds) - 1; i >= 0; i-- {
+		last := v.Rounds[i]
+		if last.N <= 0 || (last.Side != "ct" && last.Side != "t") || (last.Team != 1 && last.Team != 2) {
+			continue
 		}
-		return flip(last.Side)
+		side := last.Side
+		if last.Team != team {
+			side = flip(side)
+		}
+		if (sideSwapsBefore(started)-sideSwapsBefore(last.N))%2 != 0 {
+			side = flip(side)
+		}
+		return side
 	}
 	return ""
+}
+
+// MR12 / MR3: swap at regulation halftime and halfway through each overtime.
+// Entering a new overtime keeps the sides from the preceding round.
+func sideSwapsBefore(round int) int {
+	if round <= 12 {
+		return 0
+	}
+	if round < 28 {
+		return 1
+	}
+	return 2 + (round-28)/6
 }
 
 // bombTimer is how long the planted bomb ticks (the cup's mp_c4timer).
@@ -381,21 +406,54 @@ func halvesFor(v *liveView, score1, score2 int) []halfPart {
 	return parts
 }
 
-// Strips are the series' maps from the web veto; none before the veto is finished.
+// Strips uses the web veto when complete, otherwise the maps MatchZy or the result identified.
 func (p matchPage) Strips() []mapStrip {
 	v := p.M.Veto
-	if v == nil || !v.Done {
-		return nil
-	}
 	pick := map[string]int{}
-	for _, c := range v.Cards() {
-		if c.State == "pick" {
-			pick[c.Map] = c.Side
+	plays := make([]string, p.M.BestOf)
+	if v != nil && v.Done {
+		plays = v.Plays()
+		for _, c := range v.Cards() {
+			if c.State == "pick" {
+				pick[mapLabel(c.Map)] = c.Side
+			}
+		}
+	} else {
+		setMap := func(n int, name string) {
+			if n < 1 || n > len(plays) || name == "" {
+				return
+			}
+			for _, key := range mapPool {
+				if strings.EqualFold(mapLabel(key), mapLabel(name)) {
+					plays[n-1] = key
+					return
+				}
+			}
+		}
+		for _, ms := range p.Maps {
+			setMap(ms.N, ms.Map)
+		}
+		for _, g := range p.M.Games {
+			setMap(g.N, g.Map)
+		}
+		if l := p.M.Live; l != nil {
+			for i, name := range l.mapOrder {
+				setMap(i+1, name)
+			}
+			setMap(l.MapNumber+1, l.Map)
+			for _, step := range l.Veto {
+				if step.Action == "pick" {
+					pick[mapLabel(step.Map)] = step.Side
+				}
+			}
 		}
 	}
 	var out []mapStrip
-	for i, mp := range v.Plays() {
-		s := mapStrip{N: i + 1, Map: mp, State: "next", Pick: pick[mp]}
+	for i, mp := range plays {
+		if mp == "" {
+			continue
+		}
+		s := mapStrip{N: i + 1, Map: mp, State: "next", Pick: pick[mapLabel(mp)]}
 		if g := gameAt(p.M.Games, i+1); g.N != 0 {
 			s.State, s.Score1, s.Score2 = "played", g.Score1, g.Score2
 		} else if l := p.M.Live; l != nil && l.Phase == "live" && l.MapNumber == i {
@@ -512,38 +570,45 @@ func clock(sec int) string {
 	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
 }
 
-// siteNames are the names the site shows players by (nickname, display name, username), by Steam ID.
-func (s *Server) siteNames() (map[string]string, error) {
-	names, _, err := s.sitePlayers()
-	return names, err
+type sitePlayer struct {
+	Discord, Steam, avatar string
 }
 
-// sitePlayers are the site's names and pictures of players, by Steam ID.
-func (s *Server) sitePlayers() (names, faces map[string]string, err error) {
-	var players []models.Player
-	if err := s.DB.Select("steam_id", "discord_id", "discord_name", "discord_username", "discord_avatar", "steam_avatar").Where("steam_id <> ''").Find(&players).Error; err != nil {
-		return nil, nil, err
+func (s *Server) sitePlayers() (map[string]sitePlayer, error) {
+	var rows []models.Player
+	if err := s.DB.Select("steam_id", "steam_name", "discord_id", "discord_name", "discord_username", "discord_avatar", "steam_avatar").Where("steam_id <> ''").Find(&rows).Error; err != nil {
+		return nil, err
 	}
-	names, faces = make(map[string]string, len(players)), make(map[string]string, len(players))
-	for _, p := range players {
-		names[p.SteamID] = shownName(p.DiscordName, p.DiscordUsername)
-		faces[p.SteamID] = shownAvatar(p.DiscordAvatar, p.SteamAvatar, p.DiscordID)
+	players := make(map[string]sitePlayer, len(rows))
+	for _, p := range rows {
+		players[p.SteamID] = sitePlayer{shownName(p.DiscordName, p.DiscordUsername), p.SteamName, shownAvatar(p.DiscordAvatar, p.SteamAvatar, p.DiscordID)}
 	}
-	return names, faces, nil
+	return players, nil
 }
 
-// renameLine shows a player by the site's name, keeping the in-game one beside it when it differs.
-func renameLine(l *liveLine, names map[string]string) {
-	if n, ok := names[l.Steam]; ok && n != "" && n != l.Name {
-		l.Game, l.Name = l.Name, n
+func renameLine(l *liveLine, players map[string]sitePlayer) {
+	p, ok := players[l.Steam]
+	if !ok {
+		return
 	}
+	l.Avatar = p.avatar
+	if p.Discord == "" {
+		return
+	}
+	game := l.Name
+	if game == "" || game == p.Discord {
+		// MatchZy can send the roster name in place of the player's in-game name.
+		game = p.Steam
+	}
+	if game != p.Discord {
+		l.Game = game
+	}
+	l.Name = p.Discord
 }
 
-// rename shows the scoreboard's players by the site's names, the in-game name under each. The game log keeps
-// the in-game names: two names in a kill line would make it too long.
-func (v *liveView) rename(names map[string]string) {
+func (v *liveView) rename(players map[string]sitePlayer) {
 	for i := range v.Lines {
-		renameLine(&v.Lines[i], names)
+		renameLine(&v.Lines[i], players)
 	}
 }
 

@@ -447,6 +447,7 @@ type vetoStep struct {
 
 // liveView is what the pages show of a match being played.
 type liveView struct {
+	mapOrder              map[int]string
 	whole                 bool // a finished map's log: every round, not just the latest
 	Phase                 string
 	MapNumber             int
@@ -470,6 +471,7 @@ type liveView struct {
 
 func newLiveView(l models.LiveMatch) *liveView {
 	v := &liveView{Phase: l.Phase, MapNumber: l.MapNumber, Map: l.Map, Round: l.Round, Score1: l.Score1, Score2: l.Score2, Paused: l.Paused, At: l.UpdatedAt}
+	_ = json.Unmarshal([]byte(l.Maps), &v.mapOrder)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Players, "[]")), &v.Lines)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Kills, "[]")), &v.Kills)
 	_ = json.Unmarshal([]byte(cmp.Or(l.Veto, "[]")), &v.Veto)
@@ -837,7 +839,7 @@ func (s *Server) attachLive(b *bracketState) error {
 	if err := s.DB.Find(&rows).Error; err != nil {
 		return err
 	}
-	names, faces, err := s.sitePlayers()
+	names, err := s.sitePlayers()
 	if err != nil {
 		return err
 	}
@@ -855,9 +857,6 @@ func (s *Server) attachLive(b *bracketState) error {
 		m.Live = newLiveView(r)
 		m.Live.now = now
 		m.Live.rename(names)
-		for i := range m.Live.Lines {
-			m.Live.Lines[i].Avatar = faces[m.Live.Lines[i].Steam]
-		}
 		fmt.Fprintf(&stamp, ".%d:%d", m.ID, r.UpdatedAt.UnixNano())
 	})
 	b.Version += stamp.String()
@@ -893,15 +892,16 @@ type mapStats struct {
 func (m mapStats) Team(side int) []liveLine { return teamLines(m.Lines, side) }
 
 type matchPage struct {
-	M       matchView
-	Maps    []mapStats
-	OBS     bool
-	Version string
-	MySide  int          // 1 or 2 when the viewer captains that team of the match, for the veto; 0 otherwise
-	Admin   bool         // the viewer is an organizer, who can make the veto step for the team on turn
-	CSRF    string       // the viewer's form token
-	Connect *connectInfo // the server to join, for the match's players and organizers once the veto is done
-	Voices  []teamVoice  // the viewer's team's Discord voice channel; both teams' for an organizer
+	ServerVeto []vetoStep
+	M          matchView
+	Maps       []mapStats
+	OBS        bool
+	Version    string
+	MySide     int          // 1 or 2 when the viewer captains that team of the match, for the veto; 0 otherwise
+	Admin      bool         // the viewer is an organizer, who can make the veto step for the team on turn
+	CSRF       string       // the viewer's form token
+	Connect    *connectInfo // the server to join, for the match's players and organizers once the veto is done
+	Voices     []teamVoice  // the viewer's team's Discord voice channel; both teams' for an organizer
 	// Stream is the cup's YouTube embed, shown under the score while the match is live (StreamLive); the
 	// video sits outside the board that refreshes, so it never restarts. Empty on the overlay.
 	Stream     template.URL
@@ -992,11 +992,20 @@ func (s *Server) loadMatchPage(id uint, viewer *models.Player) (*matchPage, erro
 	if err := s.DB.Where("match_id = ?", id).Order("map_number").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	names, err := s.siteNames()
+	names, err := s.sitePlayers()
 	if err != nil {
 		return nil, err
 	}
 	page := &matchPage{M: *m}
+	if m.Live != nil {
+		page.ServerVeto = m.Live.Veto
+	} else if m.Status == models.MatchDone && (m.Veto == nil || !m.Veto.Done) {
+		var saved models.LiveMatch
+		if err := s.DB.Select("veto").Where("match_id = ?", m.ID).Limit(1).Find(&saved).Error; err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal([]byte(saved.Veto), &page.ServerVeto)
+	}
 	rawMap := map[int]string{} // de_mirage, by map number from 1, for the picture behind the map's log
 	for _, r := range rows {
 		rawMap[r.MapNumber+1] = r.Map

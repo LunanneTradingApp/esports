@@ -199,6 +199,12 @@ func TestMatchzyBestOfOne(t *testing.T) {
 	ts.event(t, token, map[string]any{"event": "series_start", "matchid": id, "num_maps": 1, "team1": map[string]any{"name": "a"}, "team2": map[string]any{"name": "b"}})
 	for i, mp := range []string{"de_ancient", "de_anubis", "de_dust2", "de_inferno", "de_nuke", "de_cache"} {
 		ts.event(t, token, map[string]any{"event": "map_vetoed", "matchid": id, "team": fmt.Sprintf("team%d", i%2+1), "map_name": mp})
+		if i == 0 {
+			page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", id)))
+			if !strings.Contains(page, "хассан Ancient") || strings.Contains(page, `class="strip-card"`) {
+				t.Fatal("expected the first ban before any map has been picked")
+			}
+		}
 	}
 	ts.event(t, token, map[string]any{"event": "map_picked", "matchid": id, "team": "decider", "map_name": "de_mirage", "map_number": 0})
 	ts.event(t, token, map[string]any{"event": "going_live", "matchid": id, "map_number": 0})
@@ -224,7 +230,7 @@ func TestMatchzyBestOfOne(t *testing.T) {
 		t.Fatal("bracket has no live card")
 	}
 	page := body(t, ts.get(t, fmt.Sprintf("/matches/%d", id)))
-	for _, want := range []string{"A-0", "B-4", "AK-47", "Mirage", "Пауз", "Map <em>veto</em>", "Үлдсэн map"} {
+	for _, want := range []string{"A-0", "B-4", "AK-47", "Mirage", "Пауз", `class="veto-list"`, "Mirage үлдсэн"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("match page lacks %q", want)
 		}
@@ -259,6 +265,9 @@ func TestMatchzyBestOfOne(t *testing.T) {
 		t.Fatal("a decided match is still live")
 	}
 	page = body(t, ts.get(t, fmt.Sprintf("/matches/%d", id)))
+	if strings.Count(page, `<ol class="veto-list">`) != 1 || !strings.Contains(page, "Mirage үлдсэн") {
+		t.Fatal("finished map is missing its server veto history")
+	}
 	if !strings.Contains(page, "Map 1 · Mirage <em>13:7</em>") || !strings.Contains(page, "A-0") {
 		t.Fatalf("finished map lines missing")
 	}
