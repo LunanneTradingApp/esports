@@ -7,7 +7,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-// The landing page's match list, as HLTV's front page has it: the matches being played, the ones to come
+// The landing page's match list, first on the page as HLTV's front page has it: the matches being played, the ones to come
 // grouped by day, then the latest results, each row a link straight to its match page. It stays off the page
 // until the bracket has matches with both teams known.
 
@@ -92,12 +92,11 @@ func (s *Server) homeMatchesFragment(c fiber.Ctx) error {
 	return c.SendString(html)
 }
 
-// withHomeMatches puts the match section, its nav link and the hero's button into the landing page, or drops their markers.
+// withHomeMatches puts the match section (above the hero) and its nav link into the landing page, or drops their markers.
 func withHomeMatches(page, section string) string {
-	link, hero := "", ""
+	link := ""
 	if section != "" {
 		link = `<li><a href="#matches">Тоглолтууд</a></li>`
-		hero = `<a href="#matches" class="pill pill-line">Тоглолтууд</a>`
 	}
-	return strings.NewReplacer("<!--MATCHES-->", section, "<!--MATCHES-NAV-->", link, "<!--MATCHES-HERO-->", hero).Replace(page)
+	return strings.NewReplacer("<!--MATCHES-->", section, "<!--MATCHES-NAV-->", link).Replace(page)
 }

@@ -20,8 +20,8 @@ func TestHomeWithoutMatches(t *testing.T) {
 	}
 }
 
-// A match to come is listed under its day with its start time, the row a link to its page,
-// and the nav and hero lead down to the list.
+// A match to come is listed under its day with its start time, the row a link to its page; the list comes
+// before the hero, so it is the first thing on the page, and the nav links to it.
 func TestHomeListsUpcomingByDay(t *testing.T) {
 	ts, m, _, _, _ := vetoCup(t, "1")
 	at := time.Date(2026, 11, 21, 10, 0, 0, 0, ulaanbaatar)
@@ -35,12 +35,14 @@ func TestHomeListsUpcomingByDay(t *testing.T) {
 		"Бямба · 11.21",
 		"<b>10:00</b>",
 		`<li><a href="#matches">Тоглолтууд</a></li>`,
-		`<a href="#matches" class="pill pill-line">Тоглолтууд</a>`,
 		`href="/matches">Бүх тоглолт`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("landing page lacks %q", want)
 		}
+	}
+	if strings.Index(page, `id="matches"`) > strings.Index(page, `id="hero"`) {
+		t.Error("match list comes after the hero")
 	}
 }
 
