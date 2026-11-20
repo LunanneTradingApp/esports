@@ -65,6 +65,7 @@ func (s *Server) Routes(app *fiber.App) {
 	app.Post("/draft/pick", s.captainPick)
 	app.Get("/bracket", s.bracket)
 	app.Get("/bracket/board", s.bracketBoard)
+	app.Get("/home/matches", s.homeMatchesFragment)
 	app.Get("/matches", s.cupMatchesPage)
 	app.Get("/stats", s.cupStatsPage)
 	app.Get("/matches/:id", s.matchPageHandler)
@@ -80,15 +81,20 @@ func (s *Server) Routes(app *fiber.App) {
 }
 
 func (s *Server) render(c fiber.Ctx, name string, data any) error {
-	s.parseOnce.Do(func() {
-		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID, "teamCard": teamCard, "teamCardOf": teamCardOf, "seq": seq, "gameAt": gameAt, "ub": ub, "madmin": madmin, "stattab": statTab, "livetab": liveTab, "maplabel": mapLabel, "wpnicon": s.weaponIcon, "clock": clock, "steamalt": steamAlt, "dayclock": dayClock, "evhead": evHead, "list": func(s ...string) []string { return s }, "maphue": mapHue, "teamlock": teamLock, "band": levelBand, "arc": levelArc, "lvltext": levelText, "pairs": pairs, "side": side, "rhist": roundHist, "initial": initial}).ParseFS(s.Templates, "templates/*.html"))
-	})
+	s.parseTemplates()
 	var page bytes.Buffer
 	if err := s.templates.ExecuteTemplate(&page, name, data); err != nil {
 		return err
 	}
 	c.Type("html")
 	return c.Send(page.Bytes())
+}
+
+// parseTemplates parses templates/*.html once, the first time a page needs them.
+func (s *Server) parseTemplates() {
+	s.parseOnce.Do(func() {
+		s.templates = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "hours": hours, "add": func(a, b int) int { return a + b }, "deref": func(n *int) int { return *n }, "steamID": steamID, "teamCard": teamCard, "teamCardOf": teamCardOf, "seq": seq, "gameAt": gameAt, "ub": ub, "madmin": madmin, "stattab": statTab, "livetab": liveTab, "maplabel": mapLabel, "wpnicon": s.weaponIcon, "clock": clock, "steamalt": steamAlt, "dayclock": dayClock, "evhead": evHead, "list": func(s ...string) []string { return s }, "maphue": mapHue, "teamlock": teamLock, "band": levelBand, "arc": levelArc, "lvltext": levelText, "pairs": pairs, "side": side, "rhist": roundHist, "initial": initial}).ParseFS(s.Templates, "templates/*.html"))
+	})
 }
 
 // money formats 40000 as "40,000".
@@ -186,6 +192,11 @@ func (s *Server) home(c fiber.Ctx) error {
 		}
 	}
 	page = strings.NewReplacer("%CLOSE_AT%", rules.CloseText(closeAt), "%CLOSE_ISO%", closeAt.In(rules.Zone).Format("2006-01-02T15:04-07:00")).Replace(page)
+	matches, err := s.homeMatchesHTML()
+	if err != nil {
+		return err
+	}
+	page = withHomeMatches(page, matches)
 	c.Type("html")
 	if player != nil {
 		page = loggedInLinks.Replace(page)

@@ -1,0 +1,33 @@
+{{/* The landing page's match list (handlers/home.go): a row per match, as HLTV's front page lists them, the whole
+     row a link to the match page. It goes into index.html at <!--MATCHES--> and is swapped in from
+     /home/matches when the server reports a change. */}}
+{{define "homematches"}}<section id="matches" class="band-ink" aria-labelledby="matches-title">
+  <div class="wrap">
+    <div class="hm-head">
+      <h2 id="matches-title">Тоглолт<em>ууд</em></h2>
+      <a class="hm-all" href="/matches">Бүх тоглолт<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </div>
+    {{with .Live}}<div class="hm-group">
+      <h3 class="hm-day is-live"><i class="hm-dot" aria-hidden="true"></i>Явагдаж буй</h3>
+      <ol>{{range .}}{{template "homerow" .}}{{end}}</ol>
+    </div>{{end}}
+    {{range .Days}}<div class="hm-group">
+      <h3 class="hm-day">{{or .Label "Цаг тодроогүй"}}</h3>
+      <ol>{{range .Rows}}{{template "homerow" .}}{{end}}</ol>
+    </div>{{end}}
+    {{with .Done}}<div class="hm-group">
+      <h3 class="hm-day">Үр дүн</h3>
+      <ol>{{range .}}{{template "homerow" .}}{{end}}</ol>
+    </div>{{end}}
+  </div>
+</section>{{end}}
+
+{{/* One match: when (or LIVE), both teams stacked with their scores, the format and stage, and the way in. */}}
+{{define "homerow"}}{{$m := .M}}<li><a class="hm-row{{if $m.Live}} is-live{{else if eq $m.Status "done"}} is-done{{end}}" href="/matches/{{$m.ID}}">
+  <span class="hm-when">{{if $m.Live}}<b class="hm-live"><i class="hm-dot" aria-hidden="true"></i>Live</b>{{with $m.Live.MapName}}<small>{{.}}</small>{{end}}{{else if eq $m.Status "done"}}<small>Дууссан</small>{{else}}{{with $m.ScheduledAt}}<b>{{(ub .).Format "15:04"}}</b>{{else}}<small>—</small>{{end}}{{end}}</span>
+  <span class="hm-teams">{{template "homeside" (side $m 1)}}{{template "homeside" (side $m 2)}}</span>
+  <span class="hm-meta"><b>BO{{$m.BestOf}}</b>{{with .Stage}}<small>{{.}}</small>{{end}}</span>
+  <svg class="hm-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+</a></li>{{end}}
+
+{{define "homeside"}}<span class="hm-side{{if .Won}} win{{else if .Lost}} lost{{end}}">{{with .T}}{{if .Logo}}<img class="hm-logo" src="{{.Logo}}" alt="" width="28" height="28" loading="lazy">{{else}}<span class="hm-logo hm-mono" style="--h: {{.Hue}}" aria-hidden="true">{{.Mono}}</span>{{end}}<span class="hm-name">{{.Label}}</span>{{end}}<b class="hm-sc{{with .Trend}} {{.}}{{end}}">{{or .LiveScore .Score}}{{with .Series}}<small>({{.}})</small>{{end}}</b></span>{{end}}
