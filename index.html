@@ -268,6 +268,51 @@
     .pill:active, .pill:hover svg, .play:hover span { transform: none; scale: none; }
     details::details-content { transition: none; }
   }
+  /* Matches: HLTV's front-page list, a row per match straight to its page; filled in by the server */
+  .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .hero-cta .pill-line { min-height: 48px; padding: 14px 26px 13px; font-size: 1rem; }
+  #matches { padding-block: var(--space-tight); }
+  #matches + #trailer { padding-top: 0; }
+  .hm-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 16px; margin-bottom: 32px; }
+  .hm-head h2 { margin: 0; }
+  .hm-all { display: inline-flex; align-items: center; gap: 8px; padding-block: 12px; font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; white-space: nowrap; }
+  .hm-all svg { width: 18px; height: 18px; transition: transform .25s var(--ease-out); }
+  .hm-all:hover svg { transform: translateX(4px); }
+  .hm-group + .hm-group { margin-top: 32px; }
+  .hm-day { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; font-size: .8rem; font-style: normal; font-weight: 800; letter-spacing: .2em; color: var(--muted); }
+  .hm-day.is-live { color: var(--red-hi); }
+  .hm-group ol { list-style: none; display: grid; gap: 4px; }
+  .hm-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) 128px 18px; align-items: center; gap: 20px; padding: 14px 18px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); transition: background-color .2s; }
+  .hm-row:hover { background: #202026; }
+  .hm-row.is-live { box-shadow: inset 4px 0 0 var(--red), inset 0 0 0 1px #3d1520; }
+  .hm-when b { display: block; font-size: 1.1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .hm-when small { display: block; color: var(--muted); font-size: .75rem; font-weight: 600; }
+  .hm-when .hm-live { display: flex; align-items: center; gap: 7px; color: var(--red-hi); font-size: .9rem; font-style: italic; font-weight: 900; text-transform: uppercase; }
+  .hm-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--red-hi); }
+  .hm-teams { display: grid; gap: 8px; }
+  .hm-side { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+  .hm-logo { width: 28px; height: 28px; object-fit: contain; border-radius: 3px; background: #1d1d22; }
+  .hm-mono { display: grid; place-items: center; border-radius: 0; background: hsl(var(--h) 65% 48%); color: #fff; font-size: .68rem; font-weight: 900; font-style: italic; clip-path: polygon(18% 0, 100% 0, 82% 100%, 0 100%); }
+  .hm-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hm-sc { min-width: 2ch; font-size: 1.05rem; font-weight: 900; font-variant-numeric: tabular-nums; text-align: right; }
+  .hm-sc small { margin-left: 4px; color: var(--muted); font-size: .8rem; font-weight: 600; }
+  .hm-sc.up { color: #3ccf6e; }
+  .hm-sc.down { color: var(--red-hi); }
+  .hm-side.lost { opacity: .5; }
+  .hm-meta { text-align: right; }
+  .hm-meta b { display: block; font-size: .85rem; font-weight: 800; }
+  .hm-meta small { display: block; color: var(--muted); font-size: .75rem; font-weight: 600; }
+  .hm-go { width: 18px; height: 18px; color: var(--muted); transition: transform .25s var(--ease-out), color .2s; }
+  .hm-row:hover .hm-go { transform: translateX(3px); color: #fff; }
+  @media (prefers-reduced-motion: no-preference) {
+    .hm-dot { animation: hm-pulse 1.4s ease-in-out infinite; }
+    @keyframes hm-pulse { 50% { opacity: .3; } }
+  }
+  @media (max-width: 860px) { .hero-cta { justify-content: center; } }
+  @media (max-width: 560px) {
+    .hm-row { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; padding: 12px; }
+    .hm-meta small, .hm-go { display: none; }
+  }
   /* Phones: one prize card per row, so each amount reads large. */
   @media (max-width: 560px) { .prize { grid-template-columns: minmax(0, 1fr); } }
 </style>
@@ -280,7 +325,7 @@
       <img src="/logo-full-white.svg" width="144" height="24" alt="">
     </a>
     <ul>
-      <li><a href="#trailer">Трейлер</a></li>
+      <!--MATCHES-NAV--><li><a href="#trailer">Трейлер</a></li>
       <li><a href="#games">Тоглоомууд</a></li>
       <li><a href="#schedule">Хуваарь</a></li>
       <li><a href="#prizes">Шагнал</a></li>
@@ -309,12 +354,16 @@
         <div><b data-u="m">--</b><span class="label">Мин</span></div>
         <div><b data-u="s">--</b><span class="label">Сек</span></div>
       </div>
-      <a href="/bracket" class="pill">Bracket<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <div class="hero-cta">
+        <a href="/bracket" class="pill">Bracket<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <!--MATCHES-HERO-->
+      </div>
     </div>
   </div>
 </header>
 
 <main>
+  <!--MATCHES-->
   <section id="trailer" class="band-ink">
     <div class="wrap">
       <div class="video" id="video">
@@ -463,6 +512,19 @@
 
   // pause the digit animation once the hero is off screen
   new IntersectionObserver(([e]) => heroOn = e.isIntersecting).observe(document.getElementById('hero'));
+  // matches: swap in the server's fresh list when a match changes, so live scores move without a reload
+  if (document.getElementById('matches') && window.EventSource) {
+    let wait;
+    new EventSource('/live').addEventListener('change', () => {
+      clearTimeout(wait);
+      wait = setTimeout(async () => {
+        const res = await fetch('/home/matches', { cache: 'no-store' }).catch(() => null);
+        const html = res && res.ok ? await res.text() : '';
+        const list = document.getElementById('matches');
+        if (list && html) list.outerHTML = html;
+      }, 1500);
+    });
+  }
 </script>
 </body>
 </html>

@@ -118,17 +118,25 @@ func (s *Server) cupMatchesPage(c fiber.Ctx) error {
 		return err
 	}
 	page := hubPage{Tab: "matches", Bracket: b}
+	page.Live, page.Next, page.Done = matchLists(b)
+	c.Set("Cache-Control", "no-cache")
+	return s.render(c, "cupmatches", page)
+}
+
+// matchLists sorts the cup's matches as HLTV's matches page does: those being played, those to come by start
+// time, and the results, latest first. Matches still waiting for a team are left out.
+func matchLists(b bracketState) (live, next, done []matchView) {
 	b.eachMatch(func(m *matchView) {
 		switch {
 		case m.Live != nil:
-			page.Live = append(page.Live, *m)
+			live = append(live, *m)
 		case m.Status == models.MatchDone && (m.Team1 != nil && m.Team2 != nil):
-			page.Done = append(page.Done, *m)
+			done = append(done, *m)
 		case m.Status == models.MatchReady && m.Team1 != nil && m.Team2 != nil:
-			page.Next = append(page.Next, *m)
+			next = append(next, *m)
 		}
 	})
-	slices.SortStableFunc(page.Next, func(a, b matchView) int {
+	slices.SortStableFunc(next, func(a, b matchView) int {
 		if earlier(a.Match, b.Match) {
 			return -1
 		}
@@ -137,9 +145,8 @@ func (s *Server) cupMatchesPage(c fiber.Ctx) error {
 		}
 		return 0
 	})
-	slices.SortStableFunc(page.Done, func(a, b matchView) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
-	c.Set("Cache-Control", "no-cache")
-	return s.render(c, "cupmatches", page)
+	slices.SortStableFunc(done, func(a, b matchView) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
+	return live, next, done
 }
 
 // LiveCount is how many matches are being played, for the event head's LIVE mark.
@@ -159,9 +166,11 @@ func dayClock(t *time.Time) string {
 		return ""
 	}
 	u := ub(t)
-	days := [...]string{"Ням", "Даваа", "Мягмар", "Лхагва", "Пүрэв", "Баасан", "Бямба"}
-	return fmt.Sprintf("%s %s", days[u.Weekday()], u.Format("15:04"))
+	return fmt.Sprintf("%s %s", weekdays[u.Weekday()], u.Format("15:04"))
 }
+
+// weekdays names the days of the week, Sunday first as time.Weekday counts them.
+var weekdays = [...]string{"Ням", "Даваа", "Мягмар", "Лхагва", "Пүрэв", "Баасан", "Бямба"}
 
 // eventHead is what the event head shows: the tab the page is, and the bracket for its facts.
 type eventHead struct {
